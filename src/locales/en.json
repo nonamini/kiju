@@ -3138,5 +3138,10 @@
     "enemy_decisive_title": "{{side}} has a decisive Hisshi-level chance!",
     "reveal_btn": "Show line",
     "hide_btn": "Hide"
+  },
+  "pwa": {
+    "ios_install_title": "Add to iPad / iPhone Home Screen",
+    "ios_install_steps": "Tap Safari's Share button (square with up arrow) and choose \"Add to Home Screen\" to install as an app.",
+    "ios_install_close": "Close"
   }
 }

@@ -49,7 +49,8 @@ export const HomePage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { openSettings, updateSettings } = useSettings();
-  const { canInstall, promptInstall } = usePwaInstallPrompt();
+  const { canInstall, isIosManualInstall, promptInstall } = usePwaInstallPrompt();
+  const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
 
   const [lastSession, setLastSession] = useState<StudioLastSession | null>(null);
   const [allGames, setAllGames] = useState<SavedStudioGame[]>([]);
@@ -249,6 +250,18 @@ export const HomePage: React.FC = () => {
               <span className="hidden sm:inline">{t('home.install_pwa_btn')}</span>
             </button>
           )}
+          {isIosManualInstall && (
+            <button
+              type="button"
+              onClick={() => setShowIosInstallGuide((v) => !v)}
+              aria-expanded={showIosInstallGuide}
+              className="px-2 sm:px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold transition flex items-center gap-1.5 shadow shrink-0 whitespace-nowrap"
+              title={t('home.install_pwa_btn')}
+            >
+              <span>📲</span>
+              <span className="hidden sm:inline">{t('home.install_pwa_btn')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => navigate('/tactics')}
@@ -322,6 +335,28 @@ export const HomePage: React.FC = () => {
 
       {/* Hero Container */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 flex flex-col gap-8">
+        {isIosManualInstall && showIosInstallGuide && (
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-4 py-3 text-xs text-emerald-100 flex items-start justify-between gap-3 shadow-lg">
+            <div className="space-y-1">
+              <div className="font-bold text-emerald-300 flex items-center gap-1.5">
+                <span>📲</span>
+                <span>{t('pwa.ios_install_title')}</span>
+              </div>
+              <p className="text-emerald-100/90 leading-relaxed">
+                {t('pwa.ios_install_steps')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowIosInstallGuide(false)}
+              aria-label={t('pwa.ios_install_close')}
+              className="px-2 py-1 rounded bg-slate-900/60 hover:bg-slate-800 text-slate-300 text-xs shrink-0 transition"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {/* Hero Title */}
         <div className="text-center space-y-2">
           <span className="inline-block text-xs font-bold tracking-widest text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
