@@ -1,6 +1,7 @@
 /**
  * Captures the browser's `beforeinstallprompt` event so Android Chrome and
- * desktop browsers can trigger native PWA installation from inside the app.
+ * desktop browsers can trigger native PWA installation from inside the app,
+ * and detects iOS/iPadOS Safari so manual Share -> Add to Home Screen guidance can be shown.
  * Strictly English code, comments, and identifiers (Rule 1).
  * Strictly TypeScript strict without any (Rule 2).
  */
@@ -25,8 +26,20 @@ function isStandaloneMode(): boolean {
   return nav.standalone === true;
 }
 
+function detectIosOrIpadOs(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
+  }
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  // iPadOS 13+ reports Macintosh in userAgent alongside multi-touch support
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+}
+
 export function usePwaInstallPrompt(): {
   canInstall: boolean;
+  isInstalled: boolean;
+  isIosManualInstall: boolean;
   promptInstall: () => Promise<boolean>;
 } {
   const [deferredPrompt, setDeferredPrompt] =
@@ -34,6 +47,7 @@ export function usePwaInstallPrompt(): {
   const [isInstalled, setIsInstalled] = useState<boolean>(() =>
     isStandaloneMode()
   );
+  const [isIosDevice] = useState<boolean>(() => detectIosOrIpadOs());
 
   useEffect(() => {
     if (typeof window === 'undefined' || isTauriDesktopRuntime()) {
@@ -77,8 +91,14 @@ export function usePwaInstallPrompt(): {
     }
   }, [deferredPrompt]);
 
+  const isTauri = isTauriDesktopRuntime();
+  const canInstall = !isTauri && !isInstalled && deferredPrompt !== null;
+  const isIosManualInstall = !isTauri && isIosDevice && !isInstalled && !canInstall;
+
   return {
-    canInstall: !isTauriDesktopRuntime() && !isInstalled && deferredPrompt !== null,
+    canInstall,
+    isInstalled,
+    isIosManualInstall,
     promptInstall,
   };
 }

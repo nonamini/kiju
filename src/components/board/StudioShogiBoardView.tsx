@@ -116,12 +116,62 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
     ? computeBoardAssistMap(shogi, assistViewerColor)
     : [];
 
+  const renderBoardGrid = (lineStroke: string) => (
+    <g>
+      <rect
+        x={GRID_START_X}
+        y={GRID_START_Y}
+        width={CELL_W * 9}
+        height={CELL_H * 9}
+        fill="none"
+        stroke={lineStroke}
+        strokeWidth="1.8"
+      />
+      {Array.from({ length: 8 }).map((_, idx) => {
+        const step = idx + 1;
+        const vx = GRID_START_X + step * CELL_W;
+        const hy = GRID_START_Y + step * CELL_H;
+        return (
+          <React.Fragment key={`grid-${step}`}>
+            <line
+              x1={vx}
+              y1={GRID_START_Y}
+              x2={vx}
+              y2={GRID_START_Y + CELL_H * 9}
+              stroke={lineStroke}
+              strokeWidth="1"
+            />
+            <line
+              x1={GRID_START_X}
+              y1={hy}
+              x2={GRID_START_X + CELL_W * 9}
+              y2={hy}
+              stroke={lineStroke}
+              strokeWidth="1"
+            />
+          </React.Fragment>
+        );
+      })}
+      {[3, 6].flatMap((col) =>
+        [3, 6].map((row) => (
+          <circle
+            key={`hoshi-${col}-${row}`}
+            cx={GRID_START_X + col * CELL_W}
+            cy={GRID_START_Y + row * CELL_H}
+            r="2.6"
+            fill={lineStroke}
+          />
+        ))
+      )}
+    </g>
+  );
+
   return (
-    <div className={`relative inline-flex items-center justify-center select-none ${className}`}>
+    <div className={`relative flex items-center justify-center w-full h-full select-none ${className}`}>
       <svg
         viewBox={`${VIEW_MIN_X} ${VIEW_MIN_Y} ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-        className="max-h-full max-w-full h-full w-auto drop-shadow-2xl rounded-sm"
-        style={{ aspectRatio: `${VIEW_WIDTH} / ${VIEW_HEIGHT}` }}
+        preserveAspectRatio="xMidYMid meet"
+        className="w-full h-full max-w-full max-h-full block drop-shadow-2xl rounded-sm"
       >
         <defs>
           {vectorPalette && (
@@ -171,61 +221,31 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
               stroke={vectorPalette.outerStroke}
               strokeWidth="2"
             />
-            <rect
-              x={GRID_START_X}
-              y={GRID_START_Y}
-              width={CELL_W * 9}
-              height={CELL_H * 9}
-              fill="none"
-              stroke={vectorPalette.lineStroke}
-              strokeWidth="1.8"
-            />
-            {Array.from({ length: 8 }).map((_, idx) => {
-              const step = idx + 1;
-              const vx = GRID_START_X + step * CELL_W;
-              const hy = GRID_START_Y + step * CELL_H;
-              return (
-                <React.Fragment key={`grid-${step}`}>
-                  <line
-                    x1={vx}
-                    y1={GRID_START_Y}
-                    x2={vx}
-                    y2={GRID_START_Y + CELL_H * 9}
-                    stroke={vectorPalette.lineStroke}
-                    strokeWidth="1"
-                  />
-                  <line
-                    x1={GRID_START_X}
-                    y1={hy}
-                    x2={GRID_START_X + CELL_W * 9}
-                    y2={hy}
-                    stroke={vectorPalette.lineStroke}
-                    strokeWidth="1"
-                  />
-                </React.Fragment>
-              );
-            })}
-            {[3, 6].flatMap((col) =>
-              [3, 6].map((row) => (
-                <circle
-                  key={`hoshi-${col}-${row}`}
-                  cx={GRID_START_X + col * CELL_W}
-                  cy={GRID_START_Y + row * CELL_H}
-                  r="2.6"
-                  fill={vectorPalette.lineStroke}
-                />
-              ))
-            )}
+            {renderBoardGrid(vectorPalette.lineStroke)}
           </g>
         ) : (
-          <image
-            href={boardImageHref}
-            x="0"
-            y="0"
-            width={BOARD_WIDTH}
-            height={BOARD_HEIGHT}
-            preserveAspectRatio="none"
-          />
+          <g>
+            <rect
+              x="0"
+              y="0"
+              width={BOARD_WIDTH}
+              height={BOARD_HEIGHT}
+              rx="2"
+              fill="#e8c87e"
+              stroke="#7c5323"
+              strokeWidth="2"
+            />
+            {renderBoardGrid('#4a3519')}
+            <image
+              href={boardImageHref}
+              xlinkHref={boardImageHref}
+              x="0"
+              y="0"
+              width={BOARD_WIDTH}
+              height={BOARD_HEIGHT}
+              preserveAspectRatio="none"
+            />
+          </g>
         )}
 
         {/* Layer 1.5: Beginner Assist Background Tint (Territory Heatmap & Sliding Rays) */}
@@ -393,6 +413,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
                 >
                   <image
                     href={spriteSheetHref}
+                    xlinkHref={spriteSheetHref}
                     x="0"
                     y="0"
                     width="280"

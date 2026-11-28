@@ -3141,5 +3141,10 @@
     "enemy_decisive_title": "{{side}}に必死級・決め手のチャンス！",
     "reveal_btn": "手順を見る",
     "hide_btn": "隠す"
+  },
+  "pwa": {
+    "ios_install_title": "iPad / iPhone にアプリとして追加する方法",
+    "ios_install_steps": "Safari の共有ボタン（□に↑のアイコン）をタップし、「ホーム画面に追加」を選択するとアプリとして起動できます。",
+    "ios_install_close": "閉じる"
   }
 }
