@@ -49,6 +49,15 @@ import { BodPasteModal } from '../components/board/BodPasteModal';
 import { BeginnerAssistMenu } from '../components/board/BeginnerAssistMenu';
 import { MaterialImpasseStrip } from '../components/board/MaterialImpasseStrip';
 import {
+  AiSparringProfile,
+  extractBookMovesFromTactics,
+  loadAiSparringProfiles,
+  loadSelectedAiSparringProfileId,
+  saveSelectedAiSparringProfileId,
+  selectAiSparringMove,
+  subscribeAiSparringProfilesChange,
+} from '../utils/aiSparringPersonality';
+import {
   BeginnerAssistConfig,
   loadBeginnerAssistConfig,
   resolveAssistViewerColor,
@@ -367,6 +376,24 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   });
   const [matchPlayerSide, setMatchPlayerSide] = useState<0 | 1>(0); // 0: Sente, 1: Gote
   const [matchAiThinkTime, setMatchAiThinkTime] = useState<number>(1000); // ms per move (500, 1000, 3000, 5000, 10000)
+  const [sparringProfiles, setSparringProfiles] = useState<AiSparringProfile[]>(() =>
+    loadAiSparringProfiles()
+  );
+  const [selectedSparringProfileId, setSelectedSparringProfileId] = useState<string>(() =>
+    loadSelectedAiSparringProfileId()
+  );
+  const aiCooldownRef = useRef<number>(0);
+
+  const activeSparringProfile =
+    sparringProfiles.find((p) => p.id === selectedSparringProfileId) ??
+    sparringProfiles[0]!;
+
+  useEffect(() => {
+    return subscribeAiSparringProfilesChange(() => {
+      setSparringProfiles(loadAiSparringProfiles());
+      setSelectedSparringProfileId(loadSelectedAiSparringProfileId());
+    });
+  }, []);
   
   // Composite Time Control State (Supports per-side handicap settings)
   const [isHandicapTime, setIsHandicapTime] = useState<boolean>(false);
@@ -823,6 +850,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     const sfen = player.shogi.toSFENString();
 
     let isSubscribed = true;
+    engine.setOption('MultiPV', activeSparringProfile.multiPvCount);
     engine
       .searchPosition(sfen, undefined, { movetime: dynamicMovetime })
       .then((res) => {
@@ -838,12 +866,35 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           });
         }
 
-        if (res.bestMove && res.bestMove !== 'resign' && res.bestMove !== '(none)') {
-          const parsed = parseUsiMove(res.bestMove, player.shogi);
+        const turnColor: 0 | 1 = player.shogi.turn === 1 ? 1 : 0;
+        const candidates = res.evaluation?.candidates ?? [];
+        const bookMoves = extractBookMovesFromTactics(
+          sfen,
+          activeSparringProfile.assignedTacticIds
+        );
+        const selection = selectAiSparringMove({
+          shogi: player.shogi,
+          sfen,
+          ply: currentPly,
+          turnColor,
+          profile: activeSparringProfile,
+          candidates,
+          fallbackBestMove: res.bestMove,
+          cooldownRemaining: aiCooldownRef.current,
+          bookMoves,
+        });
+        aiCooldownRef.current = selection.nextCooldown;
+
+        if (
+          selection.selectedUsi &&
+          selection.selectedUsi !== 'resign' &&
+          selection.selectedUsi !== '(none)'
+        ) {
+          const parsed = parseUsiMove(selection.selectedUsi, player.shogi);
           if (parsed) {
             executeStudyMove(parsed.from, parsed.to, parsed.piece, parsed.promote);
           }
-        } else if (res.bestMove === 'resign') {
+        } else if (selection.selectedUsi === 'resign') {
           // AI resigned -> Human victory!
           handleFinishMatch('resign_win');
         }
@@ -962,6 +1013,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
 
     setIsMatchActive(true);
+    aiCooldownRef.current = 0;
     setHintsUsedCount(0);
     setActiveHintMove(null);
     setMatchResult(null);
@@ -8951,6 +9003,52 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                             </button>
                           );
                         })}
+                      </div>
+                    </div>
+
+                    {/* AI Sparring Preset Selector (configured in Engine Settings, Issue #24) */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold text-slate-400">
+                          {t('ai_sparring.preset_label')}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => openSettings('ai')}
+                          className="text-[10px] font-semibold text-amber-300 hover:text-amber-200 transition"
+                        >
+                          ⚙️ {t('ai_sparring.manage_in_settings')}
+                        </button>
+                      </div>
+                      <select
+                        value={activeSparringProfile.id}
+                        disabled={isMatchActive}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setSelectedSparringProfileId(nextId);
+                          saveSelectedAiSparringProfileId(nextId);
+                        }}
+                        className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer disabled:opacity-50"
+                      >
+                        {sparringProfiles.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.isBuiltin ? t(p.name) : p.name}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="text-[10px] text-slate-400 flex flex-wrap gap-x-2">
+                        <span>MultiPV={activeSparringProfile.multiPvCount}</span>
+                        <span>
+                          {t('ai_sparring.inaccuracy_label')}:{' '}
+                          {Math.round(activeSparringProfile.inaccuracyRate * 100)}%
+                        </span>
+                        {activeSparringProfile.assignedTacticIds.length > 0 && (
+                          <span className="text-emerald-300">
+                            {t('ai_sparring.book_count', {
+                              count: activeSparringProfile.assignedTacticIds.length,
+                            })}
+                          </span>
+                        )}
                       </div>
                     </div>
 
