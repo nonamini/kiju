@@ -48,16 +48,14 @@ import { StudioInlineQuizPanel } from '../components/quiz/StudioInlineQuizPanel'
 import { BodPasteModal } from '../components/board/BodPasteModal';
 import { BeginnerAssistMenu } from '../components/board/BeginnerAssistMenu';
 import { MaterialImpasseStrip } from '../components/board/MaterialImpasseStrip';
-import { AiSparringProfilePanel } from '../components/sparring/AiSparringProfilePanel';
 import {
   AiSparringProfile,
-  deleteCustomAiSparringProfile,
   extractBookMovesFromTactics,
   loadAiSparringProfiles,
   loadSelectedAiSparringProfileId,
-  saveCustomAiSparringProfile,
   saveSelectedAiSparringProfileId,
   selectAiSparringMove,
+  subscribeAiSparringProfilesChange,
 } from '../utils/aiSparringPersonality';
 import {
   BeginnerAssistConfig,
@@ -389,6 +387,13 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const activeSparringProfile =
     sparringProfiles.find((p) => p.id === selectedSparringProfileId) ??
     sparringProfiles[0]!;
+
+  useEffect(() => {
+    return subscribeAiSparringProfilesChange(() => {
+      setSparringProfiles(loadAiSparringProfiles());
+      setSelectedSparringProfileId(loadSelectedAiSparringProfileId());
+    });
+  }, []);
   
   // Composite Time Control State (Supports per-side handicap settings)
   const [isHandicapTime, setIsHandicapTime] = useState<boolean>(false);
@@ -9001,29 +9006,51 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       </div>
                     </div>
 
-                    {/* AI Sparring Personality & Opening Book (Issue #24) */}
-                    <AiSparringProfilePanel
-                      profiles={sparringProfiles}
-                      selectedProfileId={activeSparringProfile.id}
-                      onSelectProfile={(nextId) => {
-                        setSelectedSparringProfileId(nextId);
-                        saveSelectedAiSparringProfileId(nextId);
-                      }}
-                      onSaveCustomProfile={(nextProfile) => {
-                        const updated = saveCustomAiSparringProfile(nextProfile);
-                        setSparringProfiles(updated);
-                        setSelectedSparringProfileId(nextProfile.id);
-                        saveSelectedAiSparringProfileId(nextProfile.id);
-                      }}
-                      onDeleteCustomProfile={(targetId) => {
-                        const updated = deleteCustomAiSparringProfile(targetId);
-                        setSparringProfiles(updated);
-                        const fallbackId = updated[0]?.id ?? 'full_strength';
-                        setSelectedSparringProfileId(fallbackId);
-                        saveSelectedAiSparringProfileId(fallbackId);
-                      }}
-                      disabled={isMatchActive}
-                    />
+                    {/* AI Sparring Preset Selector (configured in Engine Settings, Issue #24) */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold text-slate-400">
+                          {t('ai_sparring.preset_label')}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => openSettings('ai')}
+                          className="text-[10px] font-semibold text-amber-300 hover:text-amber-200 transition"
+                        >
+                          ⚙️ {t('ai_sparring.manage_in_settings')}
+                        </button>
+                      </div>
+                      <select
+                        value={activeSparringProfile.id}
+                        disabled={isMatchActive}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setSelectedSparringProfileId(nextId);
+                          saveSelectedAiSparringProfileId(nextId);
+                        }}
+                        className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer disabled:opacity-50"
+                      >
+                        {sparringProfiles.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.isBuiltin ? t(p.name) : p.name}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="text-[10px] text-slate-400 flex flex-wrap gap-x-2">
+                        <span>MultiPV={activeSparringProfile.multiPvCount}</span>
+                        <span>
+                          {t('ai_sparring.inaccuracy_label')}:{' '}
+                          {Math.round(activeSparringProfile.inaccuracyRate * 100)}%
+                        </span>
+                        {activeSparringProfile.assignedTacticIds.length > 0 && (
+                          <span className="text-emerald-300">
+                            {t('ai_sparring.book_count', {
+                              count: activeSparringProfile.assignedTacticIds.length,
+                            })}
+                          </span>
+                        )}
+                      </div>
+                    </div>
 
                     {/* AI Think Time */}
                     <div className="space-y-1.5">

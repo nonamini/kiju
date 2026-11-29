@@ -3174,6 +3174,8 @@
     "book_count": "指定定跡 {{count}}件",
     "name_placeholder": "カスタム棋風名（例：四間飛車特訓）",
     "default_custom_name": "カスタム棋風",
-    "save_custom": "保存"
+    "save_custom": "保存",
+    "manage_in_settings": "エンジン設定で編集",
+    "settings_section_desc": "AI対局で使用する強さ・棋風・定跡プリセットを作成・保存できます。"
   }
 }

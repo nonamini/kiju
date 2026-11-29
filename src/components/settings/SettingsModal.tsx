@@ -33,7 +33,17 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useSettings } from '../../contexts/SettingsContext';
+import { SettingsTabId, useSettings } from '../../contexts/SettingsContext';
+import { AiSparringProfilePanel } from '../sparring/AiSparringProfilePanel';
+import {
+  AiSparringProfile,
+  deleteCustomAiSparringProfile,
+  loadAiSparringProfiles,
+  loadSelectedAiSparringProfileId,
+  saveCustomAiSparringProfile,
+  saveSelectedAiSparringProfileId,
+  subscribeAiSparringProfilesChange,
+} from '../../utils/aiSparringPersonality';
 import {
   AppSettings,
   CloudAnalysisLevelSetting,
@@ -109,7 +119,7 @@ import {
   SupportedLanguage,
 } from '../../utils/customLocalesStorage';
 
-type SettingsTab = 'general' | 'appearance' | 'ai' | 'data' | 'account' | 'about';
+type SettingsTab = SettingsTabId;
 
 const TABS: Array<{ id: SettingsTab; labelKey: string }> = [
   { id: 'general', labelKey: 'settings.tab_general' },
@@ -611,6 +621,12 @@ const SettingsAiTab: React.FC = () => {
   const { settings, updateSettings } = useSettings();
   const [engines, setEngines] = useState<EngineProfile[]>(() => getAllEngineProfiles());
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [sparringProfiles, setSparringProfiles] = useState<AiSparringProfile[]>(() =>
+    loadAiSparringProfiles()
+  );
+  const [selectedSparringProfileId, setSelectedSparringProfileId] = useState<string>(() =>
+    loadSelectedAiSparringProfileId()
+  );
   const [bookProfiles, setBookProfiles] = useState<BookProfile[]>(() => loadBookProfiles());
   const [newBookName, setNewBookName] = useState('');
   const [pendingBookHandle, setPendingBookHandle] =
@@ -660,6 +676,13 @@ const SettingsAiTab: React.FC = () => {
     setEngines(getAllEngineProfiles());
     return subscribeEngineRegistryChange(() => {
       setEngines(getAllEngineProfiles());
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeAiSparringProfilesChange(() => {
+      setSparringProfiles(loadAiSparringProfiles());
+      setSelectedSparringProfileId(loadSelectedAiSparringProfileId());
     });
   }, []);
 
@@ -1468,6 +1491,37 @@ const SettingsAiTab: React.FC = () => {
             </button>
           ))}
         </div>
+      </div>
+
+      {/* AI Sparring Personality, MultiPV Tuning & Opening Book Presets (Issue #24) */}
+      <div className="pt-4 border-t border-slate-800 space-y-2">
+        <div>
+          <h3 className="text-xs font-bold text-slate-200">{t('ai_sparring.section_title')}</h3>
+          <p className="text-[11px] text-slate-400 mt-0.5">{t('ai_sparring.settings_section_desc')}</p>
+        </div>
+        <AiSparringProfilePanel
+          profiles={sparringProfiles}
+          selectedProfileId={
+            (sparringProfiles.find((p) => p.id === selectedSparringProfileId) ?? sparringProfiles[0]!).id
+          }
+          onSelectProfile={(nextId) => {
+            setSelectedSparringProfileId(nextId);
+            saveSelectedAiSparringProfileId(nextId);
+          }}
+          onSaveCustomProfile={(nextProfile) => {
+            const updated = saveCustomAiSparringProfile(nextProfile);
+            setSparringProfiles(updated);
+            setSelectedSparringProfileId(nextProfile.id);
+            saveSelectedAiSparringProfileId(nextProfile.id);
+          }}
+          onDeleteCustomProfile={(targetId) => {
+            const updated = deleteCustomAiSparringProfile(targetId);
+            setSparringProfiles(updated);
+            const fallbackId = updated[0]?.id ?? 'full_strength';
+            setSelectedSparringProfileId(fallbackId);
+            saveSelectedAiSparringProfileId(fallbackId);
+          }}
+        />
       </div>
     </div>
   );
@@ -2646,8 +2700,14 @@ const SettingsAppearanceTab: React.FC = () => {
 export const SettingsModal: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { isSettingsOpen, closeSettings } = useSettings();
+  const { isSettingsOpen, initialTab, closeSettings } = useSettings();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+
+  useEffect(() => {
+    if (isSettingsOpen && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [isSettingsOpen, initialTab]);
 
   if (!isSettingsOpen) return null;
 

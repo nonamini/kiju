@@ -13,11 +13,14 @@ import {
   saveAppSettings,
 } from '../utils/appSettingsStorage';
 
+export type SettingsTabId = 'general' | 'appearance' | 'ai' | 'data' | 'account' | 'about';
+
 interface SettingsContextValue {
   settings: AppSettings;
   updateSettings: (patch: Partial<AppSettings>) => void;
   isSettingsOpen: boolean;
-  openSettings: () => void;
+  initialTab: SettingsTabId | null;
+  openSettings: (tab?: SettingsTabId | React.SyntheticEvent) => void;
   closeSettings: () => void;
 }
 
@@ -26,6 +29,7 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [initialTab, setInitialTab] = useState<SettingsTabId | null>(null);
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
@@ -35,12 +39,15 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, []);
 
-  const openSettings = useCallback(() => setIsSettingsOpen(true), []);
+  const openSettings = useCallback((tabOrEvent?: SettingsTabId | React.SyntheticEvent) => {
+    setInitialTab(typeof tabOrEvent === 'string' ? tabOrEvent : null);
+    setIsSettingsOpen(true);
+  }, []);
   const closeSettings = useCallback(() => setIsSettingsOpen(false), []);
 
   const value = useMemo<SettingsContextValue>(
-    () => ({ settings, updateSettings, isSettingsOpen, openSettings, closeSettings }),
-    [settings, updateSettings, isSettingsOpen, openSettings, closeSettings]
+    () => ({ settings, updateSettings, isSettingsOpen, initialTab, openSettings, closeSettings }),
+    [settings, updateSettings, isSettingsOpen, initialTab, openSettings, closeSettings]
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

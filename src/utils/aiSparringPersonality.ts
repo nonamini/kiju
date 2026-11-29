@@ -173,6 +173,7 @@ export function saveCustomAiSparringProfile(
   } catch {
     // Ignore storage quota errors
   }
+  notifyAiSparringProfilesChanged();
   return [...BUILTIN_AI_SPARRING_PRESETS, ...customs];
 }
 
@@ -189,6 +190,7 @@ export function deleteCustomAiSparringProfile(
   } catch {
     // Ignore storage errors
   }
+  notifyAiSparringProfilesChanged();
   return [...BUILTIN_AI_SPARRING_PRESETS, ...customs];
 }
 
@@ -207,6 +209,22 @@ export function saveSelectedAiSparringProfileId(id: string): void {
   } catch {
     // Ignore storage errors
   }
+  notifyAiSparringProfilesChanged();
+}
+
+const AI_SPARRING_PROFILES_EVENT = 'joseki_tree_ai_sparring_profiles_changed';
+
+function notifyAiSparringProfilesChanged(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(AI_SPARRING_PROFILES_EVENT));
+}
+
+export function subscribeAiSparringProfilesChange(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(AI_SPARRING_PROFILES_EVENT, listener);
+  return () => {
+    window.removeEventListener(AI_SPARRING_PROFILES_EVENT, listener);
+  };
 }
 
 const RANK_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] as const;

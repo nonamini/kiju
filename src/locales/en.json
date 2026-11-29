@@ -3171,6 +3171,8 @@
     "book_count": "{{count}} Book(s)",
     "name_placeholder": "Custom style name...",
     "default_custom_name": "Custom Style",
-    "save_custom": "Save"
+    "save_custom": "Save",
+    "manage_in_settings": "Edit in Engine Settings",
+    "settings_section_desc": "Create and save AI strength, style, and opening book presets for AI matches."
   }
 }
