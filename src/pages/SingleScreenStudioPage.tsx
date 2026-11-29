@@ -48,6 +48,17 @@ import { StudioInlineQuizPanel } from '../components/quiz/StudioInlineQuizPanel'
 import { BodPasteModal } from '../components/board/BodPasteModal';
 import { BeginnerAssistMenu } from '../components/board/BeginnerAssistMenu';
 import { MaterialImpasseStrip } from '../components/board/MaterialImpasseStrip';
+import { AiSparringProfilePanel } from '../components/sparring/AiSparringProfilePanel';
+import {
+  AiSparringProfile,
+  deleteCustomAiSparringProfile,
+  extractBookMovesFromTactics,
+  loadAiSparringProfiles,
+  loadSelectedAiSparringProfileId,
+  saveCustomAiSparringProfile,
+  saveSelectedAiSparringProfileId,
+  selectAiSparringMove,
+} from '../utils/aiSparringPersonality';
 import {
   BeginnerAssistConfig,
   loadBeginnerAssistConfig,
@@ -367,6 +378,17 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   });
   const [matchPlayerSide, setMatchPlayerSide] = useState<0 | 1>(0); // 0: Sente, 1: Gote
   const [matchAiThinkTime, setMatchAiThinkTime] = useState<number>(1000); // ms per move (500, 1000, 3000, 5000, 10000)
+  const [sparringProfiles, setSparringProfiles] = useState<AiSparringProfile[]>(() =>
+    loadAiSparringProfiles()
+  );
+  const [selectedSparringProfileId, setSelectedSparringProfileId] = useState<string>(() =>
+    loadSelectedAiSparringProfileId()
+  );
+  const aiCooldownRef = useRef<number>(0);
+
+  const activeSparringProfile =
+    sparringProfiles.find((p) => p.id === selectedSparringProfileId) ??
+    sparringProfiles[0]!;
   
   // Composite Time Control State (Supports per-side handicap settings)
   const [isHandicapTime, setIsHandicapTime] = useState<boolean>(false);
@@ -823,6 +845,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     const sfen = player.shogi.toSFENString();
 
     let isSubscribed = true;
+    engine.setOption('MultiPV', activeSparringProfile.multiPvCount);
     engine
       .searchPosition(sfen, undefined, { movetime: dynamicMovetime })
       .then((res) => {
@@ -838,12 +861,35 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           });
         }
 
-        if (res.bestMove && res.bestMove !== 'resign' && res.bestMove !== '(none)') {
-          const parsed = parseUsiMove(res.bestMove, player.shogi);
+        const turnColor: 0 | 1 = player.shogi.turn === 1 ? 1 : 0;
+        const candidates = res.evaluation?.candidates ?? [];
+        const bookMoves = extractBookMovesFromTactics(
+          sfen,
+          activeSparringProfile.assignedTacticIds
+        );
+        const selection = selectAiSparringMove({
+          shogi: player.shogi,
+          sfen,
+          ply: currentPly,
+          turnColor,
+          profile: activeSparringProfile,
+          candidates,
+          fallbackBestMove: res.bestMove,
+          cooldownRemaining: aiCooldownRef.current,
+          bookMoves,
+        });
+        aiCooldownRef.current = selection.nextCooldown;
+
+        if (
+          selection.selectedUsi &&
+          selection.selectedUsi !== 'resign' &&
+          selection.selectedUsi !== '(none)'
+        ) {
+          const parsed = parseUsiMove(selection.selectedUsi, player.shogi);
           if (parsed) {
             executeStudyMove(parsed.from, parsed.to, parsed.piece, parsed.promote);
           }
-        } else if (res.bestMove === 'resign') {
+        } else if (selection.selectedUsi === 'resign') {
           // AI resigned -> Human victory!
           handleFinishMatch('resign_win');
         }
@@ -962,6 +1008,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
 
     setIsMatchActive(true);
+    aiCooldownRef.current = 0;
     setHintsUsedCount(0);
     setActiveHintMove(null);
     setMatchResult(null);
@@ -8953,6 +9000,30 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                         })}
                       </div>
                     </div>
+
+                    {/* AI Sparring Personality & Opening Book (Issue #24) */}
+                    <AiSparringProfilePanel
+                      profiles={sparringProfiles}
+                      selectedProfileId={activeSparringProfile.id}
+                      onSelectProfile={(nextId) => {
+                        setSelectedSparringProfileId(nextId);
+                        saveSelectedAiSparringProfileId(nextId);
+                      }}
+                      onSaveCustomProfile={(nextProfile) => {
+                        const updated = saveCustomAiSparringProfile(nextProfile);
+                        setSparringProfiles(updated);
+                        setSelectedSparringProfileId(nextProfile.id);
+                        saveSelectedAiSparringProfileId(nextProfile.id);
+                      }}
+                      onDeleteCustomProfile={(targetId) => {
+                        const updated = deleteCustomAiSparringProfile(targetId);
+                        setSparringProfiles(updated);
+                        const fallbackId = updated[0]?.id ?? 'full_strength';
+                        setSelectedSparringProfileId(fallbackId);
+                        saveSelectedAiSparringProfileId(fallbackId);
+                      }}
+                      disabled={isMatchActive}
+                    />
 
                     {/* AI Think Time */}
                     <div className="space-y-1.5">
