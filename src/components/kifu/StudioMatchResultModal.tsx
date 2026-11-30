@@ -33,6 +33,7 @@ export interface StudioMatchResultModalProps {
   onClose: () => void;
   onStudy: () => void;
   onOpenReview?: () => void;
+  onShareKifu?: () => void;
   onRematch: () => void;
 }
 
@@ -46,6 +47,7 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
   onClose,
   onStudy,
   onOpenReview,
+  onShareKifu,
   onRematch,
 }) => {
   const { t } = useTranslation();
@@ -186,6 +188,17 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
               <span>🔍</span>
               <span>{t('studio.match.result_action_study')}</span>
             </button>
+
+            {onShareKifu && (
+              <button
+                type="button"
+                onClick={onShareKifu}
+                className="w-full py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 font-semibold text-xs transition flex items-center justify-center gap-1.5"
+              >
+                <span>📱</span>
+                <span>{t('kifu_share.open_btn')}</span>
+              </button>
+            )}
 
             <div className="flex gap-2">
               <button

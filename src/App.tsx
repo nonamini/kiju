@@ -10,6 +10,7 @@ import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { HomePage } from './pages/HomePage';
 import { AuthProvider } from './contexts/AuthContext';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
+import { KifuShareImportModal } from './components/kifu/KifuShareImportModal';
 
 const SingleScreenStudioPage = lazy(() =>
   import('./pages/SingleScreenStudioPage').then((m) => ({
@@ -95,6 +96,7 @@ const AppShell: React.FC = () => {
   return (
     <>
       <LazySettingsHost />
+      <KifuShareImportModal />
       {shouldRenderStudio && (
         <div className={isStudioActive ? undefined : 'hidden'}>
           <Suspense fallback={<RouteFallback />}>

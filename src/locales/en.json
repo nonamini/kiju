@@ -3249,5 +3249,28 @@
     "prev_step": "Back",
     "next_step": "Next Step",
     "finish_btn": "Finish Review"
+  },
+  "kifu_share": {
+    "open_btn": "Share via QR / Link",
+    "modal_title": "Share Kifu via QR / Link",
+    "modal_subtitle": "Transfer this game directly to another device with zero server upload",
+    "move_count": "{{count}} moves",
+    "qr_alt": "Kifu transfer QR code",
+    "scan_hint": "Scan with the recipient's camera to import directly",
+    "qr_limit_title": "Game too long for QR code capacity",
+    "qr_limit_desc": "Please use Share Sheet, Copy Share Link, or Copy KIF Text below instead.",
+    "native_share_btn": "Send via Share Sheet",
+    "shared_done": "Shared",
+    "copy_link_btn": "Copy Share Link",
+    "copy_kif_btn": "Copy KIF Text",
+    "copied_done": "Copied!",
+    "import_title": "Import Shared Kifu",
+    "import_confirm_desc": "Would you like to import this shared game into your Kifu Library?",
+    "default_sente": "Sente",
+    "default_gote": "Gote",
+    "import_tag": "#shared-import",
+    "import_and_open_btn": "Save & Open in Studio",
+    "import_only_btn": "Save to Library Only",
+    "import_saved_toast": "Shared kifu saved to your Library"
   }
 }

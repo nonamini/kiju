@@ -42,6 +42,8 @@ import {
   StudioMatchResultModal,
   StudioMatchOutcome,
 } from '../components/kifu/StudioMatchResultModal';
+import { KifuShareModal } from '../components/kifu/KifuShareModal';
+import { buildSharePayloadFromJkf } from '../utils/kifuShareLink';
 import { StudioMatchReviewModal } from '../components/sparring/StudioMatchReviewModal';
 import { FiveMinReviewModal } from '../components/sparring/FiveMinReviewModal';
 import { ShogiRulebookModal } from '../components/common/ShogiRulebookModal';
@@ -431,6 +433,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [isResultModalOpen, setIsResultModalOpen] = useState<boolean>(false);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState<boolean>(false);
   const [isFiveMinReviewOpen, setIsFiveMinReviewOpen] = useState<boolean>(false);
+  const [isShareKifuModalOpen, setIsShareKifuModalOpen] = useState<boolean>(false);
   const [matchStartOrigin, setMatchStartOrigin] = useState<'new' | 'resume'>('new');
   const [matchMovesList, setMatchMovesList] = useState<Array<{ ply: number; moveText: string }>>([]);
   const [matchSfenHistory, setMatchSfenHistory] = useState<string[]>([]);
@@ -5453,6 +5456,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       onClick: () => setIsSaveKifuModalOpen(true),
                     },
                     {
+                      id: 'share_kifu',
+                      icon: '📱',
+                      label: t('kifu_share.open_btn'),
+                      tooltip: t('kifu_share.open_btn'),
+                      disabled: (player.kifu.moves?.length ?? 0) <= 1,
+                      onClick: () => setIsShareKifuModalOpen(true),
+                    },
+                    {
                       id: 'tactics',
                       icon: '📁',
                       label: t('studio.header.tactics_library'),
@@ -10172,6 +10183,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           setIsResultModalOpen(false);
           setIsReviewModalOpen(true);
         }}
+        onShareKifu={() => {
+          setIsResultModalOpen(false);
+          setIsShareKifuModalOpen(true);
+        }}
         onStudy={() => {
           setIsResultModalOpen(false);
           setIsMatchActive(false);
@@ -10280,6 +10295,26 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         isOpen={isRulebookModalOpen}
         onClose={() => setIsRulebookModalOpen(false)}
         initialTopic={rulebookInitialTab}
+      />
+
+      {/* Serverless QR Code & Link Kifu Share Modal (#32) */}
+      <KifuShareModal
+        isOpen={isShareKifuModalOpen}
+        onClose={() => setIsShareKifuModalOpen(false)}
+        payload={
+          isShareKifuModalOpen
+            ? buildSharePayloadFromJkf({
+                kifu: player.kifu,
+                title: activeGameTitle || `${senteName} vs ${goteName}`,
+                senteName,
+                goteName,
+                matchDate:
+                  player.kifu.header['開始日時']?.slice(0, 10) ||
+                  new Date().toISOString().slice(0, 10),
+              })
+            : null
+        }
+        rawKif={isShareKifuModalOpen ? buildCurrentBranchKifText(totalPlies) : undefined}
       />
 
       {/* Auto-extracted Quiz Notification Toast */}
