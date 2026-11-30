@@ -9035,7 +9035,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       >
                         {sparringProfiles.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.isBuiltin ? t(p.name) : p.name}
+                            {p.isBuiltin ? t(`ai_sparring.preset_${p.id}`, { defaultValue: p.name }) : p.name}
                           </option>
                         ))}
                       </select>
