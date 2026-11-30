@@ -44,6 +44,8 @@ import {
 } from '../components/kifu/StudioMatchResultModal';
 import { KifuShareModal } from '../components/kifu/KifuShareModal';
 import { buildSharePayloadFromJkf } from '../utils/kifuShareLink';
+import { P2pConnectedSession, P2pMatchModal } from '../components/sparring/P2pMatchModal';
+import { P2pMatchMessage } from '../utils/p2pMatchEngine';
 import { StudioMatchReviewModal } from '../components/sparring/StudioMatchReviewModal';
 import { FiveMinReviewModal } from '../components/sparring/FiveMinReviewModal';
 import { ShogiRulebookModal } from '../components/common/ShogiRulebookModal';
@@ -434,6 +436,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [isReviewModalOpen, setIsReviewModalOpen] = useState<boolean>(false);
   const [isFiveMinReviewOpen, setIsFiveMinReviewOpen] = useState<boolean>(false);
   const [isShareKifuModalOpen, setIsShareKifuModalOpen] = useState<boolean>(false);
+  const [isP2pModalOpen, setIsP2pModalOpen] = useState<boolean>(false);
+  const [p2pSession, setP2pSession] = useState<P2pConnectedSession | null>(null);
+  const [p2pPendingUndoPly, setP2pPendingUndoPly] = useState<number | null>(null);
+  const p2pSessionRef = useRef<P2pConnectedSession | null>(null);
+  p2pSessionRef.current = p2pSession;
+  const p2pOnMessageRef = useRef<(msg: P2pMatchMessage) => void>(() => {});
   const [matchStartOrigin, setMatchStartOrigin] = useState<'new' | 'resume'>('new');
   const [matchMovesList, setMatchMovesList] = useState<Array<{ ply: number; moveText: string }>>([]);
   const [matchSfenHistory, setMatchSfenHistory] = useState<string[]>([]);
@@ -806,7 +814,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
   };
   useEffect(() => {
-    if (!isRouteActive || !isMatchActive || matchResult || !engine.isReady || engine.isSearching) return;
+    if (!isRouteActive || !isMatchActive || matchResult || p2pSession !== null || !engine.isReady || engine.isSearching) return;
 
     // Check who is on turn
     const turn = player.shogi.turn;
@@ -956,8 +964,77 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const handleResignMatch = () => {
     if (!isMatchActive) return;
     if (window.confirm(t('studio.match.resign_confirm'))) {
+      if (p2pSessionRef.current) {
+        p2pSessionRef.current.connection.send({ kind: 'resign' });
+      }
       handleFinishMatch('resign_lose');
     }
+  };
+
+  // Start P2P 2-device match from connected WebRTC session (#33)
+  const startFreshP2pGame = (session: P2pConnectedSession) => {
+    const mySide: 0 | 1 =
+      session.role === 'host'
+        ? session.rules.hostSide
+        : session.rules.hostSide === 0
+          ? 1
+          : 0;
+    const sName = mySide === 0 ? session.myName : session.opponentName;
+    const gName = mySide === 1 ? session.myName : session.opponentName;
+    const emptyKif = `手合割：平手\n先手：${sName}\n後手：${gName}\n手数----指手---------消費時間--\n`;
+    const freshPlayer = JKFPlayer.parseKIF(emptyKif);
+    setPlayer(freshPlayer);
+    setCurrentPly(0);
+    setKifText(emptyKif);
+    setActiveGameId(null);
+    setActiveGameTitle('');
+    setActiveGameTags(['実戦対局', t('p2p_match.kifu_tag')]);
+    setEvalHistory(new Map());
+    setLocalEvalHistory(new Map());
+    setLocalEvalSfens(new Map());
+    setThreatCache(new Map());
+    setDismissedBlunderSfen(null);
+    setRevealedEndgameSpoilerSfen(null);
+
+    const tc = session.rules.timeControl;
+    setMatchSentePlayer('human');
+    setMatchGotePlayer('human');
+    setMatchPlayerSide(mySide);
+    setIsFlipped(mySide === 1);
+    setIsHandicapTime(false);
+    setBaseTimeMin(tc.baseTimeMin);
+    setByoyomiSec(tc.byoyomiSec);
+    setFischerSec(tc.fischerSec);
+    setSenteRemainingSec(tc.baseTimeMin * 60);
+    setSenteByoyomiRemaining(tc.byoyomiSec);
+    setGoteRemainingSec(tc.baseTimeMin * 60);
+    setGoteByoyomiRemaining(tc.byoyomiSec);
+    setHintLimit(session.rules.hintLimit);
+    setIsWaitingClockPress(false);
+    setHintsUsedCount(0);
+    setActiveHintMove(null);
+    setMatchResult(null);
+    setIsResultModalOpen(false);
+    setMatchMovesList([]);
+    setMatchSfenHistory([freshPlayer.shogi.toSFENString()]);
+    setP2pPendingUndoPly(null);
+    setActiveMode('AI_MATCH');
+    setIsMatchActive(true);
+    setMobileActiveTab('board');
+    bumpVersion();
+  };
+
+  const handleP2pConnected = (session: P2pConnectedSession) => {
+    session.connection.setCallbacks({
+      onMessage: (msg) => p2pOnMessageRef.current(msg),
+      onStateChange: (st) => {
+        if (st === 'closed' || st === 'error') {
+          setP2pPendingUndoPly(null);
+        }
+      },
+    });
+    setP2pSession(session);
+    startFreshP2pGame(session);
   };
 
   // Start or restart match
@@ -1045,6 +1122,11 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
   // Exit match mode
   const handleExitMatch = () => {
+    if (p2pSessionRef.current) {
+      p2pSessionRef.current.connection.close();
+      setP2pSession(null);
+      setP2pPendingUndoPly(null);
+    }
     setIsMatchActive(false);
     setActiveHintMove(null);
     setMatchResult(null);
@@ -1121,7 +1203,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         totalPlies: player.getMaxTesuu(),
         forkCount: 0,
         jkfJson: matchJkfJson,
-        tags: ['実戦対局', outcomeTag],
+        tags: p2pSessionRef.current
+          ? ['実戦対局', outcomeTag, t('p2p_match.kifu_tag')]
+          : ['実戦対局', outcomeTag],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -1961,8 +2045,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             setSenteByoyomiRemaining((bPrev) => {
               if (bPrev <= 1) {
                 // Sente timed out
-                const isHuman = matchSentePlayer === 'human';
-                handleFinishMatch(isHuman ? 'timeout_loss' : 'timeout_win');
+                const isMyTimeout = p2pSessionRef.current
+                  ? matchPlayerSide === 0
+                  : matchSentePlayer === 'human';
+                handleFinishMatch(isMyTimeout ? 'timeout_loss' : 'timeout_win');
                 return 0;
               }
               return bPrev - 1;
@@ -1970,8 +2056,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             return 0;
           } else {
             // Sente timed out (sudden death)
-            const isHuman = matchSentePlayer === 'human';
-            handleFinishMatch(isHuman ? 'timeout_loss' : 'timeout_win');
+            const isMyTimeout = p2pSessionRef.current
+              ? matchPlayerSide === 0
+              : matchSentePlayer === 'human';
+            handleFinishMatch(isMyTimeout ? 'timeout_loss' : 'timeout_win');
             return 0;
           }
         });
@@ -1982,8 +2070,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             setGoteByoyomiRemaining((bPrev) => {
               if (bPrev <= 1) {
                 // Gote timed out
-                const isHuman = matchGotePlayer === 'human';
-                handleFinishMatch(isHuman ? 'timeout_loss' : 'timeout_win');
+                const isMyTimeout = p2pSessionRef.current
+                  ? matchPlayerSide === 1
+                  : matchGotePlayer === 'human';
+                handleFinishMatch(isMyTimeout ? 'timeout_loss' : 'timeout_win');
                 return 0;
               }
               return bPrev - 1;
@@ -1991,8 +2081,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             return 0;
           } else {
             // Gote timed out (sudden death)
-            const isHuman = matchGotePlayer === 'human';
-            handleFinishMatch(isHuman ? 'timeout_loss' : 'timeout_win');
+            const isMyTimeout = p2pSessionRef.current
+              ? matchPlayerSide === 1
+              : matchGotePlayer === 'human';
+            handleFinishMatch(isMyTimeout ? 'timeout_loss' : 'timeout_win');
             return 0;
           }
         });
@@ -3514,7 +3606,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     to: StudioBoardSquare,
     pieceKind: string,
     promote?: boolean,
-    options?: { skipAutoReply?: boolean }
+    options?: { skipAutoReply?: boolean; fromRemoteP2p?: boolean }
   ) => {
     try {
       const turn = player.shogi.turn;
@@ -3606,6 +3698,17 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
       // If in active match, track played moves for the match record
       if (isMatchActive) {
+        if (p2pSessionRef.current && !options?.fromRemoteP2p) {
+          const playedRaw = player.kifu.moves[player.tesuu]?.move as JkfMoveData | undefined;
+          const playedUsi = playedRaw ? jkfMoveToUsi(playedRaw) : undefined;
+          if (playedUsi) {
+            p2pSessionRef.current.connection.send({
+              kind: 'move',
+              usi: playedUsi,
+              ply: player.tesuu,
+            });
+          }
+        }
         const readableMove = player.getReadableKifu(player.tesuu);
         setMatchMovesList((prev) => [...prev, { ply: player.tesuu, moveText: readableMove }]);
         
@@ -3689,6 +3792,57 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       setSelectedSquare(null);
       setSelectedPieceFromHand(null);
       setPendingPromotion(null);
+    }
+  };
+
+  // Sync latest handlers into the P2P DataChannel message ref (#33)
+  p2pOnMessageRef.current = (msg: P2pMatchMessage) => {
+    const activeSess = p2pSessionRef.current;
+    if (!activeSess) return;
+
+    if (msg.kind === 'move') {
+      if (!isMatchActive || matchResult !== null) return;
+      if (player.shogi.turn === activeSess.mySide) return;
+      const parsed = parseUsiMove(msg.usi, player.shogi);
+      if (!parsed) return;
+      executeStudyMove(parsed.from, parsed.to, parsed.piece, parsed.promote, {
+        skipAutoReply: true,
+        fromRemoteP2p: true,
+      });
+      return;
+    }
+
+    if (msg.kind === 'resign') {
+      if (isMatchActive && matchResult === null) {
+        handleFinishMatch('resign_win');
+      }
+      return;
+    }
+
+    if (msg.kind === 'undo_request') {
+      if (isMatchActive && matchResult === null && activeSess.rules.allowUndo) {
+        setP2pPendingUndoPly(msg.ply);
+      }
+      return;
+    }
+
+    if (msg.kind === 'undo_response') {
+      if (msg.accepted && player.tesuu > 0) {
+        player.backward();
+        setCurrentPly(player.tesuu);
+        bumpVersion();
+      }
+      return;
+    }
+
+    if (msg.kind === 'rematch_request') {
+      activeSess.connection.send({ kind: 'rematch_accept' });
+      startFreshP2pGame(activeSess);
+      return;
+    }
+
+    if (msg.kind === 'rematch_accept') {
+      startFreshP2pGame(activeSess);
     }
   };
 
@@ -4442,6 +4596,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       const turn = player.shogi.turn;
       const participant = turn === 0 ? matchSentePlayer : matchGotePlayer;
       if (participant !== 'human') return; // Locked while AI is thinking!
+      if (p2pSession && turn !== p2pSession.mySide) return; // Wait for remote peer move!
       // In manual clock switch mode, player cannot make next move until the clock has been pressed
       if (clockSwitchMode === 'manual' && isWaitingClockPress) return;
     }
@@ -6654,7 +6809,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 const topColor: 0 | 1 = isFlipped ? 0 : 1;
                 const canNormalSelect =
                   (!isMatchActive ||
-                    (displayShogi.turn === 0 ? matchSentePlayer : matchGotePlayer) === 'human') &&
+                    ((displayShogi.turn === 0 ? matchSentePlayer : matchGotePlayer) === 'human' &&
+                      (!p2pSession || displayShogi.turn === p2pSession.mySide))) &&
                   !(activeMode === 'SHOGI_TRACE' && traceDeviation?.isAiThinking) &&
                   displayShogi.turn === topColor;
                 return (
@@ -6940,7 +7096,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 const bottomColor: 0 | 1 = isFlipped ? 1 : 0;
                 const canNormalSelect =
                   (!isMatchActive ||
-                    (displayShogi.turn === 0 ? matchSentePlayer : matchGotePlayer) === 'human') &&
+                    ((displayShogi.turn === 0 ? matchSentePlayer : matchGotePlayer) === 'human' &&
+                      (!p2pSession || displayShogi.turn === p2pSession.mySide))) &&
                   !(activeMode === 'SHOGI_TRACE' && traceDeviation?.isAiThinking) &&
                   displayShogi.turn === bottomColor;
                 return (
@@ -8849,6 +9006,16 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 {!isMatchActive ? (
                   /* Match Configuration Setup */
                   <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3 text-xs">
+                    {/* P2P Two-Device Match Entry (Issue #33) */}
+                    <button
+                      type="button"
+                      onClick={() => setIsP2pModalOpen(true)}
+                      className="w-full py-2 px-3 rounded-lg bg-gradient-to-r from-sky-500/20 to-indigo-500/20 hover:from-sky-500/30 hover:to-indigo-500/30 border border-sky-500/40 text-sky-200 font-bold text-xs flex items-center justify-center gap-2 transition shadow-sm"
+                    >
+                      <span>📡</span>
+                      <span>{t('p2p_match.launch_btn')}</span>
+                    </button>
+
                     {/* Origin Switch: New Hirate vs Resume Study */}
                     <div className="space-y-1.5">
                       <div className="grid grid-cols-2 gap-1.5">
@@ -9378,10 +9545,100 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       ) : (
                         <span className="flex items-center justify-center gap-1.5 text-slate-400">
                           <span className="animate-spin">⏳</span>
-                          <span>{t('studio.match.ai_thinking')}</span>
+                          <span>
+                            {p2pSession
+                              ? t('p2p_match.waiting_opponent_move', {
+                                  name: p2pSession.opponentName,
+                                })
+                              : t('studio.match.ai_thinking')}
+                          </span>
                         </span>
                       )}
                     </div>
+
+                    {/* Active P2P Connection Controls (#33) */}
+                    {p2pSession && (
+                      <div className="p-2.5 rounded-lg bg-sky-950/30 border border-sky-500/40 space-y-2 text-[11px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-sky-300 flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                            <span>
+                              P2P: {p2pSession.myName} vs {p2pSession.opponentName}
+                            </span>
+                          </span>
+                        </div>
+
+                        {p2pPendingUndoPly !== null && (
+                          <div className="p-2 rounded bg-amber-950/50 border border-amber-500/40 space-y-1.5">
+                            <div className="text-[11px] font-semibold text-amber-200">
+                              {t('p2p_match.undo_requested_notice', {
+                                ply: p2pPendingUndoPly,
+                              })}
+                            </div>
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  p2pSession.connection.send({
+                                    kind: 'undo_response',
+                                    accepted: true,
+                                  });
+                                  if (player.tesuu > 0) {
+                                    player.backward();
+                                    setCurrentPly(player.tesuu);
+                                    bumpVersion();
+                                  }
+                                  setP2pPendingUndoPly(null);
+                                }}
+                                className="flex-1 py-1 rounded bg-emerald-500 text-slate-950 font-bold text-[10px]"
+                              >
+                                {t('p2p_match.undo_accept_btn')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  p2pSession.connection.send({
+                                    kind: 'undo_response',
+                                    accepted: false,
+                                  });
+                                  setP2pPendingUndoPly(null);
+                                }}
+                                className="flex-1 py-1 rounded bg-slate-800 text-slate-300 font-semibold text-[10px]"
+                              >
+                                {t('p2p_match.undo_decline_btn')}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {matchResult === null && (
+                          <div className="flex gap-1.5">
+                            {p2pSession.rules.allowUndo && (
+                              <button
+                                type="button"
+                                disabled={player.tesuu === 0}
+                                onClick={() =>
+                                  p2pSession.connection.send({
+                                    kind: 'undo_request',
+                                    ply: player.tesuu,
+                                  })
+                                }
+                                className="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 text-[10px] font-semibold transition"
+                              >
+                                ↩️ {t('p2p_match.request_undo_btn')}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={handleExitMatch}
+                              className="px-2.5 py-1 rounded bg-slate-800 hover:bg-rose-950/60 border border-slate-700 text-slate-300 hover:text-rose-200 text-[10px] font-semibold transition"
+                            >
+                              {t('p2p_match.disconnect_btn')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Live Match Clock (if not unlimited) */}
                     {baseTimeMin > 0 && (
@@ -10195,7 +10452,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         }}
         onRematch={() => {
           setIsResultModalOpen(false);
-          handleStartMatch('new');
+          if (p2pSessionRef.current) {
+            p2pSessionRef.current.connection.send({ kind: 'rematch_request' });
+            startFreshP2pGame(p2pSessionRef.current);
+          } else {
+            handleStartMatch('new');
+          }
         }}
       />
 
@@ -10315,6 +10577,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             : null
         }
         rawKif={isShareKifuModalOpen ? buildCurrentBranchKifText(totalPlies) : undefined}
+      />
+
+      {/* Serverless WebRTC P2P Two-Device Match Modal (#33) */}
+      <P2pMatchModal
+        isOpen={isP2pModalOpen}
+        onClose={() => setIsP2pModalOpen(false)}
+        defaultPlayerName={customSenteName || t('studio.match.player_you')}
+        onConnected={handleP2pConnected}
       />
 
       {/* Auto-extracted Quiz Notification Toast */}

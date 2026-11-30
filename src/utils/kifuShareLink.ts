@@ -96,6 +96,60 @@ function compactPayload(payload: KifuSharePayload): KifuSharePayload {
 }
 
 /**
+ * Encodes a UTF-8 string into a compact prefixed base64url token using optional deflate-raw.
+ */
+export async function encodeCompressedToken(
+  plainText: string,
+  compressedPrefix: string,
+  plainPrefix: string,
+  useCompression = true
+): Promise<string> {
+  const utf8 = new TextEncoder().encode(plainText);
+
+  if (useCompression && typeof CompressionStream === 'function') {
+    try {
+      const compressed = await deflateRaw(utf8);
+      if (compressed.length < utf8.length) {
+        return `${compressedPrefix}${bytesToBase64Url(compressed)}`;
+      }
+    } catch {
+      // Fallback to uncompressed token
+    }
+  }
+
+  return `${plainPrefix}${bytesToBase64Url(utf8)}`;
+}
+
+/**
+ * Decodes a prefixed base64url token back into UTF-8 text.
+ * Returns null if prefix does not match or decompression/decoding fails.
+ */
+export async function decodeCompressedToken(
+  rawToken: string,
+  compressedPrefix: string,
+  plainPrefix: string
+): Promise<string | null> {
+  const trimmed = rawToken.trim();
+  if (!trimmed) return null;
+
+  try {
+    if (trimmed.startsWith(compressedPrefix)) {
+      if (typeof DecompressionStream !== 'function') return null;
+      const bytes = base64UrlToBytes(trimmed.slice(compressedPrefix.length));
+      const inflated = await inflateRaw(bytes);
+      return new TextDecoder().decode(inflated);
+    }
+    if (trimmed.startsWith(plainPrefix)) {
+      const bytes = base64UrlToBytes(trimmed.slice(plainPrefix.length));
+      return new TextDecoder().decode(bytes);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Encodes a KifuSharePayload into a compact URL-safe token (`z:...` or `p:...`).
  */
 export async function encodeKifuSharePayload(
@@ -103,20 +157,7 @@ export async function encodeKifuSharePayload(
   useCompression = true
 ): Promise<string> {
   const json = JSON.stringify(compactPayload(payload));
-  const utf8 = new TextEncoder().encode(json);
-
-  if (useCompression && typeof CompressionStream === 'function') {
-    try {
-      const compressed = await deflateRaw(utf8);
-      if (compressed.length < utf8.length) {
-        return `z:${bytesToBase64Url(compressed)}`;
-      }
-    } catch {
-      // Fallback to uncompressed token
-    }
-  }
-
-  return `p:${bytesToBase64Url(utf8)}`;
+  return encodeCompressedToken(json, 'z:', 'p:', useCompression);
 }
 
 /**
@@ -126,25 +167,8 @@ export async function encodeKifuSharePayload(
 export async function decodeKifuSharePayload(
   rawToken: string
 ): Promise<KifuSharePayload | null> {
-  const trimmed = rawToken.trim();
-  if (!trimmed) return null;
-
-  let jsonText = '';
-  try {
-    if (trimmed.startsWith('z:')) {
-      if (typeof DecompressionStream !== 'function') return null;
-      const bytes = base64UrlToBytes(trimmed.slice(2));
-      const inflated = await inflateRaw(bytes);
-      jsonText = new TextDecoder().decode(inflated);
-    } else if (trimmed.startsWith('p:')) {
-      const bytes = base64UrlToBytes(trimmed.slice(2));
-      jsonText = new TextDecoder().decode(bytes);
-    } else {
-      return null;
-    }
-  } catch {
-    return null;
-  }
+  const jsonText = await decodeCompressedToken(rawToken, 'z:', 'p:');
+  if (!jsonText) return null;
 
   try {
     const parsed = JSON.parse(jsonText) as Partial<KifuSharePayload>;
