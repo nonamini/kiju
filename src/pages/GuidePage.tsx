@@ -21,6 +21,7 @@ export type GuideTopicId =
   | 'library'
   | 'tactics'
   | 'training'
+  | 'ai_guide'
   | 'customize'
   | 'sync'
   | 'faq';
@@ -77,6 +78,11 @@ const GUIDE_TOPICS: readonly GuideTopicMeta[] = [
     id: 'training',
     icon: '⚔️',
     accentClass: 'border-rose-500/40 bg-rose-950/20 text-rose-300',
+  },
+  {
+    id: 'ai_guide',
+    icon: '🧭',
+    accentClass: 'border-amber-500/40 bg-amber-950/20 text-amber-300',
   },
   {
     id: 'customize',
@@ -845,6 +851,102 @@ export const GuidePage: React.FC = () => {
                   </ul>
                 </div>
               </div>
+            </div>
+          </div>
+        );
+
+      case 'ai_guide':
+        return (
+          <div className="space-y-6">
+            <p className="text-xs sm:text-sm lg:text-base text-slate-300 leading-relaxed lg:leading-7">
+              {t('guide.topics.ai_guide.intro')}
+            </p>
+
+            {/* Level 1: Beginner */}
+            <div className="rounded-2xl border border-emerald-500/35 bg-slate-900/80 p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm sm:text-base lg:text-lg font-extrabold text-emerald-300 flex items-center gap-2">
+                  <span>🌱</span>
+                  <span>{t('guide.topics.ai_guide.beginner_title')}</span>
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  {t('guide.topics.ai_guide.beginner_badge')}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {t('guide.topics.ai_guide.beginner_lead')}
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {[1, 2, 3].map((stepNum) => (
+                  <div
+                    key={stepNum}
+                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-1.5"
+                  >
+                    <div className="text-xs font-bold text-emerald-300">
+                      {t(`guide.topics.ai_guide.beginner_step${stepNum}_title`)}
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {t(`guide.topics.ai_guide.beginner_step${stepNum}_body`)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Level 2: Intermediate+ (5-Minute Review Workflow) */}
+            <div className="rounded-2xl border border-amber-500/35 bg-slate-900/80 p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm sm:text-base lg:text-lg font-extrabold text-amber-300 flex items-center gap-2">
+                  <span>⏱️</span>
+                  <span>{t('guide.topics.ai_guide.intermediate_title')}</span>
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  {t('guide.topics.ai_guide.intermediate_badge')}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {t('guide.topics.ai_guide.intermediate_lead')}
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[1, 2, 3, 4].map((stepNum) => (
+                  <div
+                    key={stepNum}
+                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-1.5"
+                  >
+                    <div className="text-xs sm:text-sm font-bold text-amber-300">
+                      {t(`guide.topics.ai_guide.intermediate_step${stepNum}_title`)}
+                    </div>
+                    <p className="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                      {t(`guide.topics.ai_guide.intermediate_step${stepNum}_body`)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Action CTAs */}
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/studio')}
+                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm transition shadow"
+              >
+                ♟️ {t('guide.topics.ai_guide.cta_studio')} →
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/tactics')}
+                className="px-4 py-2 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-bold text-xs sm:text-sm transition"
+              >
+                📘 {t('guide.topics.ai_guide.cta_tactics')} →
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/studio?mode=quiz')}
+                className="px-4 py-2 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-purple-200 font-bold text-xs sm:text-sm transition"
+              >
+                🧩 {t('guide.topics.ai_guide.cta_quiz')} →
+              </button>
             </div>
           </div>
         );

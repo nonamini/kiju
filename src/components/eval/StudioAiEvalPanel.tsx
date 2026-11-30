@@ -44,6 +44,7 @@ export interface StudioAiEvalPanelProps {
   onSelectPly?: (ply: number) => void;
   onPlayRecommendedMove?: (usi: string) => void;
   onOpenMatchReview?: () => void;
+  onOpenFiveMinReview?: () => void;
   showFutureMoves?: boolean;
   showEval?: boolean;
   showBestMove?: boolean;
@@ -80,6 +81,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
   onSelectPly,
   onPlayRecommendedMove,
   onOpenMatchReview,
+  onOpenFiveMinReview,
   showFutureMoves = true,
   showEval = true,
   showBestMove = true,
@@ -532,6 +534,17 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
             >
               <span>📊</span>
               <span>{t('studio.eval_panel.match_review_btn', '悪手レビュー')}</span>
+            </button>
+            )}
+              {onOpenFiveMinReview && evalHistory.size > 0 && (
+            <button
+              type="button"
+              onClick={onOpenFiveMinReview}
+              className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 text-[10px] font-bold transition flex items-center gap-1 shadow-sm"
+              title={t('five_min_review.open_title')}
+            >
+              <span>⏱️</span>
+              <span>{t('five_min_review.open_btn')}</span>
             </button>
             )}
           </div>

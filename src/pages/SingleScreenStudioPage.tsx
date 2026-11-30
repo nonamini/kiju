@@ -43,6 +43,7 @@ import {
   StudioMatchOutcome,
 } from '../components/kifu/StudioMatchResultModal';
 import { StudioMatchReviewModal } from '../components/sparring/StudioMatchReviewModal';
+import { FiveMinReviewModal } from '../components/sparring/FiveMinReviewModal';
 import { ShogiRulebookModal } from '../components/common/ShogiRulebookModal';
 import { StudioInlineQuizPanel } from '../components/quiz/StudioInlineQuizPanel';
 import { BodPasteModal } from '../components/board/BodPasteModal';
@@ -192,7 +193,7 @@ import { CategorizedTagCombobox } from '../components/kifu/CategorizedTagCombobo
 import { loadPlayerProfiles, findMatchingPlayer } from '../utils/playerStorage';
 import { formatUsiToJapanese, parseUsiMove, cleanJkfFalsyPromotions } from '../utils/usiFormatter';
 import { hasAnyLegalMoves } from '../utils/shogiEndgameJudger';
-import { autoRegisterStudioQuizzes, JkfMoveData } from '../utils/studioQuizExtractor';
+import { autoRegisterStudioQuizzes, jkfMoveToUsi, JkfMoveData } from '../utils/studioQuizExtractor';
 import {
   RAW_PROMOTABLE_KINDS,
   PROMOTED_KINDS,
@@ -429,6 +430,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [matchResult, setMatchResult] = useState<StudioMatchOutcome | null>(null);
   const [isResultModalOpen, setIsResultModalOpen] = useState<boolean>(false);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState<boolean>(false);
+  const [isFiveMinReviewOpen, setIsFiveMinReviewOpen] = useState<boolean>(false);
   const [matchStartOrigin, setMatchStartOrigin] = useState<'new' | 'resume'>('new');
   const [matchMovesList, setMatchMovesList] = useState<Array<{ ply: number; moveText: string }>>([]);
   const [matchSfenHistory, setMatchSfenHistory] = useState<string[]>([]);
@@ -8247,6 +8249,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   onSelectPly={goToPly}
                   onPlayRecommendedMove={handlePlayRecommendedMove}
                   onOpenMatchReview={() => setIsReviewModalOpen(true)}
+                  onOpenFiveMinReview={() => setIsFiveMinReviewOpen(true)}
                   showFutureMoves={showStudyFutureMoves}
                   showEval={showStudyEval}
                   showBestMove={showStudyBestMove}
@@ -9032,7 +9035,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       >
                         {sparringProfiles.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.isBuiltin ? t(p.name) : p.name}
+                            {p.isBuiltin ? t(`ai_sparring.preset_${p.id}`, { defaultValue: p.name }) : p.name}
                           </option>
                         ))}
                       </select>
@@ -10222,6 +10225,53 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         onRematch={() => {
           setIsReviewModalOpen(false);
           handleStartMatch('new');
+        }}
+      />
+
+      {/* Five-Minute Post-Game Review Guide Modal (#31) */}
+      <FiveMinReviewModal
+        isOpen={isFiveMinReviewOpen}
+        onClose={() => setIsFiveMinReviewOpen(false)}
+        evalHistory={evalHistory}
+        totalPlies={player.getMaxTesuu()}
+        senteName={senteName}
+        goteName={goteName}
+        gameTitle={activeGameTitle || `${senteName} vs ${goteName}`}
+        sourceGameId={activeGameId ?? 'studio_review'}
+        getMoveText={(p) => {
+          try {
+            return player.getReadableKifu(p) || `#${p}`;
+          } catch {
+            return `#${p}`;
+          }
+        }}
+        getMoveUsiAtPly={(p) => {
+          try {
+            const rawMove = player.kifu.moves[p]?.move as JkfMoveData | undefined;
+            return rawMove ? jkfMoveToUsi(rawMove) : undefined;
+          } catch {
+            return undefined;
+          }
+        }}
+        getSfenAtPly={(targetPly) => {
+          try {
+            const temp = new JKFPlayer(
+              JSON.parse(JSON.stringify(player.kifu)) as Formats.JSONKifuFormat
+            );
+            temp.goto(targetPly);
+            return temp.shogi.toSFENString();
+          } catch {
+            return null;
+          }
+        }}
+        onJumpToPly={(targetPly) => {
+          setIsFiveMinReviewOpen(false);
+          setIsMatchActive(false);
+          setIsZenMode(false);
+          setActiveMode('STUDY');
+          player.goto(targetPly);
+          setCurrentPly(player.tesuu);
+          bumpVersion();
         }}
       />
 
