@@ -1,20 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import {
   decodeP2pSignal,
+  DEFAULT_P2P_LOBBY_RULES,
   encodeP2pSignal,
+  P2pLobbyRules,
   P2pSignalPayload,
   parseP2pMessage,
 } from './p2pMatchEngine';
 
 describe('p2pMatchEngine', () => {
-  it('round-trips WebRTC offer and answer signals (compressed & plain)', async () => {
+  it('round-trips simplified WebRTC offer and answer signals (compressed & plain)', async () => {
     const offer: P2pSignalPayload = {
       v: 1,
       type: 'offer',
       sdp: 'v=0\r\no=- 123456 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n',
       hostName: 'HostPlayer',
-      hostSide: 0,
-      timeControl: { baseTimeMin: 5, byoyomiSec: 10, fischerSec: 0 },
     };
 
     const plain = await encodeP2pSignal(offer, false);
@@ -67,10 +67,32 @@ describe('p2pMatchEngine', () => {
       kind: 'rematch_accept',
     });
 
+    // Lobby rule agreement messages
+    const customRules: P2pLobbyRules = {
+      ...DEFAULT_P2P_LOBBY_RULES,
+      hostSide: 1,
+      hintLimit: 3,
+      allowUndo: false,
+    };
+    expect(parseP2pMessage(JSON.stringify({ kind: 'rules_update', rules: customRules }))).toEqual({
+      kind: 'rules_update',
+      rules: customRules,
+    });
+    expect(parseP2pMessage(JSON.stringify({ kind: 'ready_state', ready: true }))).toEqual({
+      kind: 'ready_state',
+      ready: true,
+    });
+    expect(parseP2pMessage(JSON.stringify({ kind: 'start_game', rules: customRules }))).toEqual({
+      kind: 'start_game',
+      rules: customRules,
+    });
+
     // Invalid cases
     expect(parseP2pMessage('not json')).toBeNull();
     expect(parseP2pMessage(JSON.stringify({ kind: 'move', usi: '', ply: 1 }))).toBeNull();
     expect(parseP2pMessage(JSON.stringify({ kind: 'move', usi: '7g7f', ply: 0 }))).toBeNull();
+    expect(parseP2pMessage(JSON.stringify({ kind: 'rules_update', rules: { hostSide: 2 } }))).toBeNull();
+    expect(parseP2pMessage(JSON.stringify({ kind: 'ready_state', ready: 'yes' }))).toBeNull();
     expect(parseP2pMessage(JSON.stringify({ kind: 'unknown' }))).toBeNull();
   });
 });

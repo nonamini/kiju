@@ -3313,6 +3313,27 @@
     "undo_accept_btn": "Accept & Undo",
     "undo_decline_btn": "Decline",
     "request_undo_btn": "Request Undo",
-    "disconnect_btn": "Disconnect"
+    "disconnect_btn": "Disconnect",
+    "connect_subtitle": "First connect your two devices via QR or offer/answer code",
+    "lobby_title": "Match Lobby (Rule Agreement)",
+    "lobby_subtitle": "Review agreed rules below; match begins once both players press Ready",
+    "enter_lobby_btn": "Connect & Enter Lobby",
+    "waiting_host_lobby": "Entering lobby once host finishes connecting...",
+    "lobby_connected_badge": "Peer Connected",
+    "lobby_host_hint": "Host can adjust rules",
+    "lobby_guest_hint": "Rule updates sync live from host",
+    "hint_rule_label": "AI Hint Allowance",
+    "hint_0": "No Hints (0)",
+    "hint_1": "Up to 1",
+    "hint_3": "Up to 3",
+    "hint_5": "Up to 5",
+    "hint_unlimited": "Unlimited",
+    "undo_rule_label": "Undo Requests",
+    "undo_allowed": "Allowed",
+    "undo_disallowed": "Disabled",
+    "status_ready": "Ready ✓",
+    "status_not_ready": "Reviewing...",
+    "ready_agree_btn": "Agree & Ready!",
+    "cancel_ready_btn": "Cancel Ready"
   }
 }

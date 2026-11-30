@@ -973,8 +973,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
   // Start P2P 2-device match from connected WebRTC session (#33)
   const startFreshP2pGame = (session: P2pConnectedSession) => {
-    const sName = session.mySide === 0 ? session.myName : session.opponentName;
-    const gName = session.mySide === 1 ? session.myName : session.opponentName;
+    const mySide: 0 | 1 =
+      session.role === 'host'
+        ? session.rules.hostSide
+        : session.rules.hostSide === 0
+          ? 1
+          : 0;
+    const sName = mySide === 0 ? session.myName : session.opponentName;
+    const gName = mySide === 1 ? session.myName : session.opponentName;
     const emptyKif = `手合割：平手\n先手：${sName}\n後手：${gName}\n手数----指手---------消費時間--\n`;
     const freshPlayer = JKFPlayer.parseKIF(emptyKif);
     setPlayer(freshPlayer);
@@ -990,18 +996,20 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     setDismissedBlunderSfen(null);
     setRevealedEndgameSpoilerSfen(null);
 
+    const tc = session.rules.timeControl;
     setMatchSentePlayer('human');
     setMatchGotePlayer('human');
-    setMatchPlayerSide(session.mySide);
-    setIsFlipped(session.mySide === 1);
+    setMatchPlayerSide(mySide);
+    setIsFlipped(mySide === 1);
     setIsHandicapTime(false);
-    setBaseTimeMin(session.timeControl.baseTimeMin);
-    setByoyomiSec(session.timeControl.byoyomiSec);
-    setFischerSec(session.timeControl.fischerSec);
-    setSenteRemainingSec(session.timeControl.baseTimeMin * 60);
-    setSenteByoyomiRemaining(session.timeControl.byoyomiSec);
-    setGoteRemainingSec(session.timeControl.baseTimeMin * 60);
-    setGoteByoyomiRemaining(session.timeControl.byoyomiSec);
+    setBaseTimeMin(tc.baseTimeMin);
+    setByoyomiSec(tc.byoyomiSec);
+    setFischerSec(tc.fischerSec);
+    setSenteRemainingSec(tc.baseTimeMin * 60);
+    setSenteByoyomiRemaining(tc.byoyomiSec);
+    setGoteRemainingSec(tc.baseTimeMin * 60);
+    setGoteByoyomiRemaining(tc.byoyomiSec);
+    setHintLimit(session.rules.hintLimit);
     setIsWaitingClockPress(false);
     setHintsUsedCount(0);
     setActiveHintMove(null);
@@ -3812,7 +3820,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
 
     if (msg.kind === 'undo_request') {
-      if (isMatchActive && matchResult === null) {
+      if (isMatchActive && matchResult === null && activeSess.rules.allowUndo) {
         setP2pPendingUndoPly(msg.ply);
       }
       return;
@@ -9605,19 +9613,21 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
                         {matchResult === null && (
                           <div className="flex gap-1.5">
-                            <button
-                              type="button"
-                              disabled={player.tesuu === 0}
-                              onClick={() =>
-                                p2pSession.connection.send({
-                                  kind: 'undo_request',
-                                  ply: player.tesuu,
-                                })
-                              }
-                              className="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 text-[10px] font-semibold transition"
-                            >
-                              ↩️ {t('p2p_match.request_undo_btn')}
-                            </button>
+                            {p2pSession.rules.allowUndo && (
+                              <button
+                                type="button"
+                                disabled={player.tesuu === 0}
+                                onClick={() =>
+                                  p2pSession.connection.send({
+                                    kind: 'undo_request',
+                                    ply: player.tesuu,
+                                  })
+                                }
+                                className="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 text-[10px] font-semibold transition"
+                              >
+                                ↩️ {t('p2p_match.request_undo_btn')}
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={handleExitMatch}

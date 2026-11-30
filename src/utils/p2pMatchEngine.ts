@@ -14,6 +14,20 @@ export interface P2pTimeControl {
   fischerSec: number;
 }
 
+export interface P2pLobbyRules {
+  hostSide: 0 | 1;
+  timeControl: P2pTimeControl;
+  hintLimit: number;
+  allowUndo: boolean;
+}
+
+export const DEFAULT_P2P_LOBBY_RULES: P2pLobbyRules = {
+  hostSide: 0,
+  timeControl: { baseTimeMin: 5, byoyomiSec: 10, fischerSec: 0 },
+  hintLimit: 0,
+  allowUndo: true,
+};
+
 export interface P2pSignalPayload {
   v: 1;
   type: 'offer' | 'answer';
@@ -26,6 +40,9 @@ export interface P2pSignalPayload {
 
 export type P2pMatchMessage =
   | { kind: 'hello'; name: string; side: 0 | 1 }
+  | { kind: 'rules_update'; rules: P2pLobbyRules }
+  | { kind: 'ready_state'; ready: boolean }
+  | { kind: 'start_game'; rules: P2pLobbyRules }
   | { kind: 'move'; usi: string; ply: number }
   | { kind: 'resign' }
   | { kind: 'undo_request'; ply: number }
@@ -64,6 +81,19 @@ function isValidTimeControl(tc: unknown): tc is P2pTimeControl {
     Number.isFinite(obj.byoyomiSec) &&
     typeof obj.fischerSec === 'number' &&
     Number.isFinite(obj.fischerSec)
+  );
+}
+
+function isValidLobbyRules(rules: unknown): rules is P2pLobbyRules {
+  if (!rules || typeof rules !== 'object') return false;
+  const r = rules as Partial<P2pLobbyRules>;
+  return (
+    (r.hostSide === 0 || r.hostSide === 1) &&
+    isValidTimeControl(r.timeControl) &&
+    typeof r.hintLimit === 'number' &&
+    Number.isFinite(r.hintLimit) &&
+    r.hintLimit >= 0 &&
+    typeof r.allowUndo === 'boolean'
   );
 }
 
@@ -138,6 +168,21 @@ export function parseP2pMessage(raw: string): P2pMatchMessage | null {
           (parsed.side === 0 || parsed.side === 1)
         ) {
           return { kind: 'hello', name: parsed.name, side: parsed.side };
+        }
+        return null;
+      case 'rules_update':
+        if (isValidLobbyRules(parsed.rules)) {
+          return { kind: 'rules_update', rules: parsed.rules };
+        }
+        return null;
+      case 'ready_state':
+        if (typeof parsed.ready === 'boolean') {
+          return { kind: 'ready_state', ready: parsed.ready };
+        }
+        return null;
+      case 'start_game':
+        if (isValidLobbyRules(parsed.rules)) {
+          return { kind: 'start_game', rules: parsed.rules };
         }
         return null;
       case 'move':
@@ -276,13 +321,9 @@ export class P2pMatchConnection {
   }
 
   /**
-   * Host step 1: generates an encoded offer token containing SDP + match configuration.
+   * Host step 1: generates a compact encoded offer token containing SDP + host name.
    */
-  public async createOffer(meta: {
-    hostName: string;
-    hostSide: 0 | 1;
-    timeControl: P2pTimeControl;
-  }): Promise<string> {
+  public async createOffer(meta: { hostName: string }): Promise<string> {
     this.updateState('creating_offer');
     const pc = this.createPeerConnection();
     const ch = pc.createDataChannel(DATA_CHANNEL_LABEL, { ordered: true });
@@ -304,8 +345,6 @@ export class P2pMatchConnection {
       type: 'offer',
       sdp,
       hostName: meta.hostName,
-      hostSide: meta.hostSide,
-      timeControl: meta.timeControl,
     });
   }
 
@@ -355,8 +394,6 @@ export class P2pMatchConnection {
   ): Promise<{
     answerToken: string;
     hostName: string;
-    hostSide: 0 | 1;
-    timeControl: P2pTimeControl;
   }> {
     const decoded = await decodeP2pSignal(offerToken);
     if (!decoded || decoded.type !== 'offer') {
@@ -391,12 +428,6 @@ export class P2pMatchConnection {
     return {
       answerToken,
       hostName: decoded.hostName || 'Host',
-      hostSide: decoded.hostSide ?? 0,
-      timeControl: decoded.timeControl ?? {
-        baseTimeMin: 0,
-        byoyomiSec: 0,
-        fischerSec: 0,
-      },
     };
   }
 

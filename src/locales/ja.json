@@ -3316,6 +3316,27 @@
     "undo_accept_btn": "承諾して1手戻す",
     "undo_decline_btn": "断る",
     "request_undo_btn": "待ったを申請",
-    "disconnect_btn": "切断"
+    "disconnect_btn": "切断",
+    "connect_subtitle": "まずQRまたは招待コードで相手端末と直接接続します",
+    "lobby_title": "対局ロビー（ルール合意）",
+    "lobby_subtitle": "対局ルールを確認し、双方が「準備完了」を押すと対局が始まります",
+    "enter_lobby_btn": "接続してロビーへ進む",
+    "waiting_host_lobby": "ホストが接続すると対局ロビーへ移動します...",
+    "lobby_connected_badge": "相手と接続完了",
+    "lobby_host_hint": "ホストがルール変更できます",
+    "lobby_guest_hint": "ホストの設定変更が即時反映されます",
+    "hint_rule_label": "AIヒント回数（各自）",
+    "hint_0": "ヒントなし (0回)",
+    "hint_1": "1回まで",
+    "hint_3": "3回まで",
+    "hint_5": "5回まで",
+    "hint_unlimited": "無制限",
+    "undo_rule_label": "待った申請の許可",
+    "undo_allowed": "許可する",
+    "undo_disallowed": "禁止",
+    "status_ready": "準備完了 ✓",
+    "status_not_ready": "確認中...",
+    "ready_agree_btn": "このルールで準備完了！",
+    "cancel_ready_btn": "準備完了を取り消す"
   }
 }
