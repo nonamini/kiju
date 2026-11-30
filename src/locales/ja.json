@@ -3252,5 +3252,28 @@
     "prev_step": "前のステップ",
     "next_step": "次のステップ",
     "finish_btn": "感想戦を完了"
+  },
+  "kifu_share": {
+    "open_btn": "QRコード / リンクで棋譜を渡す",
+    "modal_title": "QRコード / リンクで棋譜を渡す",
+    "modal_subtitle": "サーバーを介さず相手の端末へそのまま棋譜を取り込めます",
+    "move_count": "{{count}}手",
+    "qr_alt": "棋譜受け渡し用 QR コード",
+    "scan_hint": "相手のスマホ・タブレットのカメラで読み取ってください",
+    "qr_limit_title": "長手数のため QR コード上限を超えました",
+    "qr_limit_desc": "下の「共有シートで送る」や「共有リンクをコピー」「KIFをコピー」で直接お渡しください。",
+    "native_share_btn": "共有シート（LINE / AirDrop等）で送る",
+    "shared_done": "送信しました",
+    "copy_link_btn": "共有リンクをコピー",
+    "copy_kif_btn": "KIF テキストをコピー",
+    "copied_done": "コピーしました！",
+    "import_title": "共有棋譜の取り込み確認",
+    "import_confirm_desc": "受け取った棋譜をあなたの棋譜ライブラリへインポートしますか？",
+    "default_sente": "先手",
+    "default_gote": "後手",
+    "import_tag": "#共有インポート",
+    "import_and_open_btn": "保存して検討盤で開く",
+    "import_only_btn": "ライブラリに保存するだけ",
+    "import_saved_toast": "共有棋譜をライブラリに保存しました"
   }
 }

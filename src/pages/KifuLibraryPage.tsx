@@ -52,7 +52,10 @@ import { downloadKifFile, downloadZipFile } from '../utils/exportHelpers';
 import {
   buildKifuZipArchive,
   KifuZipExportFormat,
+  recordToKifString,
 } from '../utils/kifuZipExport';
+import { KifuShareModal } from '../components/kifu/KifuShareModal';
+import { buildSharePayloadFromRecord } from '../utils/kifuShareLink';
 import {
   countActiveFilters,
   DEFAULT_KIFU_LIBRARY_FILTER,
@@ -206,6 +209,7 @@ export const KifuLibraryPage: React.FC = () => {
   const [bulkTagId, setBulkTagId] = useState<string>('');
   const [bulkFolderPath, setBulkFolderPath] = useState<string>('');
   const [isBulkUnifyOpen, setIsBulkUnifyOpen] = useState<boolean>(false);
+  const [shareTargetRecord, setShareTargetRecord] = useState<KifuRecord | null>(null);
   const [zipExportFormat, setZipExportFormat] =
     useState<KifuZipExportFormat>('kif');
   const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
@@ -2009,6 +2013,14 @@ export const KifuLibraryPage: React.FC = () => {
                     >
                       {t('library_page.go_studio')}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setShareTargetRecord(rec)}
+                      className="px-1.5 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs transition"
+                      title={t('kifu_share.open_btn')}
+                    >
+                      📱
+                    </button>
                     {showTrash && (
                       <button
                         type="button"
@@ -2316,6 +2328,14 @@ export const KifuLibraryPage: React.FC = () => {
                           </button>
                           <button
                             type="button"
+                            onClick={() => setShareTargetRecord(rec)}
+                            className="px-1.5 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-[10px] transition"
+                            title={t('kifu_share.open_btn')}
+                          >
+                            📱
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => void handleExportKif(rec)}
                             className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]"
                             title={t('library_page.action_export_kif')}
@@ -2416,6 +2436,19 @@ export const KifuLibraryPage: React.FC = () => {
           onChanged={refreshRecords}
         />
       )}
+
+      <KifuShareModal
+        isOpen={shareTargetRecord !== null}
+        onClose={() => setShareTargetRecord(null)}
+        payload={
+          shareTargetRecord ? buildSharePayloadFromRecord(shareTargetRecord) : null
+        }
+        rawKif={
+          shareTargetRecord
+            ? recordToKifString(shareTargetRecord) ?? shareTargetRecord.rawKif
+            : undefined
+        }
+      />
     </div>
   );
 };
