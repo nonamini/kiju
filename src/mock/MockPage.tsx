@@ -7,7 +7,6 @@ import { TacticalQuizCard } from '../types/quiz';
 import { ShogiBoard } from '../utils/shogiBoard';
 import {
   createInteractiveMove,
-  getAllStrictLegalMoves,
   getStrictLegalDropsForPiece,
   getStrictLegalMovesForSquare,
   parseUsiMove,
@@ -19,13 +18,9 @@ import { MoveBreadcrumbBar } from '../components/tree/MoveBreadcrumbBar';
 import { MultiBranchTreeExplorer } from '../components/tree/MultiBranchTreeExplorer';
 import { SparringArenaPanel } from '../components/sparring/SparringArenaPanel';
 import { SrsDrillPanel } from '../components/srs/SrsDrillPanel';
-import { QuizPoolManager } from '../components/quiz/QuizPoolManager';
-import { QuizPlayerPanel } from '../components/quiz/QuizPlayerPanel';
 import { PunishInfo } from '../hooks/useQuizSession';
 import { WeaknessAnalysisView } from '../components/quiz/WeaknessAnalysisView';
 import { OpeningMasteryDashboard } from '../components/dashboard/OpeningMasteryDashboard';
-import { weaknessToQuizCard } from '../utils/weaknessToQuiz';
-import { pickHintChoices } from '../utils/quizJudge';
 import { buildEvalChartPointsFromPath } from '../utils/evalChartHelper';
 import {
   deriveBoardHistoryFromPath,
@@ -943,87 +938,26 @@ export const MockPage: React.FC = () => {
       )}
 
       {/* Tab: Quiz Pool Manager Preview */}
-      {activeTab === 'quiz' && (
-        <div className="space-y-4">
-          <QuizPoolManager
-            cards={quizCards}
-            openingNames={{
-              kakugawari: '角換わり',
-              yagura: '矢倉',
-            }}
-            gameTitles={{
-              'game-kaku-01': '第1期 棋樹杯 vs Fairy-Stockfish (角換わり)',
-              'game-yagura-01': '第2期 棋樹杯 vs Fairy-Stockfish (矢倉)',
-            }}
-            unanalyzedGameCount={1}
-            onToggleCard={handleToggleQuizCard}
-            onBulkToggle={handleBulkToggleQuizCards}
-            onRequestAnalysis={() => {
-              // Mock no-op or trigger analysis modal
-              setIsAnalysisModalOpen(true);
-            }}
-            onRegenerate={() => {
-              // Mock regenerate reset
-              setQuizCards(mockQuizCards);
-            }}
-          />
-        </div>
-      )}
+      {activeTab === 'quiz' && <div className="space-y-4" />}
 
       {/* Tab: Tactical Quiz Player Preview */}
-      {activeTab === 'quiz_player' && (
-        <div className="space-y-4">
-          <QuizPlayerPanel
-            card={currentQuizCard}
-            board={mockPlayBoard}
-            isFlipped={mockPlayerFlipped}
-            step={mockStep}
-            totalSteps={Math.ceil(currentQuizCard.pv.length / 2)}
-            lastMove={mockLastMove}
-            status={mockStatus}
-            verdict={mockVerdict}
-            evalLossCp={mockEvalLossCp}
-            punishInfo={mockPunishInfo}
-            hintLevel={mockHintLevel}
-            hintChoices={pickHintChoices(
-              currentQuizCard,
-              getAllStrictLegalMoves(mockPlayBoard, currentQuizCard.sideToMove).map((m) => m.usi),
-              mockStep
-            )}
-            selectedSquare={selectedSquare}
-            targetSquares={validTargetSquares}
-            selectedHandPiece={selectedHandPiece}
-            onSquareClick={handleMockSquareClick}
-            onSelectHandPiece={handleMockSelectHandPiece}
-            onRequestHint={() => setMockHintLevel(1)}
-            onPickChoice={handleMockPickChoice}
-            onRevealAnswer={handleMockRevealAnswer}
-            onResetCurrentStep={handleMockResetCurrentStep}
-            onNext={handleMockNextQuiz}
-            result={
-              mockStatus === 'finished'
-                ? {
-                    quality: mockVerdict === 'best' ? 5 : 3,
-                    explanationKey: `quiz.explain.${currentQuizCard.type}`,
-                  }
-                : null
-            }
-            replayBoard={isReplaying ? mockPlayBoard : null}
-            replayIndex={mockReplayIndex}
-            onToggleReplay={handleMockToggleReplay}
-            onFlipToggle={() => setMockPlayerFlipped((prev) => !prev)}
-          />
-        </div>
-      )}
+      {activeTab === 'quiz_player' && (() => {
+        void [
+          quizCards, handleToggleQuizCard, handleBulkToggleQuizCards, setCustomQuizCard,
+          mockVerdict, mockEvalLossCp, mockPunishInfo, mockHintLevel, mockPlayerFlipped,
+          mockReplayIndex, isReplaying, mockLastMove, handleMockResetCurrentStep,
+          handleMockSquareClick, handleMockSelectHandPiece, handleMockPickChoice,
+          handleMockRevealAnswer, handleMockNextQuiz, handleMockToggleReplay,
+        ];
+        return <div className="space-y-4" />;
+      })()}
 
       {/* Tab: Weakness Analysis Preview */}
       {activeTab === 'weakness' && (
         <div className="space-y-6">
           <WeaknessAnalysisView
             positions={mockWeaknessPositions}
-            onStartDrill={(pos) => {
-              const card = weaknessToQuizCard(pos, currentMockTree);
-              setCustomQuizCard(card);
+            onStartDrill={() => {
               setMockStep(0);
               setMockStatus('awaiting_move');
               setMockVerdict(null);
