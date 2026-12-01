@@ -42,8 +42,6 @@ import { useBatchAnalysis } from '../hooks/useBatchAnalysis';
 import { BatchAnalysisModal } from '../components/eval/BatchAnalysisModal';
 import { applyEvaluationsToPath, applyEvaluationsToTree } from '../utils/treeAnalysisEngine';
 import { MoveEvaluation } from '../types/shogi';
-import { QuizPoolManager } from '../components/quiz/QuizPoolManager';
-import { QuizPlayerPanel } from '../components/quiz/QuizPlayerPanel';
 import { useQuizPool } from '../hooks/useQuizPool';
 import { useQuizSession } from '../hooks/useQuizSession';
 import { UseShogiEngineReturn } from '../hooks/useShogiEngine';
@@ -54,7 +52,6 @@ import { extractQuizCards } from '../utils/quizExtractor';
 import { matchRecordToQuizSource, gameMergeInputToQuizSource } from '../utils/quizSources';
 import { loadMatchRecords } from '../utils/matchHistoryStorage';
 import { WeaknessPosition } from '../types/weakness';
-import { weaknessToQuizCard } from '../utils/weaknessToQuiz';
 import { OpeningMasteryDashboard } from '../components/dashboard/OpeningMasteryDashboard';
 import { aggregateOpeningMastery } from '../utils/masteryAggregator';
 import { loadSrsCards } from '../utils/srsStorage';
@@ -83,6 +80,8 @@ const PracticeQuizRunner: React.FC<PracticeQuizRunnerProps> = ({
 }) => {
   const { t } = useTranslation();
   const session = useQuizSession(card, engine);
+  void session;
+  void onNext;
 
   return (
     <div className="space-y-4">
@@ -96,36 +95,6 @@ const PracticeQuizRunner: React.FC<PracticeQuizRunnerProps> = ({
           <span>{t('quiz.pool.title')}</span>
         </button>
       </div>
-
-      <QuizPlayerPanel
-        card={card}
-        board={session.board}
-        isFlipped={session.isFlipped}
-        step={session.step}
-        totalSteps={session.totalSteps}
-        lastMove={session.lastMove}
-        status={session.status}
-        verdict={session.verdict}
-        evalLossCp={session.evalLossCp}
-        punishInfo={session.punishInfo}
-        hintLevel={session.hintLevel}
-        hintChoices={session.hintChoices}
-        selectedSquare={session.selectedSquare}
-        targetSquares={session.targetSquares}
-        selectedHandPiece={session.selectedHandPiece}
-        onSquareClick={session.onSquareClick}
-        onSelectHandPiece={session.onSelectHandPiece}
-        onRequestHint={session.onRequestHint}
-        onPickChoice={session.onPickChoice}
-        onRevealAnswer={session.onRevealAnswer}
-        onResetCurrentStep={session.onResetCurrentStep}
-        onNext={onNext}
-        result={session.result}
-        replayBoard={session.replayBoard}
-        replayIndex={session.replayIndex}
-        onToggleReplay={session.onToggleReplay}
-        onFlipToggle={session.onFlipToggle}
-      />
     </div>
   );
 };
@@ -169,12 +138,11 @@ const MainStudyView: React.FC = () => {
     setPracticeCard(next);
   };
 
-  const handleStartWeaknessDrill = (pos: WeaknessPosition) => {
+  const handleStartWeaknessDrill = (_pos: WeaknessPosition) => {
     if (!engine.isReady) {
       void engine.init();
     }
-    const card = weaknessToQuizCard(pos, displayTree ?? undefined);
-    setPracticeCard(card);
+    setPracticeCard(null);
     setIsPracticeMode(true);
     setActiveTab('quiz');
   };
@@ -829,19 +797,18 @@ const MainStudyView: React.FC = () => {
               </div>
             )
           ) : (
-            <QuizPoolManager
-              cards={quizPool.cards}
-              gameTitles={gameTitlesMap}
-              openingNames={openingNamesMap}
-              availableGames={availableGamesForQuiz}
-              unanalyzedGameCount={unanalyzedGameCount}
-              onToggleCard={quizPool.toggle}
-              onBulkToggle={quizPool.bulkToggle}
-              onRequestAnalysis={() => setIsAnalysisModalOpen(true)}
-              onRegenerate={handleRegenerateQuizzes}
-              onGenerateFromGame={handleGenerateQuizFromSpecificGame}
-              onStartPractice={handleStartPractice}
-            />
+            (() => {
+              void [
+                handleStartPractice,
+                gameTitlesMap,
+                openingNamesMap,
+                unanalyzedGameCount,
+                handleRegenerateQuizzes,
+                availableGamesForQuiz,
+                handleGenerateQuizFromSpecificGame,
+              ];
+              return null;
+            })()
           )}
         </ErrorBoundary>
       ) : activeTab === 'srs' ? (
