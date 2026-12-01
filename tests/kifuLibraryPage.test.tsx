@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import '../src/locales/i18n';
+import { SettingsProvider } from '../src/contexts/SettingsContext';
 import { KifuLibraryPage, sortKifuRecords } from '../src/pages/KifuLibraryPage';
 import { RecordTagEditorModal } from '../src/components/kifu/RecordTagEditorModal';
 import { KifuRecord } from '../src/types/kifuRecord';
@@ -70,7 +71,9 @@ describe('KifuLibraryPage', () => {
 
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <KifuLibraryPage />
+        <SettingsProvider>
+          <KifuLibraryPage />
+        </SettingsProvider>
       </MemoryRouter>
     );
 
@@ -98,7 +101,9 @@ describe('KifuLibraryPage', () => {
 
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <KifuLibraryPage />
+        <SettingsProvider>
+          <KifuLibraryPage />
+        </SettingsProvider>
       </MemoryRouter>
     );
 
@@ -165,7 +170,9 @@ describe('KifuLibraryPage', () => {
 
     const tsumegoHtml = renderToStaticMarkup(
       <MemoryRouter initialEntries={['/library?tab=tsumego']}>
-        <KifuLibraryPage />
+        <SettingsProvider>
+          <KifuLibraryPage />
+        </SettingsProvider>
       </MemoryRouter>
     );
     expect(tsumegoHtml).toContain('<table');
@@ -173,11 +180,13 @@ describe('KifuLibraryPage', () => {
 
     const quizHtml = renderToStaticMarkup(
       <MemoryRouter initialEntries={['/library?tab=quiz']}>
-        <KifuLibraryPage />
+        <SettingsProvider>
+          <KifuLibraryPage />
+        </SettingsProvider>
       </MemoryRouter>
     );
     expect(quizHtml).toContain('<table');
     expect(quizHtml).toContain('Sample Next Move Quiz');
-    expect(quizHtml).toContain('7g7f');
+    expect(quizHtml).toContain('▲７六歩');
   });
 });
