@@ -3,6 +3,7 @@ import {
   PRIMARY_NAV_ITEMS,
   isNavItemActive,
   shouldShowMobileBottomNav,
+  shouldShowTabletNavRail,
 } from './navigation';
 
 describe('navigation configuration (#86)', () => {
@@ -35,5 +36,13 @@ describe('navigation configuration (#86)', () => {
     expect(shouldShowMobileBottomNav('/tactics/yagura')).toBe(true);
     expect(shouldShowMobileBottomNav('/players')).toBe(true);
     expect(shouldShowMobileBottomNav('/tree')).toBe(true);
+  });
+
+  it('hides TabletNavRail on Studio route and shows it elsewhere (#88)', () => {
+    expect(shouldShowTabletNavRail('/studio')).toBe(false);
+    expect(shouldShowTabletNavRail('/')).toBe(true);
+    expect(shouldShowTabletNavRail('/library')).toBe(true);
+    expect(shouldShowTabletNavRail('/tactics')).toBe(true);
+    expect(shouldShowTabletNavRail('/players')).toBe(true);
   });
 });

@@ -6,6 +6,9 @@ import {
 } from './utils/folderSyncBackup';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
+import { TabletNavRail } from './components/layout/TabletNavRail';
+import { shouldShowTabletNavRail } from './config/navigation';
+import { useDeviceLayout } from './hooks/useDeviceLayout';
 import { HomePage } from './pages/HomePage';
 import { AuthProvider } from './contexts/AuthContext';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
@@ -76,6 +79,9 @@ const LazySettingsHost: React.FC = () => {
 const AppShell: React.FC = () => {
   const location = useLocation();
   const isStudioActive = location.pathname === '/studio';
+  const deviceLayout = useDeviceLayout();
+  const hasTabletRail =
+    deviceLayout.showTabletNavRail && shouldShowTabletNavRail(location.pathname);
   const [hasMountedStudio, setHasMountedStudio] = useState<boolean>(isStudioActive);
 
   useEffect(() => {
@@ -98,22 +104,25 @@ const AppShell: React.FC = () => {
         </div>
       )}
       {!isStudioActive && (
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/library" element={<KifuLibraryPage />} />
-            <Route path="/players" element={<PlayersPage />} />
-            <Route path="/rulebook" element={<RulebookPage />} />
-            <Route path="/tactics" element={<TacticsIndexPage />} />
-            <Route path="/tactics/:id" element={<TacticsDetailPage />} />
-            <Route path="/guide" element={<GuidePage />} />
-            <Route path="/guide/:topic" element={<GuidePage />} />
-            <Route path="/tree" element={<JosekiTreePage />} />
-            <Route path="*" element={<HomePage />} />
-          </Routes>
-        </Suspense>
+        <div className={hasTabletRail ? 'pl-16' : undefined}>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/library" element={<KifuLibraryPage />} />
+              <Route path="/players" element={<PlayersPage />} />
+              <Route path="/rulebook" element={<RulebookPage />} />
+              <Route path="/tactics" element={<TacticsIndexPage />} />
+              <Route path="/tactics/:id" element={<TacticsDetailPage />} />
+              <Route path="/guide" element={<GuidePage />} />
+              <Route path="/guide/:topic" element={<GuidePage />} />
+              <Route path="/tree" element={<JosekiTreePage />} />
+              <Route path="*" element={<HomePage />} />
+            </Routes>
+          </Suspense>
+        </div>
       )}
       {!isStudioActive && <div className="h-14 md:hidden" aria-hidden="true" />}
+      <TabletNavRail />
       <MobileBottomNav />
     </>
   );
