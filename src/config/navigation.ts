@@ -82,3 +82,11 @@ export function isNavItemActive(
 ): boolean {
   return item.match(pathname, search);
 }
+
+/**
+ * Returns true when the global MobileBottomNav should render.
+ * Studio renders its own compact mobile view tabs and hides the global bottom bar (#87).
+ */
+export function shouldShowMobileBottomNav(pathname: string): boolean {
+  return pathname !== '/studio';
+}

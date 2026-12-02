@@ -1,7 +1,11 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { PRIMARY_NAV_ITEMS, isNavItemActive } from '../../config/navigation';
+import {
+  PRIMARY_NAV_ITEMS,
+  isNavItemActive,
+  shouldShowMobileBottomNav,
+} from '../../config/navigation';
 
 /**
  * Fixed 5-item bottom navigation bar with icons and short labels on mobile (`< 768px`).
@@ -10,6 +14,10 @@ export const MobileBottomNav: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
+
+  if (!shouldShowMobileBottomNav(location.pathname)) {
+    return null;
+  }
 
   return (
     <nav

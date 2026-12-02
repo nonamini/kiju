@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PRIMARY_NAV_ITEMS, isNavItemActive } from './navigation';
+import {
+  PRIMARY_NAV_ITEMS,
+  isNavItemActive,
+  shouldShowMobileBottomNav,
+} from './navigation';
 
 describe('navigation configuration (#86)', () => {
   it('defines exactly 5 primary navigation items without settings', () => {
@@ -21,5 +25,15 @@ describe('navigation configuration (#86)', () => {
     expect(activeIdsFor('/library')).toEqual(['library']);
     expect(activeIdsFor('/tactics')).toEqual(['tactics']);
     expect(activeIdsFor('/tactics/yagura')).toEqual(['tactics']);
+  });
+
+  it('hides global MobileBottomNav on Studio route and shows it elsewhere (#87)', () => {
+    expect(shouldShowMobileBottomNav('/studio')).toBe(false);
+    expect(shouldShowMobileBottomNav('/')).toBe(true);
+    expect(shouldShowMobileBottomNav('/library')).toBe(true);
+    expect(shouldShowMobileBottomNav('/tactics')).toBe(true);
+    expect(shouldShowMobileBottomNav('/tactics/yagura')).toBe(true);
+    expect(shouldShowMobileBottomNav('/players')).toBe(true);
+    expect(shouldShowMobileBottomNav('/tree')).toBe(true);
   });
 });

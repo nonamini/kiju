@@ -5344,7 +5344,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   }
 
   return (
-    <div className="flex flex-col h-screen w-screen pb-14 md:pb-0 bg-slate-950 text-slate-100 overflow-hidden font-sans relative">
+    <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden font-sans relative">
       {/* Toast Notification for Suspended Game */}
       {suspendToast && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs shadow-2xl border border-amber-300 animate-bounce flex items-center gap-2">
@@ -5794,7 +5794,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         </header>
       ) : null}
 
-      {/* Studio Mobile View Tabs (Compact bar under header; global MobileBottomNav stays at bottom) */}
+      {/* Studio Mobile View Tabs (Global MobileBottomNav is hidden while on Studio route) */}
       {!isZenMode && (
         <div className="lg:hidden shrink-0 bg-slate-900/90 border-b border-slate-800 px-1.5 py-1 flex items-center justify-around gap-1 z-20 select-none">
           <button
