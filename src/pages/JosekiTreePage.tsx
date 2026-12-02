@@ -10,6 +10,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
+import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { JosekiTreeVisualizer } from '../components/tree/JosekiTreeVisualizer';
 import { loadSavedStudioGames, SavedStudioGame } from '../utils/studioKifuStorage';
 import { initKifuRecordStorage } from '../utils/kifuRecordStorage';
@@ -46,38 +47,17 @@ export const JosekiTreePage: React.FC = () => {
 
   return (
     <div className="h-screen pb-14 md:pb-0 bg-slate-950 text-slate-100 flex flex-col overflow-hidden font-sans">
-      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-900/95 backdrop-blur px-3 sm:px-5 py-2.5 shrink-0">
-        <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={goBack}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition"
-              >
-                ← {t('common.back')}
-              </button>
-              <Link
-                to="/"
-                title={t('common.home')}
-                aria-label={t('common.home')}
-                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs transition"
-              >
-                🏠
-              </Link>
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold text-emerald-300 flex items-center gap-1.5 truncate">
-                <span>🌳</span>
-                <span className="truncate">{t('tree_page.title')}</span>
-              </h1>
-              <p className="text-[11px] text-slate-400 hidden sm:block truncate">
-                {t('tree_page.subtitle')}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <PageHeaderShell
+        onBack={goBack}
+        icon="🌳"
+        title={t('tree_page.title')}
+        titleClassName="text-sm sm:text-base font-bold text-emerald-300"
+        subtitle={t('tree_page.subtitle')}
+        maxWidthClassName="max-w-[1600px]"
+        className="z-20 px-3 sm:px-5 py-2.5 shrink-0"
+        innerClassName="gap-2"
+        actions={
+          <>
             <Link
               to="/studio"
               className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold border border-slate-700 transition"
@@ -104,9 +84,9 @@ export const JosekiTreePage: React.FC = () => {
             >
               ❓
             </Link>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
         <JosekiTreeVisualizer

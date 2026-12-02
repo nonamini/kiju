@@ -12,6 +12,7 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
+import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import {
   DIAGRAM_PIECE_LABELS,
   FreeBoardDiagramView,
@@ -391,47 +392,23 @@ export const RulebookPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans pb-12">
-      {/* Header */}
-      <header className="sticky top-0 z-30 bg-slate-950/85 backdrop-blur border-b border-slate-800 px-4 sm:px-6 py-3">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleGoBack}
-                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition text-xs flex items-center gap-1"
-              >
-                ← <span>{t('common.back')}</span>
-              </button>
-              <Link
-                to="/"
-                title={t('common.home')}
-                aria-label={t('common.home')}
-                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition text-xs"
-              >
-                🏠
-              </Link>
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold text-amber-300">
-                {t('rulebook.page_title', '将棋基本ルールブック')}
-              </h1>
-              <p className="text-[11px] text-slate-400">
-                {t('rulebook.page_subtitle', '駒の動かし方・反則ルール・手筋イメージ図')}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              to="/tactics"
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold transition flex items-center gap-1 shadow-sm"
-            >
-              📖 {t('rulebook.open_tactics_notebook_btn', '研究ノート（定跡コレクション）を開く')}
-            </Link>
-          </div>
-        </div>
-      </header>
+      <PageHeaderShell
+        onBack={handleGoBack}
+        title={t('rulebook.page_title', '将棋基本ルールブック')}
+        titleClassName="text-base sm:text-lg font-bold text-amber-300"
+        subtitle={t('rulebook.page_subtitle', '駒の動かし方・反則ルール・手筋イメージ図')}
+        alwaysShowSubtitle
+        maxWidthClassName="max-w-6xl"
+        className="bg-slate-950/85 px-4 sm:px-6 py-3"
+        actions={
+          <Link
+            to="/tactics"
+            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold transition flex items-center gap-1 shadow-sm"
+          >
+            📖 {t('rulebook.open_tactics_notebook_btn', '研究ノート（定跡コレクション）を開く')}
+          </Link>
+        }
+      />
 
       {/* Main Container */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">

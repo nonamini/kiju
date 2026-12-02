@@ -12,6 +12,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../contexts/SettingsContext';
 import { useSmartBack } from '../hooks/useSmartBack';
+import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 
 export type GuideTopicId =
   | 'quickstart'
@@ -988,37 +989,29 @@ export const GuidePage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans pb-16 md:pb-0">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-900/90 backdrop-blur px-4 sm:px-6 lg:px-10 py-3 lg:py-3.5">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+      <PageHeaderShell
+        onBack={goBack}
+        backLabel={t('guide.back_prev')}
+        showHomeLink={false}
+        backExtra={
+          activeTopicId ? (
             <button
               type="button"
-              onClick={goBack}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs lg:text-sm font-semibold transition shrink-0"
+              onClick={() => navigate('/guide', { replace: true })}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-xs lg:text-sm font-medium transition shrink-0"
             >
-              ← {t('guide.back_prev')}
+              {t('guide.all_topics')}
             </button>
-            {activeTopicId && (
-              <button
-                type="button"
-                onClick={() => navigate('/guide', { replace: true })}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-xs lg:text-sm font-medium transition shrink-0"
-              >
-                {t('guide.all_topics')}
-              </button>
-            )}
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base lg:text-lg font-bold text-amber-300 truncate">
-                📘 {t('guide.title')}
-              </h1>
-              <p className="text-[11px] lg:text-xs text-slate-400 truncate hidden sm:block">
-                {t('guide.subtitle')}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
+          ) : undefined
+        }
+        icon="📘"
+        title={t('guide.title')}
+        titleClassName="text-sm sm:text-base lg:text-lg font-bold text-amber-300"
+        subtitle={t('guide.subtitle')}
+        maxWidthClassName="max-w-6xl"
+        className="bg-slate-900/90 px-4 sm:px-6 lg:px-10 py-3 lg:py-3.5"
+        actions={
+          <>
             <button
               type="button"
               onClick={() => navigate('/studio')}
@@ -1034,9 +1027,9 @@ export const GuidePage: React.FC = () => {
             >
               ⚙️
             </button>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 lg:py-10 space-y-6 lg:space-y-8">
         {!activeTopicId ? (

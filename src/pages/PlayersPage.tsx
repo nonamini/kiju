@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
+import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import type { PlayerCategory, ShogiPlayerProfile } from '../types/player';
 import type { KifuRecord } from '../types/kifuRecord';
 import { auth } from '../services/firebase';
@@ -402,42 +403,21 @@ export const PlayersPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-900/95 backdrop-blur px-4 sm:px-6 py-3">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleGoBack}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition"
-              >
-                ← {t('common.back')}
-              </button>
-              <Link
-                to="/"
-                title={t('common.home')}
-                aria-label={t('common.home')}
-                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs transition"
-              >
-                🏠
-              </Link>
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2">
-                <span>🏯</span>
-                <span>{t('players_page.title')}</span>
-                <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-slate-700 font-mono">
-                  {displayedPlayers.length} / {profiles.length}
-                </span>
-              </h1>
-              <p className="text-xs text-slate-400 hidden sm:block">
-                {t('players_page.subtitle')}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+      <PageHeaderShell
+        onBack={handleGoBack}
+        icon="🏯"
+        title={t('players_page.title')}
+        titleClassName="text-base sm:text-lg font-bold text-slate-100"
+        titleBadge={
+          <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-slate-700 font-mono">
+            {displayedPlayers.length} / {profiles.length}
+          </span>
+        }
+        subtitle={t('players_page.subtitle')}
+        maxWidthClassName="max-w-[1440px]"
+        className="z-20 px-4 sm:px-6 py-3"
+        actions={
+          <>
             <button
               type="button"
               onClick={() => setIsDedupOpen(true)}
@@ -510,9 +490,9 @@ export const PlayersPage: React.FC = () => {
             >
               ❓
             </Link>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4">
         {notice && (
