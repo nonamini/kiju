@@ -5,7 +5,6 @@ import {
   writeBackupToSyncDirectory,
 } from './utils/folderSyncBackup';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { HomePage } from './pages/HomePage';
 import { AuthProvider } from './contexts/AuthContext';
@@ -58,11 +57,6 @@ const SettingsModal = lazy(() =>
   }))
 );
 
-// Dev-only routes excluded from production bundle
-const DevAppLayout = lazy(() => import('./components/layout/AppLayout'));
-const DevLegacyStudyPage = lazy(() => import('./pages/LegacyStudyPage'));
-const DevMockPage = lazy(() => import('./mock/MockPage'));
-
 const RouteFallback: React.FC = () => (
   <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div className="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
@@ -80,7 +74,6 @@ const LazySettingsHost: React.FC = () => {
 };
 
 const AppShell: React.FC = () => {
-  const { t } = useTranslation();
   const location = useLocation();
   const isStudioActive = location.pathname === '/studio';
   const [hasMountedStudio, setHasMountedStudio] = useState<boolean>(isStudioActive);
@@ -116,21 +109,7 @@ const AppShell: React.FC = () => {
             <Route path="/guide" element={<GuidePage />} />
             <Route path="/guide/:topic" element={<GuidePage />} />
             <Route path="/tree" element={<JosekiTreePage />} />
-            {import.meta.env.DEV ? (
-              <Route
-                path="/*"
-                element={
-                  <DevAppLayout currentOpening={t('app.sample_opening')}>
-                    <Routes>
-                      <Route path="/legacy" element={<DevLegacyStudyPage />} />
-                      <Route path="/mock" element={<DevMockPage />} />
-                    </Routes>
-                  </DevAppLayout>
-                }
-              />
-            ) : (
-              <Route path="*" element={<HomePage />} />
-            )}
+            <Route path="*" element={<HomePage />} />
           </Routes>
         </Suspense>
       )}
