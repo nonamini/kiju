@@ -31,7 +31,6 @@ import { recordToKifString } from '../utils/kifuZipExport';
 import { studioGameToKifuRecord } from '../utils/kifuRecordCodec';
 import { playPieceMoveSound } from '../utils/shogiSound';
 import { StudioKifuManagementModal, BatchAnalysisProgressInfo } from '../components/kifu/StudioKifuManagementModal';
-import { StudioAiEvalPanel } from '../components/eval/StudioAiEvalPanel';
 import { StudioSaveTacticModal } from '../components/kifu/StudioSaveTacticModal';
 import { StudioSaveKifuModal } from '../components/kifu/StudioSaveKifuModal';
 import { StudioTacticsLibraryModal } from '../components/tactics/StudioTacticsLibraryModal';
@@ -48,7 +47,6 @@ import { P2pMatchMessage } from '../utils/p2pMatchEngine';
 import { StudioMatchReviewModal } from '../components/sparring/StudioMatchReviewModal';
 import { FiveMinReviewModal } from '../components/sparring/FiveMinReviewModal';
 import { ShogiRulebookModal } from '../components/common/ShogiRulebookModal';
-import { StudioInlineQuizPanel } from '../components/quiz/StudioInlineQuizPanel';
 import { BodPasteModal } from '../components/board/BodPasteModal';
 import { BeginnerAssistMenu } from '../components/board/BeginnerAssistMenu';
 import { MaterialImpasseStrip } from '../components/board/MaterialImpasseStrip';
@@ -109,6 +107,8 @@ import {
   pickNextTsumegoProblem,
 } from '../utils/tsumegoSelection';
 import { RightModePanel } from '../components/studio/RightModePanel';
+import { StudyModePanel } from '../components/studio/modes/StudyModePanel';
+import { QuizModePanel } from '../components/studio/modes/QuizModePanel';
 import { TsumegoModePanel } from '../components/studio/modes/TsumegoModePanel';
 import { ResignMateModePanel } from '../components/studio/modes/ResignMateModePanel';
 import { TsumegoSolvePanel } from '../components/tsumego/TsumegoSolvePanel';
@@ -8327,291 +8327,93 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               activeMode={activeMode}
               studyContent={
                 activeMode === 'STUDY' ? (
-              <div className="space-y-4">
-                {/* Wasm AI Live Evaluation Panel */}
-                <StudioAiEvalPanel
-                  status={engine.status}
-                  isReady={engine.isReady}
-                  isSearching={engine.isSearching}
-                  activeEngineId={engine.activeEngineId}
-                  availableEngines={engine.availableEngines}
-                  onSwitchEngine={engine.switchEngine}
-                  evaluation={
-                    evalSourceView === 'local'
-                      ? (getLocalEvalForSfen(currentPly, currentSfen) ??
-                          (engine.candidatesSfen === currentSfen ? engine.evaluation : null))
-                      : (evalHistory.get(currentPly) ??
-                          getLocalEvalForSfen(currentPly, currentSfen) ??
-                          (engine.candidatesSfen === currentSfen ? engine.evaluation : null))
-                  }
-                  candidates={
-                    getLocalEvalForSfen(currentPly, currentSfen)?.candidates ??
-                    (engine.candidatesSfen === currentSfen ? engine.candidates : [])
-                  }
-                  multiPv={studyMultiPv}
-                  onMultiPvChange={(nextPv) => {
-                    setStudyMultiPv(nextPv);
-                    if (engine.isReady) {
-                      engine.setOption('MultiPV', nextPv);
-                      if (!isPositionEditMode && !batchProgress) {
-                        const sfen = player.shogi.toSFENString();
-                        const targetPly = currentPly;
-                        engine
-                          .searchPosition(sfen, undefined, { depth: 10, movetime: 900 })
-                          .then((res) => {
-                            if (res.evaluation) {
-                              recordLocalEval(targetPly, res.evaluation, sfen);
-                            }
-                          })
-                          .catch((err) => {
-                            console.warn('MultiPV switch search error:', err);
-                          });
-                      }
-                    }
-                  }}
-                  currentInfo={
-                    engine.candidatesSfen === currentSfen ? engine.currentInfo : null
-                  }
-                  evalHistory={evalHistory}
-                  localEvalHistory={localEvalHistory}
-                  evalSourceView={evalSourceView}
-                  onChangeEvalSourceView={setEvalSourceView}
-                  currentPly={currentPly}
-                  totalPlies={totalPlies}
-                  currentTurn={player.shogi.turn}
-                  shogiInstance={player.shogi}
-                  onAnalyzeCurrent={handleAnalyzeCurrentPosition}
-                  onBatchAnalyzeGame={handleBatchAnalyzeGame}
-                  batchProgress={batchProgress}
-                  onSelectPly={goToPly}
-                  onPlayRecommendedMove={handlePlayRecommendedMove}
-                  onOpenMatchReview={() => setIsReviewModalOpen(true)}
-                  onOpenFiveMinReview={() => setIsFiveMinReviewOpen(true)}
-                  showFutureMoves={showStudyFutureMoves}
-                  showEval={showStudyEval}
-                  showBestMove={showStudyBestMove}
-                  showCandidates={showStudyCandidates}
-                  onToggleFutureMoves={() => setShowStudyFutureMoves((prev) => !prev)}
-                  onToggleEval={() => setShowStudyEval((prev) => !prev)}
-                  onToggleBestMove={() => setShowStudyBestMove((prev) => !prev)}
-                  onToggleCandidates={() => setShowStudyCandidates((prev) => !prev)}
-                />
-
-                {/* Spot Cloud Analysis Card (#62) */}
-                {user?.uid && (
-                  <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-amber-300 flex items-center gap-1.5">
-                        <span>☁️</span>
-                        <span>{t('studio.cloud_spot.title', 'スポットクラウド解析 (深層AI)')}</span>
-                      </span>
-                      {activeSpotPosition && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-mono">
-                          {activeSpotPosition.status}
-                        </span>
-                      )}
-                    </div>
-                    {activeSpotPosition?.status === 'completed' && activeSpotPosition.result ? (
-                      <div className="space-y-1.5">
-                        <div className="text-[11px] font-mono text-emerald-300">
-                          {t('studio.cloud_spot.eval_score', {
-                            score: activeSpotPosition.result.scoreCp > 0 ? `+${activeSpotPosition.result.scoreCp}` : activeSpotPosition.result.scoreCp,
-                            depth: activeSpotPosition.result.depth,
-                          })}
-                        </div>
-                        {activeSpotPosition.result.candidates?.slice(0, 3).map((c) => (
-                          <button
-                            key={`spot-cand-${c.multipv}`}
-                            type="button"
-                            onClick={() => handlePlayRecommendedMove(c.usi)}
-                            className="w-full text-left px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-between text-[11px]"
-                          >
-                            <span className="font-bold text-slate-200">
-                              {c.multipv}. {formatUsiToJapanese(c.usi, player.shogi.turn, player.shogi)}
-                            </span>
-                            <span className="font-mono text-amber-300">
-                              {c.scoreCp > 0 ? `+${c.scoreCp}` : c.scoreCp} cp
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : activeSpotPosition ? (
-                      <p className="text-[11px] text-slate-400">
-                        {t('studio.cloud_spot.queued', 'クラウド解析キューに登録済みです（次回バッチで解析されます）。')}
-                      </p>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isQueuingSpot}
-                        onClick={() => void handleQueueSpotAnalysis('position')}
-                        className="w-full py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-amber-300 font-semibold text-xs transition"
-                      >
-                        {t('studio.cloud_spot.queue_btn', '☁️ この局面をクラウドで精密解析を予約')}
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Position Note & Thoughts (コメント・読み筋メモ) */}
-                <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-300 flex items-center gap-1.5">
-                      <span>📝</span>
-                      <span>{t('studio.comment.title')}</span>
-                    </span>
-                    {!isCommentEditing && (
-                      <button
-                        type="button"
-                        onClick={() => setIsCommentEditing(true)}
-                        className="text-[11px] text-amber-400 hover:text-amber-300 font-semibold transition"
-                      >
-                        {commentDraft ? t('common.edit', '編集') : `＋ ${t('studio.comment.add_note', 'メモを追加')}`}
-                      </button>
-                    )}
-                  </div>
-
-                  {isCommentEditing ? (
-                    <div className="space-y-2">
-                      <textarea
-                        value={commentDraft}
-                        onChange={(e) => setCommentDraft(e.target.value)}
-                        placeholder={t('studio.comment.placeholder')}
-                        rows={3}
-                        className="w-full bg-slate-900 border border-slate-700 focus:border-amber-500 rounded p-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none resize-none font-sans"
-                        autoFocus
-                      />
-                      <div className="flex justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const comments = player.getComments(currentPly);
-                            setCommentDraft(comments ? comments.join('\n') : '');
-                            setIsCommentEditing(false);
-                          }}
-                          className="px-2.5 py-1 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
-                        >
-                          {t('common.cancel')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveComment(commentDraft)}
-                          className="px-3 py-1 text-[11px] rounded bg-amber-600 hover:bg-amber-500 font-bold text-slate-950 transition shadow"
-                        >
-                          {t('common.save')}
-                        </button>
-                      </div>
-                    </div>
-                  ) : commentDraft ? (
-                    <div
-                      onClick={() => setIsCommentEditing(true)}
-                      className="p-2 rounded bg-slate-900/60 border border-slate-800 text-slate-200 whitespace-pre-wrap leading-relaxed cursor-pointer hover:border-slate-700 transition"
-                      title={t('studio.comment.click_to_edit', 'クリックして編集')}
-                    >
-                      {commentDraft}
-                    </div>
-                  ) : (
-                    <div
-                      onClick={() => setIsCommentEditing(true)}
-                      className="py-3 text-center text-slate-500 border border-dashed border-slate-800 rounded cursor-pointer hover:border-slate-700 hover:text-slate-400 transition"
-                    >
-                      {t('studio.comment.empty_hint')}
-                    </div>
-                  )}
-                </div>
-
-                {/* Study AI Auto-Reply Assist Card (#25) */}
-                <div className="p-3 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-slate-200">
-                      {t('studio.study.auto_reply_title')}
-                    </span>
-                    {isStudyAutoReplying && (
-                      <span className="text-[11px] font-semibold text-amber-300 animate-pulse">
-                        {t('studio.study.auto_reply_thinking')}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1">
-                    {(['off', 'gote', 'sente'] as const).map((sideOption) => {
-                      const isActiveOption = studyAutoReplySide === sideOption;
-                      const labelKey =
-                        sideOption === 'off'
-                          ? 'studio.study.auto_reply_off'
-                          : sideOption === 'gote'
-                            ? 'studio.study.auto_reply_gote'
-                            : 'studio.study.auto_reply_sente';
-                      return (
-                        <button
-                          key={sideOption}
-                          type="button"
-                          onClick={() => setStudyAutoReplySide(sideOption)}
-                          className={`py-1.5 px-2 rounded-lg font-bold border text-[11px] transition ${
-                            isActiveOption
-                              ? sideOption === 'off'
-                                ? 'bg-slate-700 text-slate-100 border-slate-500'
-                                : 'bg-amber-500/20 text-amber-300 border-amber-500/60'
-                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {t(labelKey)}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <p className="text-[11px] text-slate-400 leading-snug">
-                    {t('studio.study.auto_reply_desc')}
-                  </p>
-
-                  {lastStudyAutoReply && lastStudyAutoReply.candidates.length > 1 && (
-                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                      <div className="text-[11px] font-semibold text-slate-300">
-                        {t('studio.study.auto_reply_alt_heading')}
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {lastStudyAutoReply.candidates.map((cand) => {
-                          const isApplied = cand.usi === lastStudyAutoReply.appliedUsi;
-                          const scoreLabel =
-                            Math.abs(cand.scoreCp) >= 29000
-                              ? cand.scoreCp > 0
-                                ? '+詰'
-                                : '-詰'
-                              : cand.scoreCp > 0
-                                ? `+${cand.scoreCp}`
-                                : `${cand.scoreCp}`;
-                          return (
-                            <button
-                              key={cand.usi}
-                              type="button"
-                              disabled={isStudyAutoReplying || isApplied}
-                              onClick={() => handleBranchStudyAutoReplyCandidate(cand.usi)}
-                              className={`px-2 py-1 rounded border font-mono text-[11px] transition ${
-                                isApplied
-                                  ? 'bg-amber-500/20 border-amber-500/60 text-amber-200 font-bold'
-                                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200 hover:border-sky-500/50 disabled:opacity-50'
-                              }`}
-                            >
-                              {t('studio.study.auto_reply_alt_rank', { rank: cand.rank })}{' '}
-                              {cand.label} ({scoreLabel})
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <h3 className="text-xs font-bold text-slate-400">{t('studio.study.title')}</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    {t('studio.study.desc')}
-                  </p>
-                  <div className="p-3 bg-amber-950/20 rounded border border-amber-500/20 text-xs text-amber-200/90">
-                    {t('studio.study.hint')}
-                  </div>
-                </div>
-              </div>
+                  <StudyModePanel
+                    aiEvalPanelProps={{
+                      status: engine.status,
+                      isReady: engine.isReady,
+                      isSearching: engine.isSearching,
+                      activeEngineId: engine.activeEngineId,
+                      availableEngines: engine.availableEngines,
+                      onSwitchEngine: engine.switchEngine,
+                      evaluation:
+                        evalSourceView === 'local'
+                          ? (getLocalEvalForSfen(currentPly, currentSfen) ??
+                              (engine.candidatesSfen === currentSfen ? engine.evaluation : null))
+                          : (evalHistory.get(currentPly) ??
+                              getLocalEvalForSfen(currentPly, currentSfen) ??
+                              (engine.candidatesSfen === currentSfen ? engine.evaluation : null)),
+                      candidates:
+                        getLocalEvalForSfen(currentPly, currentSfen)?.candidates ??
+                        (engine.candidatesSfen === currentSfen ? engine.candidates : []),
+                      multiPv: studyMultiPv,
+                      onMultiPvChange: (nextPv) => {
+                        setStudyMultiPv(nextPv);
+                        if (engine.isReady) {
+                          engine.setOption('MultiPV', nextPv);
+                          if (!isPositionEditMode && !batchProgress) {
+                            const sfen = player.shogi.toSFENString();
+                            const targetPly = currentPly;
+                            engine
+                              .searchPosition(sfen, undefined, { depth: 10, movetime: 900 })
+                              .then((res) => {
+                                if (res.evaluation) {
+                                  recordLocalEval(targetPly, res.evaluation, sfen);
+                                }
+                              })
+                              .catch((err) => {
+                                console.warn('MultiPV switch search error:', err);
+                              });
+                          }
+                        }
+                      },
+                      currentInfo:
+                        engine.candidatesSfen === currentSfen ? engine.currentInfo : null,
+                      evalHistory,
+                      localEvalHistory,
+                      evalSourceView,
+                      onChangeEvalSourceView: setEvalSourceView,
+                      currentPly,
+                      totalPlies,
+                      currentTurn: player.shogi.turn,
+                      shogiInstance: player.shogi,
+                      onAnalyzeCurrent: handleAnalyzeCurrentPosition,
+                      onBatchAnalyzeGame: handleBatchAnalyzeGame,
+                      batchProgress,
+                      onSelectPly: goToPly,
+                      onPlayRecommendedMove: handlePlayRecommendedMove,
+                      onOpenMatchReview: () => setIsReviewModalOpen(true),
+                      onOpenFiveMinReview: () => setIsFiveMinReviewOpen(true),
+                      showFutureMoves: showStudyFutureMoves,
+                      showEval: showStudyEval,
+                      showBestMove: showStudyBestMove,
+                      showCandidates: showStudyCandidates,
+                      onToggleFutureMoves: () => setShowStudyFutureMoves((prev) => !prev),
+                      onToggleEval: () => setShowStudyEval((prev) => !prev),
+                      onToggleBestMove: () => setShowStudyBestMove((prev) => !prev),
+                      onToggleCandidates: () => setShowStudyCandidates((prev) => !prev),
+                    }}
+                    hasUserUid={Boolean(user?.uid)}
+                    activeSpotPosition={activeSpotPosition}
+                    isQueuingSpot={isQueuingSpot}
+                    shogi={player.shogi}
+                    onQueueSpotPosition={() => void handleQueueSpotAnalysis('position')}
+                    onPlayRecommendedMove={handlePlayRecommendedMove}
+                    isCommentEditing={isCommentEditing}
+                    commentDraft={commentDraft}
+                    onStartCommentEdit={() => setIsCommentEditing(true)}
+                    onCommentDraftChange={setCommentDraft}
+                    onCancelCommentEdit={() => {
+                      const comments = player.getComments(currentPly);
+                      setCommentDraft(comments ? comments.join('\n') : '');
+                      setIsCommentEditing(false);
+                    }}
+                    onSaveComment={handleSaveComment}
+                    studyAutoReplySide={studyAutoReplySide}
+                    isStudyAutoReplying={isStudyAutoReplying}
+                    lastStudyAutoReply={lastStudyAutoReply}
+                    onChangeStudyAutoReplySide={setStudyAutoReplySide}
+                    onBranchStudyAutoReplyCandidate={handleBranchStudyAutoReplyCandidate}
+                  />
                 ) : null
               }
               shogiTraceContent={
@@ -9739,221 +9541,81 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               }
               quizContent={
                 activeMode === 'QUIZ' ? (
-              <div className="space-y-3">
-                {/* Quiz Pool Filter Bar (#15: Virtual Folder, Tag, Category, Recency) */}
-                {quizPool.length > 0 && (
-                  <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-2.5 space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setIsQuizFilterOpen((prev) => !prev)}
-                        className="flex items-center gap-1.5 font-bold text-slate-200 hover:text-amber-300 transition text-left"
-                      >
-                        <span>🔍</span>
-                        <span>{t('quiz.filter.title')}</span>
-                        <span
-                          className={`px-1.5 py-0.2 rounded font-mono text-[10px] border ${
-                            hasActiveQuizFilter
-                              ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                              : 'bg-slate-900 border-slate-700 text-slate-400'
-                          }`}
-                        >
-                          {t('quiz.filter.count_badge', {
-                            matched: filteredQuizPool.length,
-                            total: quizPool.length,
-                          })}
-                        </span>
-                        <span className="text-[10px] text-slate-500">
-                          {isQuizFilterOpen ? '▲' : '▼'}
-                        </span>
-                      </button>
-                      {hasActiveQuizFilter && (
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateQuizFilter(DEFAULT_QUIZ_POOL_FILTER)}
-                          className="text-[11px] font-semibold text-amber-300 hover:underline shrink-0"
-                        >
-                          {t('quiz.filter.reset')}
-                        </button>
-                      )}
-                    </div>
-
-                    {isQuizFilterOpen && (
-                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80">
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-400 mb-1">
-                            {t('quiz.filter.my_folder')}
-                          </label>
-                          <select
-                            value={quizFilter.myFilterId}
-                            onChange={(e) =>
-                              handleUpdateQuizFilter({
-                                ...quizFilter,
-                                myFilterId: e.target.value,
-                              })
-                            }
-                            className="w-full rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-200 focus:border-amber-500/60 focus:outline-none"
-                          >
-                            <option value="all">{t('quiz.filter.all')}</option>
-                            {quizMyFilterPresets.map((preset) => (
-                              <option key={preset.id} value={preset.id}>
-                                {preset.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-400 mb-1">
-                            {t('quiz.filter.tag')}
-                          </label>
-                          <select
-                            value={quizFilter.tag}
-                            onChange={(e) =>
-                              handleUpdateQuizFilter({
-                                ...quizFilter,
-                                tag: e.target.value,
-                              })
-                            }
-                            className="w-full rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-200 focus:border-amber-500/60 focus:outline-none"
-                          >
-                            <option value="all">{t('quiz.filter.all')}</option>
-                            {availableQuizTags.map((tag) => (
-                              <option key={tag} value={tag}>
-                                {tag}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-400 mb-1">
-                            {t('quiz.filter.type')}
-                          </label>
-                          <select
-                            value={quizFilter.quizType}
-                            onChange={(e) =>
-                              handleUpdateQuizFilter({
-                                ...quizFilter,
-                                quizType: e.target.value as 'all' | TacticalQuizType,
-                              })
-                            }
-                            className="w-full rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-200 focus:border-amber-500/60 focus:outline-none"
-                          >
-                            <option value="all">{t('quiz.filter.all')}</option>
-                            <option value="attack">{t('quiz.filter.type_attack')}</option>
-                            <option value="defense">{t('quiz.filter.type_defense')}</option>
-                            <option value="race">{t('quiz.filter.type_race')}</option>
-                            <option value="mate">{t('quiz.filter.type_mate')}</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-400 mb-1">
-                            {t('quiz.filter.recent')}
-                          </label>
-                          <select
-                            value={String(quizFilter.recentDays)}
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              const nextDays: 'all' | 7 | 30 =
-                                raw === '7' ? 7 : raw === '30' ? 30 : 'all';
-                              handleUpdateQuizFilter({
-                                ...quizFilter,
-                                recentDays: nextDays,
-                              });
-                            }}
-                            className="w-full rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-200 focus:border-amber-500/60 focus:outline-none"
-                          >
-                            <option value="all">{t('quiz.filter.all')}</option>
-                            <option value="7">{t('quiz.filter.recent_7d')}</option>
-                            <option value="30">{t('quiz.filter.recent_30d')}</option>
-                          </select>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {quizPool.length > 0 && filteredQuizPool.length === 0 ? (
-                  <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 text-center space-y-2.5 text-xs">
-                    <p className="text-slate-300 leading-relaxed">
-                      {t('quiz.filter.empty_filtered')}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateQuizFilter(DEFAULT_QUIZ_POOL_FILTER)}
-                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs shadow transition"
-                    >
-                      {t('quiz.filter.reset')}
-                    </button>
-                  </div>
-                ) : (
-                  <StudioInlineQuizPanel
-                    card={currentQuizCard}
-                    cardIndex={activeQuizIndex}
-                    totalCards={filteredQuizPool.length}
-                    engine={engine}
-                    savedGames={loadSavedStudioGames()}
-                    shogiInstance={player.shogi}
-                    verdict={quizVerdict}
-                    evalLossCp={quizEvalLossCp}
-                    lastPlayedMove={quizLastPlayedMove}
-                    isAnswerRevealed={isAnswerRevealed}
-                    isDeepThinking={isQuizDeepThinking}
-                    onPickChoice={(usi) => executeQuizAttempt(usi)}
-                    onRequestHint={() => {
-                      // Hint only reveals 3 choices in the panel, no board square highlight spoilers
-                    }}
-                    onRevealAnswer={() => {
-                      setIsAnswerRevealed(true);
-                      if (currentQuizCard) {
-                        executeQuizAttempt(currentQuizCard.bestMove);
-                      }
-                    }}
-                    onNextCard={handleNextQuizCard}
-                    onRetryPosition={() => {
-                      if (currentQuizCard) {
-                        loadQuizPosition(currentQuizCard);
-                      }
-                    }}
-                    onOpenPoolModal={() => navigate('/library?tab=quiz')}
-                    onJumpToGamePosition={async (gameId, targetPly) => {
-                      const games = loadSavedStudioGames();
-                      const targetGame = games.find((g) => g.id === gameId);
-                      if (targetGame) {
-                        await handleOpenGame(targetGame, targetPly);
-                        setActiveMode('STUDY');
-                        setMobileActiveTab('board');
-                      }
-                    }}
-                    onPlayPvContinuation={handlePlayPvContinuation}
-                    onAdoptVariationAsStudy={handleAdoptVariationAsStudy}
-                    replayState={quizReplayState}
-                    onReplayStep={handleQuizReplayStep}
-                    onToggleReplayPlay={handleToggleQuizReplayPlay}
-                    onExitReplay={handleExitQuizReplay}
-                    isFlipped={isFlipped}
-                    onToggleFlip={() => setIsFlipped(!isFlipped)}
-                    isShuffled={isQuizShuffled}
-                    onToggleShuffle={() => {
-                      const nextShuffled = !isQuizShuffled;
-                      setIsQuizShuffled(nextShuffled);
-                      if (nextShuffled) {
-                        // Generate new Fisher-Yates shuffle order
-                        const indices = filteredQuizPool.map((_, i) => i);
-                        for (let i = indices.length - 1; i > 0; i--) {
-                          const j = Math.floor(Math.random() * (i + 1));
-                          const temp = indices[i]!;
-                          indices[i] = indices[j]!;
-                          indices[j] = temp;
+                  <QuizModePanel
+                    quizPoolLength={quizPool.length}
+                    filteredQuizPoolLength={filteredQuizPool.length}
+                    isQuizFilterOpen={isQuizFilterOpen}
+                    hasActiveQuizFilter={hasActiveQuizFilter}
+                    quizFilter={quizFilter}
+                    quizMyFilterPresets={quizMyFilterPresets}
+                    availableQuizTags={availableQuizTags}
+                    onToggleQuizFilterOpen={() => setIsQuizFilterOpen((prev) => !prev)}
+                    onUpdateQuizFilter={handleUpdateQuizFilter}
+                    onResetQuizFilter={() => handleUpdateQuizFilter(DEFAULT_QUIZ_POOL_FILTER)}
+                    inlineQuizPanelProps={{
+                      card: currentQuizCard,
+                      cardIndex: activeQuizIndex,
+                      totalCards: filteredQuizPool.length,
+                      engine,
+                      savedGames: loadSavedStudioGames(),
+                      shogiInstance: player.shogi,
+                      verdict: quizVerdict,
+                      evalLossCp: quizEvalLossCp,
+                      lastPlayedMove: quizLastPlayedMove,
+                      isAnswerRevealed,
+                      isDeepThinking: isQuizDeepThinking,
+                      onPickChoice: (usi) => executeQuizAttempt(usi),
+                      onRequestHint: () => {
+                        // Hint only reveals 3 choices in the panel, no board square highlight spoilers
+                      },
+                      onRevealAnswer: () => {
+                        setIsAnswerRevealed(true);
+                        if (currentQuizCard) {
+                          executeQuizAttempt(currentQuizCard.bestMove);
                         }
-                        setQuizShuffledOrder(indices);
-                      }
+                      },
+                      onNextCard: handleNextQuizCard,
+                      onRetryPosition: () => {
+                        if (currentQuizCard) {
+                          loadQuizPosition(currentQuizCard);
+                        }
+                      },
+                      onOpenPoolModal: () => navigate('/library?tab=quiz'),
+                      onJumpToGamePosition: async (gameId, targetPly) => {
+                        const games = loadSavedStudioGames();
+                        const targetGame = games.find((g) => g.id === gameId);
+                        if (targetGame) {
+                          await handleOpenGame(targetGame, targetPly);
+                          setActiveMode('STUDY');
+                          setMobileActiveTab('board');
+                        }
+                      },
+                      onPlayPvContinuation: handlePlayPvContinuation,
+                      onAdoptVariationAsStudy: handleAdoptVariationAsStudy,
+                      replayState: quizReplayState,
+                      onReplayStep: handleQuizReplayStep,
+                      onToggleReplayPlay: handleToggleQuizReplayPlay,
+                      onExitReplay: handleExitQuizReplay,
+                      isFlipped,
+                      onToggleFlip: () => setIsFlipped(!isFlipped),
+                      isShuffled: isQuizShuffled,
+                      onToggleShuffle: () => {
+                        const nextShuffled = !isQuizShuffled;
+                        setIsQuizShuffled(nextShuffled);
+                        if (nextShuffled) {
+                          // Generate new Fisher-Yates shuffle order
+                          const indices = filteredQuizPool.map((_, i) => i);
+                          for (let i = indices.length - 1; i > 0; i--) {
+                            const j = Math.floor(Math.random() * (i + 1));
+                            const temp = indices[i]!;
+                            indices[i] = indices[j]!;
+                            indices[j] = temp;
+                          }
+                          setQuizShuffledOrder(indices);
+                        }
+                      },
                     }}
                   />
-                )}
-              </div>
                 ) : null
               }
               tsumegoContent={
