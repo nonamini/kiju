@@ -51,13 +51,10 @@ import { BodPasteModal } from '../components/board/BodPasteModal';
 import { BeginnerAssistMenu } from '../components/board/BeginnerAssistMenu';
 import { MaterialImpasseStrip } from '../components/board/MaterialImpasseStrip';
 import {
-  AiSparringProfile,
   extractBookMovesFromTactics,
-  loadAiSparringProfiles,
-  loadSelectedAiSparringProfileId,
   selectAiSparringMove,
-  subscribeAiSparringProfilesChange,
 } from '../utils/aiSparringPersonality';
+import { useMatchSession } from '../hooks/useMatchSession';
 import {
   BeginnerAssistConfig,
   loadBeginnerAssistConfig,
@@ -363,90 +360,92 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     TO: 'と', NY: '成香', NK: '成桂', NG: '成銀', UM: '馬', RY: '龍',
   };
 
-  // AI Match / Sparring Mode State
-  const [isMatchActive, setIsMatchActive] = useState(false);
-  const [matchSentePlayer, setMatchSentePlayer] = useState<'human' | EngineId>('human');
-  const [matchGotePlayer, setMatchGotePlayer] = useState<'human' | EngineId>('fairy-stockfish');
-  const [customSenteName, setCustomSenteName] = useState<string>(() => {
-    try {
-      return localStorage.getItem('joseki_custom_sente_name') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [customGoteName, setCustomGoteName] = useState<string>(() => {
-    try {
-      return localStorage.getItem('joseki_custom_gote_name') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [matchPlayerSide, setMatchPlayerSide] = useState<0 | 1>(0); // 0: Sente, 1: Gote
-  const [matchAiThinkTime, setMatchAiThinkTime] = useState<number>(1000); // ms per move (500, 1000, 3000, 5000, 10000)
-  const [sparringProfiles, setSparringProfiles] = useState<AiSparringProfile[]>(() =>
-    loadAiSparringProfiles()
-  );
-  const [selectedSparringProfileId, setSelectedSparringProfileId] = useState<string>(() =>
-    loadSelectedAiSparringProfileId()
-  );
-  const aiCooldownRef = useRef<number>(0);
+  // AI Match / Sparring Mode State (Managed by useMatchSession reducer hook)
+  const {
+    isMatchActive,
+    setIsMatchActive,
+    matchSentePlayer,
+    setMatchSentePlayer,
+    matchGotePlayer,
+    setMatchGotePlayer,
+    customSenteName,
+    setCustomSenteName,
+    customGoteName,
+    setCustomGoteName,
+    matchPlayerSide,
+    setMatchPlayerSide,
+    matchAiThinkTime,
+    setMatchAiThinkTime,
+    sparringProfiles,
+    setSelectedSparringProfileId,
+    activeSparringProfile,
+    aiCooldownRef,
+    isHandicapTime,
+    setIsHandicapTime,
+    baseTimeMin,
+    setBaseTimeMin,
+    byoyomiSec,
+    setByoyomiSec,
+    fischerSec,
+    setFischerSec,
+    goteBaseTimeMin,
+    setGoteBaseTimeMin,
+    goteByoyomiSec,
+    setGoteByoyomiSec,
+    goteFischerSec,
+    setGoteFischerSec,
+    senteRemainingSec,
+    setSenteRemainingSec,
+    senteByoyomiRemaining,
+    setSenteByoyomiRemaining,
+    goteRemainingSec,
+    setGoteRemainingSec,
+    goteByoyomiRemaining,
+    setGoteByoyomiRemaining,
+    isZenMode,
+    setIsZenMode,
+    startWithZenMode,
+    setStartWithZenMode,
+    clockSwitchMode,
+    setClockSwitchMode,
+    isWaitingClockPress,
+    setIsWaitingClockPress,
+    showLiveEvalBar,
+    setShowLiveEvalBar,
+    hintHighlightMove,
+    setHintHighlightMove,
+    hintLimit,
+    setHintLimit,
+    hintsUsedCount,
+    setHintsUsedCount,
+    activeHintMove,
+    setActiveHintMove,
+    matchResult,
+    setMatchResult,
+    isResultModalOpen,
+    setIsResultModalOpen,
+    isP2pModalOpen,
+    setIsP2pModalOpen,
+    p2pSession,
+    setP2pSession,
+    p2pPendingUndoPly,
+    setP2pPendingUndoPly,
+    p2pSessionRef,
+    p2pOnMessageRef,
+    matchStartOrigin,
+    setMatchStartOrigin,
+    matchMovesList,
+    setMatchMovesList,
+    matchSfenHistory,
+    setMatchSfenHistory,
+  } = useMatchSession();
 
-  const activeSparringProfile =
-    sparringProfiles.find((p) => p.id === selectedSparringProfileId) ??
-    sparringProfiles[0]!;
-
-  useEffect(() => {
-    return subscribeAiSparringProfilesChange(() => {
-      setSparringProfiles(loadAiSparringProfiles());
-      setSelectedSparringProfileId(loadSelectedAiSparringProfileId());
-    });
-  }, []);
-  
-  // Composite Time Control State (Supports per-side handicap settings)
-  const [isHandicapTime, setIsHandicapTime] = useState<boolean>(false);
-  const [baseTimeMin, setBaseTimeMin] = useState<number>(0); // 0 (unlimited), 3, 5, 10 minutes
-  const [byoyomiSec, setByoyomiSec] = useState<number>(0); // 0 (none / sudden death), 10, 30 seconds
-  const [fischerSec, setFischerSec] = useState<number>(0); // 0 (none), 5, 10 seconds per move
-
-  // Dedicated Gote Time Control (when isHandicapTime is true)
-  const [goteBaseTimeMin, setGoteBaseTimeMin] = useState<number>(0);
-  const [goteByoyomiSec, setGoteByoyomiSec] = useState<number>(0);
-  const [goteFischerSec, setGoteFischerSec] = useState<number>(0);
-
-  // Live in-match clocks for both sides (in seconds)
-  const [senteRemainingSec, setSenteRemainingSec] = useState<number>(0);
-  const [senteByoyomiRemaining, setSenteByoyomiRemaining] = useState<number>(0);
-  const [goteRemainingSec, setGoteRemainingSec] = useState<number>(0);
-  const [goteByoyomiRemaining, setGoteByoyomiRemaining] = useState<number>(0);
-
-  // Zen (集中対局) Mode State
-  const [isZenMode, setIsZenMode] = useState<boolean>(false);
   const [isSplitRefOpen, setIsSplitRefOpen] = useState<boolean>(false);
-  const [startWithZenMode, setStartWithZenMode] = useState<boolean>(true);
-  const [clockSwitchMode, setClockSwitchMode] = useState<'auto' | 'manual'>('auto');
-  const [isWaitingClockPress, setIsWaitingClockPress] = useState<boolean>(false);
   const [showKifuSheet, setShowKifuSheet] = useState<boolean>(false);
   const [kifuSheetViewerSide, setKifuSheetViewerSide] = useState<0 | 1>(0); // 0: Sente, 1: Gote
-  const [showLiveEvalBar, setShowLiveEvalBar] = useState<boolean>(false);
-  const [hintHighlightMove, setHintHighlightMove] = useState<{ from?: StudioBoardSquare; to: StudioBoardSquare } | null>(null);
-
-  const [hintLimit, setHintLimit] = useState<number>(3); // 0, 1, 3, 5, or 999 (unlimited)
-  const [hintsUsedCount, setHintsUsedCount] = useState<number>(0);
-  const [activeHintMove, setActiveHintMove] = useState<string | null>(null);
-  const [matchResult, setMatchResult] = useState<StudioMatchOutcome | null>(null);
-  const [isResultModalOpen, setIsResultModalOpen] = useState<boolean>(false);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState<boolean>(false);
   const [isFiveMinReviewOpen, setIsFiveMinReviewOpen] = useState<boolean>(false);
   const [isShareKifuModalOpen, setIsShareKifuModalOpen] = useState<boolean>(false);
-  const [isP2pModalOpen, setIsP2pModalOpen] = useState<boolean>(false);
-  const [p2pSession, setP2pSession] = useState<P2pConnectedSession | null>(null);
-  const [p2pPendingUndoPly, setP2pPendingUndoPly] = useState<number | null>(null);
-  const p2pSessionRef = useRef<P2pConnectedSession | null>(null);
-  p2pSessionRef.current = p2pSession;
-  const p2pOnMessageRef = useRef<(msg: P2pMatchMessage) => void>(() => {});
-  const [matchStartOrigin, setMatchStartOrigin] = useState<'new' | 'resume'>('new');
-  const [matchMovesList, setMatchMovesList] = useState<Array<{ ply: number; moveText: string }>>([]);
-  const [matchSfenHistory, setMatchSfenHistory] = useState<string[]>([]);
   const [isRulebookModalOpen, setIsRulebookModalOpen] = useState<boolean>(false);
   const [rulebookInitialTab] = useState<'sanyata' | 'impasse' | 'fouls' | 'promotion'>('sanyata');
   const [isSaveTacticModalOpen, setIsSaveTacticModalOpen] = useState<boolean>(false);
