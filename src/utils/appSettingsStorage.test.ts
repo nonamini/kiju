@@ -3,7 +3,9 @@ import { getSafeStorage } from './matchHistoryStorage';
 import {
   APP_SETTINGS_STORAGE_KEY,
   DEFAULT_APP_SETTINGS,
+  DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE,
   loadAppSettings,
+  resolveStudioQuickPinsForDevice,
   saveAppSettings,
 } from './appSettingsStorage';
 
@@ -65,5 +67,56 @@ describe('appSettingsStorage', () => {
   it('falls back to defaults on corrupt JSON', () => {
     getSafeStorage().setItem(APP_SETTINGS_STORAGE_KEY, '{broken');
     expect(loadAppSettings()).toEqual(DEFAULT_APP_SETTINGS);
+  });
+
+  it('round-trips device-scoped studioQuickPinsByDevice (#136)', () => {
+    saveAppSettings({
+      ...DEFAULT_APP_SETTINGS,
+      studioQuickPinsByDevice: {
+        mobile: ['act:flip', 'act:import'],
+        tablet: ['act:flip', 'act:split'],
+        desktop: ['act:import', 'act:library', 'act:flip'],
+      },
+    });
+    const loaded = loadAppSettings();
+    expect(resolveStudioQuickPinsForDevice(loaded, 'mobile')).toEqual([
+      'act:flip',
+      'act:import',
+    ]);
+    expect(resolveStudioQuickPinsForDevice(loaded, 'tablet')).toEqual([
+      'act:flip',
+      'act:split',
+    ]);
+    expect(resolveStudioQuickPinsForDevice(loaded, 'desktop')).toEqual([
+      'act:import',
+      'act:library',
+      'act:flip',
+    ]);
+  });
+
+  it('migrates legacy studioQuickPins into desktop and tablet while preserving mobile default (#136)', () => {
+    getSafeStorage().setItem(
+      APP_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        studioQuickPins: ['act:flip', 'act:save', 'act:split', 'act:import', 'act:library'],
+      })
+    );
+    const loaded = loadAppSettings();
+    expect(resolveStudioQuickPinsForDevice(loaded, 'mobile')).toEqual(
+      DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.mobile
+    );
+    expect(resolveStudioQuickPinsForDevice(loaded, 'tablet')).toEqual([
+      'act:flip',
+      'act:save',
+      'act:split',
+      'act:import',
+    ]);
+    expect(resolveStudioQuickPinsForDevice(loaded, 'desktop')).toEqual([
+      'act:flip',
+      'act:save',
+      'act:split',
+      'act:import',
+      'act:library',
+    ]);
   });
 });

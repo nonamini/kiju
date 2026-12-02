@@ -10,8 +10,23 @@
 import { getSafeStorage } from './matchHistoryStorage';
 import { scheduleAutoBackupToSyncDirectory } from './folderSyncBackup';
 import { EngineId } from '../engine/engineConfig';
+import { DeviceCategory } from '../hooks/useDeviceLayout';
 
 export const APP_SETTINGS_STORAGE_KEY = 'joseki_tree_app_settings';
+
+export type StudioQuickPinsByDevice = Record<DeviceCategory, string[]>;
+
+export const MAX_STUDIO_QUICK_PINS_BY_DEVICE: Record<DeviceCategory, number> = {
+  mobile: 2,
+  tablet: 4,
+  desktop: 8,
+};
+
+export const DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE: StudioQuickPinsByDevice = {
+  mobile: ['act:flip'],
+  tablet: ['act:import', 'act:library', 'act:flip', 'act:split'],
+  desktop: ['act:import', 'act:library', 'act:flip', 'act:split'],
+};
 
 export type LibrarySortFieldSetting =
   | 'updatedAt'
@@ -70,6 +85,7 @@ export interface AppSettings {
   externalKifuDbUrl?: string;
   externalKifuDbLabel?: string;
   studioQuickPins?: string[];
+  studioQuickPinsByDevice?: StudioQuickPinsByDevice;
   updatedAt: string; // ISO 8601
 }
 
@@ -101,6 +117,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   externalKifuDbUrl: '',
   externalKifuDbLabel: '',
   studioQuickPins: ['act:import', 'act:library', 'act:flip', 'act:split'],
+  studioQuickPinsByDevice: {
+    mobile: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.mobile],
+    tablet: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.tablet],
+    desktop: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.desktop],
+  },
   updatedAt: new Date(0).toISOString(),
 };
 
@@ -123,6 +144,37 @@ const VALID_BOARD_THEMES = new Set(['kaya', 'wood', 'dark', 'slate', 'custom']);
 const VALID_PIECE_STYLES = new Set(['single', 'kanji', 'custom']);
 const VALID_LAYOUT_DENSITIES = new Set(['comfortable', 'compact']);
 
+function sanitizePinArray(
+  raw: unknown,
+  max: number,
+  fallback: readonly string[]
+): string[] {
+  if (!Array.isArray(raw)) {
+    return [...fallback].slice(0, max);
+  }
+  return raw
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .slice(0, max);
+}
+
+/**
+ * Resolves the active quick-access pin list for the given device category.
+ */
+export function resolveStudioQuickPinsForDevice(
+  settings: AppSettings,
+  device: DeviceCategory
+): string[] {
+  const max = MAX_STUDIO_QUICK_PINS_BY_DEVICE[device];
+  const byDevice = settings.studioQuickPinsByDevice?.[device];
+  if (Array.isArray(byDevice)) {
+    return byDevice.slice(0, max);
+  }
+  if (device !== 'mobile' && Array.isArray(settings.studioQuickPins)) {
+    return settings.studioQuickPins.slice(0, max);
+  }
+  return [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE[device]].slice(0, max);
+}
+
 /**
  * Loads persisted settings, merging over defaults field-by-field so that
  * newly added fields get their defaults even for older stored payloads.
@@ -137,6 +189,45 @@ export function loadAppSettings(): AppSettings {
     if (typeof parsed !== 'object' || parsed === null) {
       return { ...DEFAULT_APP_SETTINGS };
     }
+    const resolvedLegacyPins = sanitizePinArray(
+      parsed.studioQuickPins,
+      MAX_STUDIO_QUICK_PINS_BY_DEVICE.desktop,
+      DEFAULT_APP_SETTINGS.studioQuickPins ?? []
+    );
+    const hasLegacyPins = Array.isArray(parsed.studioQuickPins);
+    const rawByDevice = parsed.studioQuickPinsByDevice;
+    const resolvedByDevice: StudioQuickPinsByDevice =
+      rawByDevice && typeof rawByDevice === 'object'
+        ? {
+            mobile: sanitizePinArray(
+              rawByDevice.mobile,
+              MAX_STUDIO_QUICK_PINS_BY_DEVICE.mobile,
+              DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.mobile
+            ),
+            tablet: sanitizePinArray(
+              rawByDevice.tablet,
+              MAX_STUDIO_QUICK_PINS_BY_DEVICE.tablet,
+              hasLegacyPins
+                ? resolvedLegacyPins
+                : DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.tablet
+            ),
+            desktop: sanitizePinArray(
+              rawByDevice.desktop,
+              MAX_STUDIO_QUICK_PINS_BY_DEVICE.desktop,
+              hasLegacyPins
+                ? resolvedLegacyPins
+                : DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.desktop
+            ),
+          }
+        : {
+            mobile: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.mobile],
+            tablet: hasLegacyPins
+              ? resolvedLegacyPins.slice(0, MAX_STUDIO_QUICK_PINS_BY_DEVICE.tablet)
+              : [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.tablet],
+            desktop: hasLegacyPins
+              ? [...resolvedLegacyPins]
+              : [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.desktop],
+          };
     return {
       language:
         typeof parsed.language === 'string' && VALID_LANGUAGES.has(parsed.language)
@@ -253,11 +344,8 @@ export function loadAppSettings(): AppSettings {
         typeof parsed.externalKifuDbLabel === 'string'
           ? parsed.externalKifuDbLabel.trim()
           : DEFAULT_APP_SETTINGS.externalKifuDbLabel,
-      studioQuickPins: Array.isArray(parsed.studioQuickPins)
-        ? parsed.studioQuickPins
-            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-            .slice(0, 8)
-        : [...(DEFAULT_APP_SETTINGS.studioQuickPins ?? [])],
+      studioQuickPins: resolvedLegacyPins,
+      studioQuickPinsByDevice: resolvedByDevice,
       updatedAt:
         typeof parsed.updatedAt === 'string' ? parsed.updatedAt : DEFAULT_APP_SETTINGS.updatedAt,
     };

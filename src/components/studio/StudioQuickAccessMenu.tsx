@@ -12,7 +12,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export const MAX_STUDIO_QUICK_PINS = 8;
-const MAX_MOBILE_QUICK_PINS = 4;
 
 const PinSvgIcon: React.FC<{ filled?: boolean; className?: string }> = ({
   filled = false,
@@ -53,6 +52,7 @@ export interface StudioMenuCategory {
 export interface StudioQuickAccessMenuProps {
   categories: StudioMenuCategory[];
   pins: string[];
+  maxPins?: number;
   onTogglePin: (pinId: string) => void;
   onResetPins?: () => void;
   isOpen: boolean;
@@ -62,6 +62,7 @@ export interface StudioQuickAccessMenuProps {
 export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
   categories,
   pins,
+  maxPins = MAX_STUDIO_QUICK_PINS,
   onTogglePin,
   onResetPins,
   isOpen,
@@ -99,7 +100,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
   }, [categories]);
 
   const pinSet = useMemo(() => new Set(pins), [pins]);
-  const isAtPinLimit = pins.length >= MAX_STUDIO_QUICK_PINS;
+  const isAtPinLimit = pins.length >= maxPins;
 
   const activeDesktopCategory =
     categoryMap.get(activeDesktopCatId) ?? categories[0];
@@ -119,7 +120,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
           isPinned
             ? t('studio_menu.unpin_tooltip')
             : disabled
-              ? t('studio_menu.pin_limit_tooltip', { max: MAX_STUDIO_QUICK_PINS })
+              ? t('studio_menu.pin_limit_tooltip', { max: maxPins })
               : t('studio_menu.pin_tooltip')
         }
         aria-label={
@@ -140,11 +141,8 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
     <div className="flex items-center gap-1 sm:gap-1.5">
       {/* Compact Icon-Only Quick-Access Pins */}
       {pins.length > 0 && (
-        <div className="hidden sm:flex items-center gap-1">
-          {pins.map((pinId, idx) => {
-            const visibilityClass =
-              idx >= MAX_MOBILE_QUICK_PINS ? 'hidden sm:inline-flex' : 'inline-flex';
-
+        <div className="flex items-center gap-1">
+          {pins.map((pinId) => {
             if (pinId.startsWith('act:')) {
               const actId = pinId.slice(4);
               const act = actionMap.get(actId);
@@ -161,7 +159,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                   }}
                   title={act.tooltip || act.label}
                   aria-label={act.label}
-                  className={`${visibilityClass} items-center justify-center w-8 h-8 text-sm rounded-lg border transition disabled:opacity-35 disabled:cursor-not-allowed ${
+                  className={`inline-flex items-center justify-center w-8 h-8 text-sm rounded-lg border transition disabled:opacity-35 disabled:cursor-not-allowed ${
                     act.active
                       ? 'bg-amber-600/20 border-amber-500/60 text-amber-300'
                       : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 hover:text-amber-300'
@@ -178,7 +176,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
               if (!cat || cat.actions.length === 0) return null;
               const isCatOpen = openPinnedCatId === cat.id;
               return (
-                <div key={pinId} className={`relative ${visibilityClass}`}>
+                <div key={pinId} className="relative">
                   <button
                     type="button"
                     onClick={() => {
@@ -271,7 +269,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                   <span className="inline-flex items-center gap-1 text-amber-300/90 font-semibold">
                     <PinSvgIcon filled className="w-3 h-3" />
                     <span>
-                      {pins.length}/{MAX_STUDIO_QUICK_PINS}
+                      {pins.length}/{maxPins}
                     </span>
                   </span>
                   {onResetPins && (
@@ -376,7 +374,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                     <span className="inline-flex items-center gap-1 text-[11px] text-amber-300/90 font-semibold">
                       <PinSvgIcon filled className="w-3 h-3" />
                       <span>
-                        {pins.length}/{MAX_STUDIO_QUICK_PINS}
+                        {pins.length}/{maxPins}
                       </span>
                     </span>
                     {onResetPins && (
