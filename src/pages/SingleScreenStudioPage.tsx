@@ -104,11 +104,13 @@ import {
   importSfenTsumegoFile,
 } from '../utils/tsumegoImporter';
 import {
-  TSUMEGO_PLY_FILTER_OPTIONS,
   TsumegoPlyFilter,
   filterTsumegoByPly,
   pickNextTsumegoProblem,
 } from '../utils/tsumegoSelection';
+import { RightModePanel } from '../components/studio/RightModePanel';
+import { TsumegoModePanel } from '../components/studio/modes/TsumegoModePanel';
+import { ResignMateModePanel } from '../components/studio/modes/ResignMateModePanel';
 import { TsumegoSolvePanel } from '../components/tsumego/TsumegoSolvePanel';
 import { TsumegoSetupModal } from '../components/board/TsumegoSetupModal';
 import {
@@ -8321,8 +8323,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               </div>
             )}
 
-            {/* Mode 1: Study / Free Exploration */}
-            {activeMode === 'STUDY' && (
+            <RightModePanel
+              activeMode={activeMode}
+              studyContent={
+                activeMode === 'STUDY' ? (
               <div className="space-y-4">
                 {/* Wasm AI Live Evaluation Panel */}
                 <StudioAiEvalPanel
@@ -8608,10 +8612,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   </div>
                 </div>
               </div>
-            )}
-
-            {/* Mode 2: Shogi Trace Drill (プロ手順なぞり) */}
-            {activeMode === 'SHOGI_TRACE' && (
+                ) : null
+              }
+              shogiTraceContent={
+                activeMode === 'SHOGI_TRACE' ? (
               <div className="space-y-3">
                 <h3 className="text-xs font-bold text-slate-400">{t('studio.trace.title')}</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
@@ -8953,10 +8957,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   />
                 )}
               </div>
-            )}
-
-            {/* Mode 3: AI Match / Sparring */}
-            {activeMode === 'AI_MATCH' && (
+                ) : null
+              }
+              aiMatchContent={
+                activeMode === 'AI_MATCH' ? (
               <div className="space-y-4">
                 <div className="space-y-1">
                   <h3 className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
@@ -9731,10 +9735,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   </div>
                 )}
               </div>
-            )}
-
-            {/* Mode 4: Tactical Quiz Mode */}
-            {activeMode === 'QUIZ' && (
+                ) : null
+              }
+              quizContent={
+                activeMode === 'QUIZ' ? (
               <div className="space-y-3">
                 {/* Quiz Pool Filter Bar (#15: Virtual Folder, Tag, Category, Recency) */}
                 {quizPool.length > 0 && (
@@ -9950,310 +9954,48 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   />
                 )}
               </div>
-            )}
-
-            {/* Mode 5: Tsumego (詰将棋) Mode */}
-            {activeMode === 'TSUMEGO' && (
-              <div className="space-y-4">
-                <div>
-                  <h3 className="text-xs font-bold text-slate-300">{t('studio.tsumego.title')}</h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                    {t('studio.tsumego.subtitle')}
-                  </p>
-                </div>
-
-                {/* Ply count filter tabs (All, 1..11, 13+) */}
-                <div className="flex flex-wrap gap-1 p-1.5 bg-slate-950 rounded-lg border border-slate-800 text-[11px]">
-                  {TSUMEGO_PLY_FILTER_OPTIONS.map((opt) => (
-                    <button
-                      key={String(opt)}
-                      type="button"
-                      onClick={() => {
-                        setTsumegoFilterPly(opt);
-                        const nextFiltered = filterTsumegoByPly(tsumegoList, opt);
-                        if (
-                          nextFiltered.length > 0 &&
-                          !nextFiltered.some((p) => p.id === (activeTsumego?.id ?? selectedTsumegoId))
-                        ) {
-                          const picked = pickNextTsumegoProblem(
-                            nextFiltered,
-                            null,
-                            isTsumegoRandom
-                          );
-                          if (picked) {
-                            setSelectedTsumegoId(picked.id);
-                          }
-                        }
-                      }}
-                      className={`px-2 py-1 rounded font-bold transition ${
-                        tsumegoFilterPly === opt
-                          ? 'bg-amber-500 text-slate-950 shadow'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
-                      }`}
-                    >
-                      {opt === 'all'
-                        ? t('studio.tsumego.filter_all')
-                        : opt === '13+'
-                          ? t('studio.tsumego.ply_13plus')
-                          : t('position_editor.move_limit_fmt', { count: opt })}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Random & Masked Mode Controls */}
-                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setIsTsumegoRandom((prev) => !prev)}
-                    className={`px-2.5 py-1.5 rounded-lg border font-bold transition flex items-center justify-center gap-1 ${
-                      isTsumegoRandom
-                        ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-200'
-                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <span>🎲</span>
-                    <span>{t('studio.tsumego.random_mode')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsTsumegoMasked((prev) => !prev)}
-                    className={`px-2.5 py-1.5 rounded-lg border font-bold transition flex items-center justify-center gap-1 ${
-                      isTsumegoMasked
-                        ? 'bg-violet-500/20 border-violet-500/60 text-violet-200'
-                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <span>🎭</span>
-                    <span>{t('studio.tsumego.masked_mode')}</span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={filteredTsumegoList.length === 0}
-                  onClick={() => {
+                ) : null
+              }
+              tsumegoContent={
+                <TsumegoModePanel
+                  tsumegoList={tsumegoList}
+                  filteredTsumegoList={filteredTsumegoList}
+                  activeTsumego={activeTsumego}
+                  selectedTsumegoId={selectedTsumegoId}
+                  tsumegoFilterPly={tsumegoFilterPly}
+                  isTsumegoRandom={isTsumegoRandom}
+                  isTsumegoMasked={isTsumegoMasked}
+                  onFilterPlyChange={setTsumegoFilterPly}
+                  onSelectedTsumegoIdChange={setSelectedTsumegoId}
+                  onToggleRandom={() => setIsTsumegoRandom((prev) => !prev)}
+                  onToggleMasked={() => setIsTsumegoMasked((prev) => !prev)}
+                  onSelectNextTsumego={() => {
                     handleSelectNextTsumego();
                     setMobileActiveTab('board');
                   }}
-                  className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 text-xs font-bold shadow transition flex items-center justify-center gap-1.5"
-                >
-                  <span>🎲</span>
-                  <span>{t('studio.tsumego.next_random_btn')}</span>
-                </button>
-
-                {/* Problem list (hidden in Masked mode to prevent spoiling title / ply count / tags) */}
-                {isTsumegoMasked ? (
-                  <div className="rounded-xl border border-violet-500/30 bg-violet-950/20 p-3 text-[11px] text-violet-200 leading-relaxed">
-                    🎭 {t('studio.tsumego.masked_list_hidden_hint')}
-                  </div>
-                ) : filteredTsumegoList.length === 0 ? (
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
-                    {t('studio.tsumego.empty_pool')}
-                  </div>
-                ) : (
-                  <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-1">
-                    {filteredTsumegoList.map((p) => {
-                      const isSelected = p.id === (activeTsumego?.id || selectedTsumegoId);
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedTsumegoId(p.id);
-                            setMobileActiveTab('board');
-                          }}
-                          className={`w-full text-left p-2.5 rounded-lg border transition flex items-center justify-between gap-2 ${
-                            isSelected
-                              ? 'bg-amber-500/15 border-amber-500/60 text-white'
-                              : 'bg-slate-800/40 border-slate-800 text-slate-300 hover:bg-slate-800 hover:border-slate-700'
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                                {t('studio.tsumego.ply_badge', '{{count}}手詰', { count: p.moveLimit })}
-                              </span>
-                              <span className="text-xs font-bold truncate">
-                                {p.title || t('studio.tsumego.problem_number', '問題 #{{id}}', { id: p.id })}
-                              </span>
-                            </div>
-                            {p.tags.length > 0 && (
-                              <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                                {p.tags.join(' ・ ')}
-                              </p>
-                            )}
-                          </div>
-                          {p.lastReviewedAt && (
-                            <span className="text-emerald-400 text-xs shrink-0" title="Solved">
-                              ✓
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Mode 6: Resignation Mate Verification */}
-            {activeMode === 'RESIGN_MATE' && (
-              <div className="space-y-3">
-                <h3 className="text-xs font-bold text-slate-400">{t('studio.resign_mate.title')}</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {t('studio.resign_mate.desc')}
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => goToPly(totalPlies)}
-                  className="w-full py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-xs font-bold text-amber-300 transition"
-                >
-                  {t('studio.resign_mate.jump_btn', { ply: totalPlies })}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isResignMateAnalyzing}
-                  onClick={handleAnalyzeResignMate}
-                  className="w-full py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed rounded text-xs font-bold text-white shadow-lg transition flex items-center justify-center gap-2"
-                >
-                  {isResignMateAnalyzing ? (
-                    <>
-                      <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>{t('studio.resign_mate.analyzing')}</span>
-                    </>
-                  ) : (
-                    <span>{t('studio.resign_mate.analyze_btn')}</span>
-                  )}
-                </button>
-
-                {user?.uid && (
-                  <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2 text-xs">
-                    {activeSpotMate?.status === 'completed' && activeSpotMate.result ? (
-                      <div className="space-y-1.5">
-                        <div className="font-bold text-amber-300 flex items-center justify-between">
-                          <span>{t('studio.cloud_spot.mate_result_title', '☁️ クラウド精密詰み検証結果')}</span>
-                          <span className="font-mono text-[10px]">depth {activeSpotMate.result.depth}</span>
-                        </div>
-                        <div className="text-[11px] text-slate-200">
-                          {activeSpotMate.result.isMate
-                            ? t('studio.cloud_spot.mate_detected', {
-                                defaultValue: `詰みあり（${activeSpotMate.result.matePly ?? '?'}手詰）`,
-                                ply: activeSpotMate.result.matePly ?? '?',
-                              })
-                            : t('studio.cloud_spot.no_mate_score', {
-                                defaultValue: `詰みなし（評価値 ${activeSpotMate.result.scoreCp} cp）`,
-                                score: activeSpotMate.result.scoreCp,
-                              })}
-                        </div>
-                        {activeSpotMate.result.pv && activeSpotMate.result.pv.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => handleReplayResignMatePv(activeSpotMate.result!.pv!)}
-                            className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs transition"
-                          >
-                            {t('studio.cloud_spot.replay_pv', '▶ クラウド読み筋を盤面再生')}
-                          </button>
-                        )}
-                      </div>
-                    ) : activeSpotMate ? (
-                      <div className="text-[11px] text-slate-400">
-                        {t('studio.cloud_spot.mate_queued', {
-                          defaultValue: `☁️ クラウド詰み検証キュー登録済み（${activeSpotMate.status}）`,
-                          status: activeSpotMate.status,
-                        })}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isQueuingSpot}
-                        onClick={() => void handleQueueSpotAnalysis('mate')}
-                        className="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-amber-300 font-semibold text-xs transition"
-                      >
-                        {t('studio.cloud_spot.mate_queue_btn', '☁️ 投了図をクラウドで精密詰み検証を予約')}
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Analysis Results Card */}
-                {resignMateResult && (
-                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-3 animate-fade-in text-xs">
-                    {/* Header Verdict Badge */}
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                      <span className="font-bold flex items-center gap-1.5">
-                        {resignMateResult.isMate ? (
-                          <span className="text-amber-400">
-                            {t('studio.resign_mate.mate_detected_title', { ply: resignMateResult.matePly ?? '?' })}
-                          </span>
-                        ) : (
-                          <span className="text-cyan-400">
-                            {t('studio.resign_mate.no_mate_title')}
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-400">
-                        {t('studio.resign_mate.eval_score', {
-                          score: (resignMateResult.scoreCp > 0 ? '+' : '') + resignMateResult.scoreCp,
-                        })}
-                      </span>
-                    </div>
-
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
-                      {resignMateResult.isMate
-                        ? t('studio.resign_mate.mate_detected_desc')
-                        : t('studio.resign_mate.no_mate_desc')}
-                    </p>
-
-                    {/* Continuation Sequence */}
-                    {resignMateResult.pv && resignMateResult.pv.length > 0 && (
-                      <div className="space-y-1.5 pt-1">
-                        <span className="text-[11px] font-bold text-slate-400">
-                          {t('studio.resign_mate.pv_heading')}
-                        </span>
-                        <div className="p-2 rounded bg-slate-950 border border-slate-800/80 font-mono text-[11px] text-amber-200 break-words leading-relaxed">
-                          {resignMateResult.pv.map((usi, idx) => {
-                            const side = (player.shogi.turn + idx) % 2 === 0 ? 0 : 1;
-                            const formatted = formatUsiToJapanese(usi, side as 0 | 1, player.shogi);
-                            return (
-                              <span key={`${usi}-${idx}`} className="mr-1.5 inline-block">
-                                {formatted}
-                              </span>
-                            );
-                          })}
-                        </div>
-
-                        {/* Interactive Buttons: Replay PV on board & Adopt to Study Tree */}
-                        <div className="flex flex-col gap-1.5 pt-2">
-                          <button
-                            type="button"
-                            onClick={() => handleReplayResignMatePv(resignMateResult.pv)}
-                            className="w-full py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs shadow transition active:scale-95 flex items-center justify-center gap-1.5"
-                          >
-                            <span>{t('studio.resign_mate.replay_pv_btn')}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={handleAdoptResignMateAsStudy}
-                            className="w-full py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition active:scale-95 flex items-center justify-center gap-1.5"
-                          >
-                            <span>{t('studio.resign_mate.adopt_branch_btn')}</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {!resignMateResult.isMate && (
-                      <p className="text-[10px] text-slate-500 italic pt-1">
-                        {t('studio.resign_mate.mate_not_found_tip')}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+                  onSelectTsumego={(id) => {
+                    setSelectedTsumegoId(id);
+                    setMobileActiveTab('board');
+                  }}
+                />
+              }
+              resignMateContent={
+                <ResignMateModePanel
+                  totalPlies={totalPlies}
+                  isResignMateAnalyzing={isResignMateAnalyzing}
+                  hasUserUid={Boolean(user?.uid)}
+                  activeSpotMate={activeSpotMate}
+                  isQueuingSpot={isQueuingSpot}
+                  resignMateResult={resignMateResult}
+                  shogi={player.shogi}
+                  onJumpToFinalPly={() => goToPly(totalPlies)}
+                  onAnalyzeResignMate={handleAnalyzeResignMate}
+                  onQueueSpotMate={() => void handleQueueSpotAnalysis('mate')}
+                  onReplayResignMatePv={handleReplayResignMatePv}
+                  onAdoptResignMateAsStudy={handleAdoptResignMateAsStudy}
+                />
+              }
+            />
             </>
             )}
           </div>
