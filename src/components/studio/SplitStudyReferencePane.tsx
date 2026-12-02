@@ -11,9 +11,10 @@ import { useTranslation } from 'react-i18next';
 import { getSafeStorage } from '../../utils/matchHistoryStorage';
 import { loadTacticsItems } from '../../utils/tacticsStorage';
 import { TacticsBranch, TacticsNoteItem } from '../../types/tacticsNote';
+import { Shogi } from 'shogi.js';
 import { ShogiBoard } from '../../utils/shogiBoard';
 import { parseUsiMove } from '../../utils/shogiRules';
-import { ShogiBoardView } from '../board/ShogiBoardView';
+import { StudioShogiBoardView } from '../board/StudioShogiBoardView';
 import { JKFPlayer } from 'json-kifu-format';
 import { toEmbeddableReferenceUrl } from '../../utils/referenceEmbedUrl';
 import {
@@ -314,6 +315,17 @@ export const SplitStudyReferencePane: React.FC<SplitStudyReferencePaneProps> = (
       return null;
     }
   }, [selectedTactic, activeSfen, activeMoves, tacticPly]);
+
+  const tacticMiniShogi = useMemo<Shogi | null>(() => {
+    if (!tacticMiniBoard) return null;
+    try {
+      const s = new Shogi();
+      s.initializeFromSFENString(tacticMiniBoard.toSfen());
+      return s;
+    } catch {
+      return null;
+    }
+  }, [tacticMiniBoard]);
 
   const currentMoveComment = useMemo(() => {
     if (!activeMoveComments) return null;
@@ -794,10 +806,10 @@ export const SplitStudyReferencePane: React.FC<SplitStudyReferencePaneProps> = (
                   {selectedTactic.tag}
                 </span>
               </div>
-              {tacticMiniBoard && (
+              {tacticMiniShogi && (
                   <div className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 flex flex-col items-center gap-2">
-                    <ShogiBoardView
-                      board={tacticMiniBoard}
+                    <StudioShogiBoardView
+                      shogi={tacticMiniShogi}
                       isFlipped={false}
                       className="w-full max-w-[260px]"
                     />

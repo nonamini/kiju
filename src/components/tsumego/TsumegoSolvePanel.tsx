@@ -15,9 +15,15 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Shogi } from 'shogi.js';
 import { ShogiMove, Square } from '../../types/shogi';
 import { TsumegoProblem } from '../../types/tsumego';
-import { buildUsiSequenceSnapshots } from '../../utils/positionEditor';
+import {
+  buildUsiSequenceSnapshots,
+  KIND_TO_SFEN_BASE,
+  PieceBase,
+  SFEN_BASE_TO_KIND,
+} from '../../utils/positionEditor';
 import { ShogiBoard } from '../../utils/shogiBoard';
 import {
   TargetSquare,
@@ -30,8 +36,8 @@ import { judgeTsumegoMove } from '../../utils/tsumegoJudge';
 import { recordTsumegoAttempt } from '../../utils/tsumegoStorage';
 import { trackEvent } from '../../utils/analytics';
 import { formatUsiToJapanese } from '../../utils/usiFormatter';
-import { KomadaiView } from '../board/KomadaiView';
-import { ShogiBoardView } from '../board/ShogiBoardView';
+import { StudioKomadaiView } from '../board/StudioKomadaiView';
+import { StudioShogiBoardView } from '../board/StudioShogiBoardView';
 
 export interface TsumegoSolvePanelProps {
   problem: TsumegoProblem;
@@ -146,6 +152,16 @@ export const TsumegoSolvePanel: React.FC<TsumegoSolvePanelProps> = ({
     problem.sideToMove,
     interactionLocked,
   ]);
+
+  const displayShogi = useMemo<Shogi>(() => {
+    const s = new Shogi();
+    try {
+      s.initializeFromSFENString(board.toSfen());
+    } catch {
+      // Safe fallback for incomplete/kingless SFENs
+    }
+    return s;
+  }, [board]);
 
   // Execute a player's move (after any promotion choice is resolved)
   const handleExecuteMove = useCallback(
@@ -533,29 +549,49 @@ export const TsumegoSolvePanel: React.FC<TsumegoSolvePanelProps> = ({
       )}
 
       {/* Opponent Komadai (Top) */}
-      <div className="w-full mb-1 shrink-0">
-        <KomadaiView
-          color={isFlipped ? 'b' : 'w'}
-          playerName={
-            (isFlipped ? 'b' : 'w') === problem.sideToMove
-              ? t('tsumego_solver.side_attacker')
-              : t('tsumego_solver.side_defender')
-          }
-          isTurn={board.getTurn() === (isFlipped ? 'b' : 'w')}
-          hand={board.getHand(isFlipped ? 'b' : 'w')}
-        />
-      </div>
+      {(() => {
+        const topColor: 0 | 1 = isFlipped ? 0 : 1;
+        const attackerColor: 0 | 1 = problem.sideToMove === 'b' ? 0 : 1;
+        return (
+          <div className="w-full mb-1 shrink-0">
+            <StudioKomadaiView
+              color={topColor}
+              playerName={
+                topColor === attackerColor
+                  ? t('tsumego_solver.side_attacker')
+                  : t('tsumego_solver.side_defender')
+              }
+              isTurn={displayShogi.turn === topColor}
+              hands={displayShogi.getHandsSummary(topColor)}
+              selectable={false}
+              isFlippedBoard={isFlipped}
+            />
+          </div>
+        );
+      })()}
 
       {/* Shogi Board Area (Fills vertical space dynamically) */}
       <div className="relative w-full flex-1 min-h-[300px] flex items-center justify-center overflow-hidden">
-        <ShogiBoardView
-          board={board}
+        <StudioShogiBoardView
+          shogi={displayShogi}
           isFlipped={isFlipped}
-          lastMove={lastMove}
-          showLastMoveArrow={true}
-          selectedSquare={selectedSquare}
-          targetSquares={targetSquares}
-          onSquareClick={handleSquareClick}
+          lastMove={
+            lastMove
+              ? {
+                  from: lastMove.from
+                    ? { x: lastMove.from.file, y: lastMove.from.rank }
+                    : undefined,
+                  to: { x: lastMove.to.file, y: lastMove.to.rank },
+                }
+              : null
+          }
+          selectedSquare={
+            selectedSquare
+              ? { x: selectedSquare.file, y: selectedSquare.rank }
+              : null
+          }
+          targetSquares={targetSquares.map((sq) => ({ x: sq.file, y: sq.rank }))}
+          onSquareClick={(sq) => handleSquareClick({ file: sq.x, rank: sq.y })}
           className="h-full w-auto max-w-full"
         />
 
@@ -648,21 +684,34 @@ export const TsumegoSolvePanel: React.FC<TsumegoSolvePanelProps> = ({
       </div>
 
       {/* Player Komadai (Bottom) */}
-      <div className="w-full mt-1 shrink-0">
-        <KomadaiView
-          color={isFlipped ? 'w' : 'b'}
-          playerName={
-            (isFlipped ? 'w' : 'b') === problem.sideToMove
-              ? t('tsumego_solver.side_attacker')
-              : t('tsumego_solver.side_defender')
-          }
-          isTurn={board.getTurn() === (isFlipped ? 'w' : 'b')}
-          hand={board.getHand(isFlipped ? 'w' : 'b')}
-          selectedPiece={selectedHandPiece}
-          onPieceSelect={handleSelectHandPiece}
-          selectable={!interactionLocked}
-        />
-      </div>
+      {(() => {
+        const bottomColor: 0 | 1 = isFlipped ? 1 : 0;
+        const attackerColor: 0 | 1 = problem.sideToMove === 'b' ? 0 : 1;
+        const selectedKind = selectedHandPiece
+          ? (SFEN_BASE_TO_KIND[selectedHandPiece.toUpperCase() as PieceBase] ?? null)
+          : null;
+        return (
+          <div className="w-full mt-1 shrink-0">
+            <StudioKomadaiView
+              color={bottomColor}
+              playerName={
+                bottomColor === attackerColor
+                  ? t('tsumego_solver.side_attacker')
+                  : t('tsumego_solver.side_defender')
+              }
+              isTurn={displayShogi.turn === bottomColor}
+              hands={displayShogi.getHandsSummary(bottomColor)}
+              selectedPiece={selectedKind}
+              onPieceSelect={(kind) => {
+                const base = KIND_TO_SFEN_BASE[kind];
+                if (base) handleSelectHandPiece(base);
+              }}
+              selectable={!interactionLocked}
+              isFlippedBoard={isFlipped}
+            />
+          </div>
+        );
+      })()}
     </div>
   );
 };

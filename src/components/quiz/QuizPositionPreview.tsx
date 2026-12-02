@@ -6,11 +6,12 @@
  */
 
 import React, { useMemo } from 'react';
+import { Shogi } from 'shogi.js';
 import { TacticalQuizCard } from '../../types/quiz';
 import { Square } from '../../types/shogi';
 import { ShogiBoard } from '../../utils/shogiBoard';
 import { parseUsiMove } from '../../utils/shogiRules';
-import { ShogiBoardView } from '../board/ShogiBoardView';
+import { StudioShogiBoardView } from '../board/StudioShogiBoardView';
 
 export interface QuizPositionPreviewProps {
   card: TacticalQuizCard;
@@ -33,13 +34,19 @@ export const QuizPositionPreview: React.FC<QuizPositionPreviewProps> = ({
       }
     });
 
-    return b;
+    const s = new Shogi();
+    try {
+      s.initializeFromSFENString(b.toSfen());
+    } catch {
+      // Fallback to empty/default Shogi state if SFEN is malformed
+    }
+    return s;
   }, [card.startSfen, card.usiMovesToPosition]);
 
   return (
     <div className={className ?? 'w-full'}>
-      <ShogiBoardView
-        board={board}
+      <StudioShogiBoardView
+        shogi={board}
         isFlipped={card.sideToMove === 'w'}
         className="w-full"
       />
