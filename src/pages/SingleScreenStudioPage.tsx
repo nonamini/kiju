@@ -54,7 +54,7 @@ import {
   extractBookMovesFromTactics,
   selectAiSparringMove,
 } from '../utils/aiSparringPersonality';
-import { useMatchSession } from '../hooks/useMatchSession';
+import { useMatchClock, useMatchSession } from '../hooks/useMatchSession';
 import {
   BeginnerAssistConfig,
   loadBeginnerAssistConfig,
@@ -361,6 +361,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   };
 
   // AI Match / Sparring Mode State (Managed by useMatchSession reducer hook)
+  const matchSession = useMatchSession();
   const {
     isMatchActive,
     setIsMatchActive,
@@ -438,7 +439,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     setMatchMovesList,
     matchSfenHistory,
     setMatchSfenHistory,
-  } = useMatchSession();
+    applyFischerIncrement,
+  } = matchSession;
 
   const [isSplitRefOpen, setIsSplitRefOpen] = useState<boolean>(false);
   const [showKifuSheet, setShowKifuSheet] = useState<boolean>(false);
@@ -2024,113 +2026,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }, 3500);
   };
 
-  // Match Clock Countdown Effect (counts down for whoever's clock is currently running)
-  useEffect(() => {
-    if (!isRouteActive || !isMatchActive || matchResult !== null) return;
-
-    const currentTurn = player.shogi.turn;
-    const tickingTurn: 0 | 1 = clockSwitchMode === 'manual' && isWaitingClockPress
-      ? (currentTurn === 0 ? 1 : 0) // The player who just moved
-      : currentTurn; // The player whose turn it is
-
-    const activeBaseMin = tickingTurn === 0 ? baseTimeMin : (isHandicapTime ? goteBaseTimeMin : baseTimeMin);
-    const activeByoyomiSec = tickingTurn === 0 ? byoyomiSec : (isHandicapTime ? goteByoyomiSec : byoyomiSec);
-
-    if (activeBaseMin === 0) return; // Unlimited for this player
-
-    const timer = setInterval(() => {
-      if (tickingTurn === 0) {
-        setSenteRemainingSec((prev) => {
-          if (prev > 0) return prev - 1;
-          if (activeByoyomiSec > 0) {
-            setSenteByoyomiRemaining((bPrev) => {
-              if (bPrev <= 1) {
-                // Sente timed out
-                const isMyTimeout = p2pSessionRef.current
-                  ? matchPlayerSide === 0
-                  : matchSentePlayer === 'human';
-                handleFinishMatch(isMyTimeout ? 'timeout_loss' : 'timeout_win');
-                return 0;
-              }
-              return bPrev - 1;
-            });
-            return 0;
-          } else {
-            // Sente timed out (sudden death)
-            const isMyTimeout = p2pSessionRef.current
-              ? matchPlayerSide === 0
-              : matchSentePlayer === 'human';
-            handleFinishMatch(isMyTimeout ? 'timeout_loss' : 'timeout_win');
-            return 0;
-          }
-        });
-      } else {
-        setGoteRemainingSec((prev) => {
-          if (prev > 0) return prev - 1;
-          if (activeByoyomiSec > 0) {
-            setGoteByoyomiRemaining((bPrev) => {
-              if (bPrev <= 1) {
-                // Gote timed out
-                const isMyTimeout = p2pSessionRef.current
-                  ? matchPlayerSide === 1
-                  : matchGotePlayer === 'human';
-                handleFinishMatch(isMyTimeout ? 'timeout_loss' : 'timeout_win');
-                return 0;
-              }
-              return bPrev - 1;
-            });
-            return 0;
-          } else {
-            // Gote timed out (sudden death)
-            const isMyTimeout = p2pSessionRef.current
-              ? matchPlayerSide === 1
-              : matchGotePlayer === 'human';
-            handleFinishMatch(isMyTimeout ? 'timeout_loss' : 'timeout_win');
-            return 0;
-          }
-        });
-      }
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [
+  // Match Clock Countdown Effect (delegated to useMatchClock in useMatchSession.ts)
+  useMatchClock(matchSession, {
     isRouteActive,
-    isMatchActive,
-    matchResult,
-    player.shogi.turn,
-    clockSwitchMode,
-    isWaitingClockPress,
-    baseTimeMin,
-    byoyomiSec,
-    isHandicapTime,
-    goteBaseTimeMin,
-    goteByoyomiSec,
-    matchSentePlayer,
-    matchGotePlayer,
-  ]);
-
-  // Handle Fischer increment on move
-  const applyFischerIncrement = (turnJustMoved: 0 | 1) => {
-    const incSec = turnJustMoved === 0 ? fischerSec : (isHandicapTime ? goteFischerSec : fischerSec);
-    const byo = turnJustMoved === 0 ? byoyomiSec : (isHandicapTime ? goteByoyomiSec : byoyomiSec);
-    const base = turnJustMoved === 0 ? baseTimeMin : (isHandicapTime ? goteBaseTimeMin : baseTimeMin);
-
-    if (isMatchActive && base > 0 && incSec > 0) {
-      if (turnJustMoved === 0) {
-        setSenteRemainingSec((prev) => prev + incSec);
-      } else {
-        setGoteRemainingSec((prev) => prev + incSec);
-      }
-    }
-    // Reset byoyomi clock for the side that moved
-    if (byo > 0) {
-      if (turnJustMoved === 0) {
-        setSenteByoyomiRemaining(byo);
-      } else {
-        setGoteByoyomiRemaining(byo);
-      }
-    }
-  };
+    currentTurn: player.shogi.turn,
+    onTimeout: handleFinishMatch,
+  });
 
   useEffect(() => {
     if (!isRouteActive || !isPositionEditMode) return;

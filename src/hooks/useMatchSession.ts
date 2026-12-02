@@ -83,6 +83,7 @@ export type MatchSessionAction =
     }[keyof MatchSessionState]
   | { type: 'PATCH_STATE'; patch: Partial<MatchSessionState> }
   | { type: 'HYDRATE_SESSION'; snapshot: Partial<MatchSessionState> }
+  | { type: 'APPLY_FISCHER_INCREMENT'; turnJustMoved: 0 | 1 }
   | { type: 'RESET_SESSION' };
 
 function readLocalStorageString(key: string): string {
@@ -138,6 +139,86 @@ export function createInitialMatchSessionState(): MatchSessionState {
   };
 }
 
+/** Resolves effective time-control parameters for Sente (0) or Gote (1), respecting handicap mode. */
+export function resolveSideTimeControl(
+  state: MatchSessionState,
+  side: 0 | 1
+): { baseTimeMin: number; byoyomiSec: number; fischerSec: number } {
+  if (side === 0 || !state.isHandicapTime) {
+    return {
+      baseTimeMin: state.baseTimeMin,
+      byoyomiSec: state.byoyomiSec,
+      fischerSec: state.fischerSec,
+    };
+  }
+  return {
+    baseTimeMin: state.goteBaseTimeMin,
+    byoyomiSec: state.goteByoyomiSec,
+    fischerSec: state.goteFischerSec,
+  };
+}
+
+/** Resolves which player's clock should tick down based on auto vs manual clock-press mode. */
+export function resolveTickingTurn(
+  currentTurn: 0 | 1,
+  clockSwitchMode: 'auto' | 'manual',
+  isWaitingClockPress: boolean
+): 0 | 1 {
+  if (clockSwitchMode === 'manual' && isWaitingClockPress) {
+    return currentTurn === 0 ? 1 : 0;
+  }
+  return currentTurn;
+}
+
+/** Pure 1-second clock tick transition returning next state and optional timeout outcome. */
+export function computeClockTick(
+  state: MatchSessionState,
+  tickingTurn: 0 | 1
+): { nextState: MatchSessionState; timedOutOutcome: 'timeout_win' | 'timeout_loss' | null } {
+  const { baseTimeMin: activeBaseMin, byoyomiSec: activeByoyomiSec } =
+    resolveSideTimeControl(state, tickingTurn);
+  if (activeBaseMin === 0) {
+    return { nextState: state, timedOutOutcome: null };
+  }
+
+  const remKey = tickingTurn === 0 ? 'senteRemainingSec' : 'goteRemainingSec';
+  const byoKey = tickingTurn === 0 ? 'senteByoyomiRemaining' : 'goteByoyomiRemaining';
+  const prevRem = state[remKey];
+
+  if (prevRem > 0) {
+    return {
+      nextState: { ...state, [remKey]: prevRem - 1 } as MatchSessionState,
+      timedOutOutcome: null,
+    };
+  }
+
+  const isMyTimeout = state.p2pSession
+    ? state.matchPlayerSide === tickingTurn
+    : (tickingTurn === 0 ? state.matchSentePlayer : state.matchGotePlayer) === 'human';
+  const timeoutOutcome: 'timeout_win' | 'timeout_loss' = isMyTimeout
+    ? 'timeout_loss'
+    : 'timeout_win';
+
+  if (activeByoyomiSec > 0) {
+    const prevByo = state[byoKey];
+    if (prevByo <= 1) {
+      return {
+        nextState: { ...state, [remKey]: 0, [byoKey]: 0 } as MatchSessionState,
+        timedOutOutcome: timeoutOutcome,
+      };
+    }
+    return {
+      nextState: { ...state, [remKey]: 0, [byoKey]: prevByo - 1 } as MatchSessionState,
+      timedOutOutcome: null,
+    };
+  }
+
+  return {
+    nextState: { ...state, [remKey]: 0 } as MatchSessionState,
+    timedOutOutcome: timeoutOutcome,
+  };
+}
+
 /** Pure reducer handling field updates, batched patches, snapshot hydration, and session resets. */
 export function matchSessionReducer(
   state: MatchSessionState,
@@ -159,6 +240,22 @@ export function matchSessionReducer(
       return { ...state, ...action.patch };
     case 'HYDRATE_SESSION':
       return { ...state, ...action.snapshot };
+    case 'APPLY_FISCHER_INCREMENT': {
+      const { turnJustMoved } = action;
+      const { baseTimeMin: base, byoyomiSec: byo, fischerSec: incSec } =
+        resolveSideTimeControl(state, turnJustMoved);
+      const remKey = turnJustMoved === 0 ? 'senteRemainingSec' : 'goteRemainingSec';
+      const byoKey = turnJustMoved === 0 ? 'senteByoyomiRemaining' : 'goteByoyomiRemaining';
+      const nextRem =
+        state.isMatchActive && base > 0 && incSec > 0
+          ? state[remKey] + incSec
+          : state[remKey];
+      const nextByo = byo > 0 ? byo : state[byoKey];
+      if (nextRem === state[remKey] && nextByo === state[byoKey]) {
+        return state;
+      }
+      return { ...state, [remKey]: nextRem, [byoKey]: nextByo } as MatchSessionState;
+    }
     case 'RESET_SESSION':
       return {
         ...state,
@@ -226,9 +323,19 @@ export function useMatchSession() {
   p2pSessionRef.current = state.p2pSession;
   const p2pOnMessageRef = useRef<(msg: P2pMatchMessage) => void>(() => {});
 
+  const applyFischerIncrement = useCallback((turnJustMoved: 0 | 1) => {
+    dispatch({ type: 'APPLY_FISCHER_INCREMENT', turnJustMoved });
+  }, []);
+
+  const resetSession = useCallback(() => {
+    dispatch({ type: 'RESET_SESSION' });
+  }, []);
+
   return {
     ...state,
     dispatch,
+    applyFischerIncrement,
+    resetSession,
 
     // Sparring presets & runtime refs
     sparringProfiles,
@@ -276,4 +383,85 @@ export function useMatchSession() {
     setP2pSession: useFieldSetter(dispatch, 'p2pSession'),
     setP2pPendingUndoPly: useFieldSetter(dispatch, 'p2pPendingUndoPly'),
   };
+}
+
+export type UseMatchSessionReturn = ReturnType<typeof useMatchSession>;
+
+export interface UseMatchClockOptions {
+  isRouteActive: boolean;
+  currentTurn: 0 | 1;
+  onTimeout: (outcome: 'timeout_win' | 'timeout_loss') => void;
+}
+
+/** Runs the 1-second match countdown timer with auto/manual switch, byoyomi, and timeout detection. */
+export function useMatchClock(
+  session: UseMatchSessionReturn,
+  { isRouteActive, currentTurn, onTimeout }: UseMatchClockOptions
+): void {
+  const onTimeoutRef = useRef(onTimeout);
+  onTimeoutRef.current = onTimeout;
+
+  const latestSessionRef = useRef(session);
+  latestSessionRef.current = session;
+
+  useEffect(() => {
+    if (!isRouteActive || !session.isMatchActive || session.matchResult !== null) {
+      return;
+    }
+
+    const tickingTurn = resolveTickingTurn(
+      currentTurn,
+      session.clockSwitchMode,
+      session.isWaitingClockPress
+    );
+    const { baseTimeMin: activeBaseMin } = resolveSideTimeControl(
+      latestSessionRef.current,
+      tickingTurn
+    );
+    if (activeBaseMin === 0) {
+      return;
+    }
+
+    let hasTimedOut = false;
+    const timer = setInterval(() => {
+      if (hasTimedOut) return;
+      const { nextState, timedOutOutcome } = computeClockTick(
+        latestSessionRef.current,
+        tickingTurn
+      );
+      if (nextState !== latestSessionRef.current) {
+        latestSessionRef.current = { ...latestSessionRef.current, ...nextState };
+        session.dispatch({
+          type: 'PATCH_STATE',
+          patch: {
+            senteRemainingSec: nextState.senteRemainingSec,
+            senteByoyomiRemaining: nextState.senteByoyomiRemaining,
+            goteRemainingSec: nextState.goteRemainingSec,
+            goteByoyomiRemaining: nextState.goteByoyomiRemaining,
+          },
+        });
+      }
+      if (timedOutOutcome) {
+        hasTimedOut = true;
+        onTimeoutRef.current(timedOutOutcome);
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [
+    isRouteActive,
+    session.isMatchActive,
+    session.matchResult,
+    session.dispatch,
+    currentTurn,
+    session.clockSwitchMode,
+    session.isWaitingClockPress,
+    session.baseTimeMin,
+    session.byoyomiSec,
+    session.isHandicapTime,
+    session.goteBaseTimeMin,
+    session.goteByoyomiSec,
+    session.matchSentePlayer,
+    session.matchGotePlayer,
+  ]);
 }
