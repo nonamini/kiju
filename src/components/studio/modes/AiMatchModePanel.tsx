@@ -1,0 +1,880 @@
+/**
+ * AI Match / Sparring (including P2P Match) Mode Panel for Studio Right Pane.
+ * Pure UI extraction from SingleScreenStudioPage with zero logic changes.
+ * Follows Rule 1: strictly English identifiers, comments, and types.
+ */
+
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  EngineId,
+  EngineProfile,
+  resolveEngineDisplayName,
+} from '../../../engine/engineConfig';
+import {
+  AiSparringProfile,
+  saveSelectedAiSparringProfileId,
+} from '../../../utils/aiSparringPersonality';
+import { loadPlayerProfiles } from '../../../utils/playerStorage';
+import { StudioMatchOutcome } from '../../kifu/StudioMatchResultModal';
+import { P2pConnectedSession } from '../../sparring/P2pMatchModal';
+
+export interface AiMatchSetupProps {
+  matchStartOrigin: 'new' | 'resume';
+  currentPly: number;
+  matchSentePlayer: 'human' | EngineId;
+  matchGotePlayer: 'human' | EngineId;
+  availableEngines: EngineProfile[];
+  customSenteName: string;
+  customGoteName: string;
+  baseTimeMin: number;
+  byoyomiSec: number;
+  fischerSec: number;
+  isHandicapTime: boolean;
+  goteBaseTimeMin: number;
+  goteByoyomiSec: number;
+  goteFischerSec: number;
+  activeSparringProfile: AiSparringProfile;
+  sparringProfiles: AiSparringProfile[];
+  matchAiThinkTime: number;
+  clockSwitchMode: 'auto' | 'manual';
+  hintLimit: number;
+  startWithZenMode: boolean;
+  showLiveEvalBar: boolean;
+  onOpenP2pModal: () => void;
+  onChangeMatchStartOrigin: (origin: 'new' | 'resume') => void;
+  onChangeSentePlayer: (player: 'human' | EngineId) => void;
+  onChangeGotePlayer: (player: 'human' | EngineId) => void;
+  onChangeCustomSenteName: (name: string) => void;
+  onChangeCustomGoteName: (name: string) => void;
+  onSelectPresetTimeControl: (min: number, byo: number, fischer: number) => void;
+  onOpenAiSettings: () => void;
+  onSelectSparringProfile: (profileId: string) => void;
+  onChangeAiThinkTime: (ms: number) => void;
+  onToggleHandicapTime: (checked: boolean) => void;
+  onChangeBaseTimeMin: (min: number) => void;
+  onChangeByoyomiSec: (sec: number) => void;
+  onChangeFischerSec: (sec: number) => void;
+  onChangeGoteBaseTimeMin: (min: number) => void;
+  onChangeGoteByoyomiSec: (sec: number) => void;
+  onChangeGoteFischerSec: (sec: number) => void;
+  onChangeClockSwitchMode: (mode: 'auto' | 'manual') => void;
+  onChangeHintLimit: (limit: number) => void;
+  onToggleStartWithZenMode: (checked: boolean) => void;
+  onToggleShowLiveEvalBar: (checked: boolean) => void;
+  onStartMatch: (origin: 'new' | 'resume') => void;
+}
+
+export interface AiMatchHudProps {
+  matchResult: StudioMatchOutcome | null;
+  currentTurn: 0 | 1;
+  matchPlayerSide: 0 | 1;
+  p2pSession: P2pConnectedSession | null;
+  p2pPendingUndoPly: number | null;
+  currentTesuu: number;
+  baseTimeMin: number;
+  senteName: string;
+  goteName: string;
+  senteRemainingSec: number;
+  goteRemainingSec: number;
+  senteByoyomiRemaining: number;
+  goteByoyomiRemaining: number;
+  hintLimit: number;
+  hintsUsedCount: number;
+  isEngineSearching: boolean;
+  activeHintMove: string | null;
+  commentDraft: string;
+  onAcceptP2pUndo: () => void;
+  onDeclineP2pUndo: () => void;
+  onRequestP2pUndo: () => void;
+  onRequestMatchHint: () => void;
+  onEnterZenMode: () => void;
+  onSuspendMatch: () => void;
+  onResignMatch: () => void;
+  onExitMatch: () => void;
+}
+
+export interface AiMatchModePanelProps {
+  isMatchActive: boolean;
+  setupProps: AiMatchSetupProps;
+  hudProps: AiMatchHudProps;
+}
+
+/** Right-pane match configuration and active session HUD for Studio AI Match mode. */
+export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
+  isMatchActive,
+  setupProps,
+  hudProps,
+}) => {
+  const { t } = useTranslation();
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h3 className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+          <span>⚔️</span>
+          <span>{t('studio.match.title')}</span>
+        </h3>
+        <p className="text-xs text-slate-400 leading-relaxed">
+          {t('studio.match.subtitle')}
+        </p>
+      </div>
+
+      {!isMatchActive ? (
+        /* Match Configuration Setup */
+        <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3 text-xs">
+          {/* P2P Two-Device Match Entry (Issue #33) */}
+          <button
+            type="button"
+            onClick={setupProps.onOpenP2pModal}
+            className="w-full py-2 px-3 rounded-lg bg-gradient-to-r from-sky-500/20 to-indigo-500/20 hover:from-sky-500/30 hover:to-indigo-500/30 border border-sky-500/40 text-sky-200 font-bold text-xs flex items-center justify-center gap-2 transition shadow-sm"
+          >
+            <span>📡</span>
+            <span>{t('p2p_match.launch_btn')}</span>
+          </button>
+
+          {/* Origin Switch: New Hirate vs Resume Study */}
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setupProps.onChangeMatchStartOrigin('new')}
+                className={`py-1.5 rounded font-bold border transition ${
+                  setupProps.matchStartOrigin === 'new'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {t('studio.match.tab_new_game')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setupProps.onChangeMatchStartOrigin('resume')}
+                className={`py-1.5 rounded font-bold border transition ${
+                  setupProps.matchStartOrigin === 'resume'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {t('studio.match.tab_resume_game')}
+              </button>
+            </div>
+          </div>
+
+          {/* Participant Selection: Sente & Gote */}
+          <div className="space-y-2 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+            {/* Sente Player Selection */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-amber-300 flex items-center justify-between">
+                <span>{t('studio.match.sente_player_select')}</span>
+                <span className="text-[10px] text-slate-500 font-normal">
+                  {t('studio.match.player_sente', '先手番')}
+                </span>
+              </label>
+              <select
+                value={setupProps.matchSentePlayer}
+                onChange={(e) =>
+                  setupProps.onChangeSentePlayer(e.target.value as 'human' | EngineId)
+                }
+                className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-amber-300 font-semibold focus:outline-none focus:border-amber-500 cursor-pointer"
+              >
+                <option value="human">👤 {t('studio.match.player_human')}</option>
+                {setupProps.availableEngines.map((eng) => (
+                  <option key={`sente-${eng.id}`} value={eng.id}>
+                    🤖 {resolveEngineDisplayName(eng, t)}
+                  </option>
+                ))}
+              </select>
+              {setupProps.matchSentePlayer === 'human' && (
+                <div className="space-y-1">
+                  <input
+                    list="my-users-sente-list"
+                    type="text"
+                    placeholder={t('studio.match.custom_player_name_placeholder')}
+                    value={setupProps.customSenteName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setupProps.onChangeCustomSenteName(val);
+                      try {
+                        localStorage.setItem('joseki_custom_sente_name', val);
+                      } catch {
+                        // Ignore storage error
+                      }
+                    }}
+                    className="w-full bg-slate-950/80 border border-slate-800 rounded px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
+                  />
+                  <datalist id="my-users-sente-list">
+                    {loadPlayerProfiles()
+                      .filter((p) => p.category === 'user')
+                      .map((p) => (
+                        <option key={`sente-dl-${p.id}`} value={p.name}>
+                          {p.title ? `${p.name} (${p.title})` : p.name}
+                        </option>
+                      ))}
+                  </datalist>
+                </div>
+              )}
+            </div>
+
+            {/* Gote Player Selection */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-blue-300 flex items-center justify-between">
+                <span>{t('studio.match.gote_player_select')}</span>
+                <span className="text-[10px] text-slate-500 font-normal">
+                  {t('studio.match.player_gote', '後手番')}
+                </span>
+              </label>
+              <select
+                value={setupProps.matchGotePlayer}
+                onChange={(e) =>
+                  setupProps.onChangeGotePlayer(e.target.value as 'human' | EngineId)
+                }
+                className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-blue-300 font-semibold focus:outline-none focus:border-blue-500 cursor-pointer"
+              >
+                <option value="human">👤 {t('studio.match.player_human')}</option>
+                {setupProps.availableEngines.map((eng) => (
+                  <option key={`gote-${eng.id}`} value={eng.id}>
+                    🤖 {resolveEngineDisplayName(eng, t)}
+                  </option>
+                ))}
+              </select>
+              {setupProps.matchGotePlayer === 'human' && (
+                <div className="space-y-1">
+                  <input
+                    list="my-users-gote-list"
+                    type="text"
+                    placeholder={t('studio.match.custom_player_name_placeholder')}
+                    value={setupProps.customGoteName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setupProps.onChangeCustomGoteName(val);
+                      try {
+                        localStorage.setItem('joseki_custom_gote_name', val);
+                      } catch {
+                        // Ignore storage error
+                      }
+                    }}
+                    className="w-full bg-slate-950/80 border border-slate-800 rounded px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+                  />
+                  <datalist id="my-users-gote-list">
+                    {loadPlayerProfiles()
+                      .filter((p) => p.category === 'user')
+                      .map((p) => (
+                        <option key={`gote-dl-${p.id}`} value={p.name}>
+                          {p.title ? `${p.name} (${p.title})` : p.name}
+                        </option>
+                      ))}
+                  </datalist>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Preset Time Control Selection */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold text-slate-300 flex items-center justify-between">
+              <span>⏱️ {t('studio.match.time_control_preset_label')}</span>
+              <span className="text-[10px] text-amber-400 font-mono">
+                {setupProps.baseTimeMin === 0 && setupProps.byoyomiSec === 0
+                  ? t('studio.match.time_unlimited', '無制限')
+                  : `${setupProps.baseTimeMin}分 / 秒読み${setupProps.byoyomiSec}秒`}
+              </span>
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {[
+                { label: t('studio.match.clock_preset_wars_10m', '10分切れ負け'), min: 10, byo: 0, fischer: 0 },
+                { label: t('studio.match.clock_preset_wars_3m', '3分切れ負け'), min: 3, byo: 0, fischer: 0 },
+                { label: t('studio.match.clock_preset_byoyomi_10m_30s', '10分+30秒'), min: 10, byo: 30, fischer: 0 },
+                { label: t('studio.match.clock_preset_unlimited', '無制限 (検討)'), min: 0, byo: 0, fischer: 0 },
+              ].map((preset) => {
+                const isActive =
+                  setupProps.baseTimeMin === preset.min &&
+                  setupProps.byoyomiSec === preset.byo &&
+                  setupProps.fischerSec === preset.fischer &&
+                  !setupProps.isHandicapTime;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() =>
+                      setupProps.onSelectPresetTimeControl(preset.min, preset.byo, preset.fischer)
+                    }
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition text-left flex items-center justify-between ${
+                      isActive
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <span>{preset.label}</span>
+                    {isActive && <span className="text-[10px] text-amber-400">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* AI Sparring Preset Selector (configured in Engine Settings, Issue #24) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] font-semibold text-slate-400">
+                {t('ai_sparring.preset_label')}
+              </label>
+              <button
+                type="button"
+                onClick={setupProps.onOpenAiSettings}
+                className="text-[10px] font-semibold text-amber-300 hover:text-amber-200 transition"
+              >
+                ⚙️ {t('ai_sparring.manage_in_settings')}
+              </button>
+            </div>
+            <select
+              value={setupProps.activeSparringProfile.id}
+              disabled={isMatchActive}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setupProps.onSelectSparringProfile(nextId);
+                saveSelectedAiSparringProfileId(nextId);
+              }}
+              className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer disabled:opacity-50"
+            >
+              {setupProps.sparringProfiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.isBuiltin ? t(`ai_sparring.preset_${p.id}`, { defaultValue: p.name }) : p.name}
+                </option>
+              ))}
+            </select>
+            <div className="text-[10px] text-slate-400 flex flex-wrap gap-x-2">
+              <span>MultiPV={setupProps.activeSparringProfile.multiPvCount}</span>
+              <span>
+                {t('ai_sparring.inaccuracy_label')}:{' '}
+                {Math.round(setupProps.activeSparringProfile.inaccuracyRate * 100)}%
+              </span>
+              {setupProps.activeSparringProfile.assignedTacticIds.length > 0 && (
+                <span className="text-emerald-300">
+                  {t('ai_sparring.book_count', {
+                    count: setupProps.activeSparringProfile.assignedTacticIds.length,
+                  })}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* AI Think Time */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold text-slate-400">
+              {t('studio.match.ai_strength')}
+            </label>
+            <select
+              value={setupProps.matchAiThinkTime}
+              onChange={(e) => setupProps.onChangeAiThinkTime(Number(e.target.value))}
+              className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
+            >
+              <option value={500}>{t('studio.match.strength_05s')}</option>
+              <option value={1000}>{t('studio.match.strength_1s')}</option>
+              <option value={3000}>{t('studio.match.strength_3s')}</option>
+              <option value={5000}>{t('studio.match.strength_5s')}</option>
+              <option value={10000}>{t('studio.match.strength_10s')}</option>
+            </select>
+          </div>
+
+          {/* Separate Handicap Checkbox */}
+          <label className="flex items-center gap-2 p-1.5 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer hover:bg-slate-800/80 transition">
+            <input
+              type="checkbox"
+              checked={setupProps.isHandicapTime}
+              onChange={(e) => setupProps.onToggleHandicapTime(e.target.checked)}
+              className="rounded border-slate-700 text-amber-500 focus:ring-amber-400 focus:ring-offset-slate-950"
+            />
+            <span className="text-[11px] font-semibold text-slate-300">
+              ⚖️ {t('studio.match.handicap_time_setting')}
+            </span>
+          </label>
+
+          {/* Composite Time Controls */}
+          {/* 1. Sente (or Shared) Base Time */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold text-amber-300">
+              {setupProps.isHandicapTime
+                ? t('studio.match.sente_time_header')
+                : t('studio.match.base_time_label')}
+            </label>
+            <div className="grid grid-cols-4 gap-1">
+              {[
+                { min: 0, label: t('studio.match.time_unlimited') },
+                { min: 3, label: t('studio.match.time_3m') },
+                { min: 5, label: t('studio.match.time_5m') },
+                { min: 10, label: t('studio.match.time_10m') },
+              ].map((opt) => (
+                <button
+                  key={`sente-base-${opt.min}`}
+                  type="button"
+                  onClick={() => setupProps.onChangeBaseTimeMin(opt.min)}
+                  className={`py-1 rounded text-[11px] font-bold border transition ${
+                    setupProps.baseTimeMin === opt.min
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Byoyomi & Fischer for Sente */}
+            {setupProps.baseTimeMin > 0 && (
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="space-y-1">
+                  <span className="text-[10px] text-slate-400">
+                    {t('studio.match.byoyomi_label')}
+                  </span>
+                  <div className="grid grid-cols-3 gap-0.5">
+                    {[0, 10, 30].map((s) => (
+                      <button
+                        key={`sente-byo-${s}`}
+                        type="button"
+                        onClick={() => setupProps.onChangeByoyomiSec(s)}
+                        className={`py-0.5 text-[10px] rounded font-bold border ${
+                          setupProps.byoyomiSec === s
+                            ? 'bg-amber-500 text-slate-950 border-amber-400'
+                            : 'bg-slate-900 text-slate-400 border-slate-800'
+                        }`}
+                      >
+                        {s === 0 ? '無' : `${s}s`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] text-slate-400">
+                    {t('studio.match.fischer_label')}
+                  </span>
+                  <div className="grid grid-cols-3 gap-0.5">
+                    {[0, 5, 10].map((s) => (
+                      <button
+                        key={`sente-fisch-${s}`}
+                        type="button"
+                        onClick={() => setupProps.onChangeFischerSec(s)}
+                        className={`py-0.5 text-[10px] rounded font-bold border ${
+                          setupProps.fischerSec === s
+                            ? 'bg-amber-500 text-slate-950 border-amber-400'
+                            : 'bg-slate-900 text-slate-400 border-slate-800'
+                        }`}
+                      >
+                        {s === 0 ? '無' : `+${s}s`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Dedicated Gote Time Control (when handicap enabled) */}
+          {setupProps.isHandicapTime && (
+            <div className="space-y-1.5 pt-1 border-t border-slate-800">
+              <label className="text-[11px] font-semibold text-blue-300">
+                {t('studio.match.gote_time_header')}
+              </label>
+              <div className="grid grid-cols-4 gap-1">
+                {[
+                  { min: 0, label: t('studio.match.time_unlimited') },
+                  { min: 3, label: t('studio.match.time_3m') },
+                  { min: 5, label: t('studio.match.time_5m') },
+                  { min: 10, label: t('studio.match.time_10m') },
+                ].map((opt) => (
+                  <button
+                    key={`gote-base-${opt.min}`}
+                    type="button"
+                    onClick={() => setupProps.onChangeGoteBaseTimeMin(opt.min)}
+                    className={`py-1 rounded text-[11px] font-bold border transition ${
+                      setupProps.goteBaseTimeMin === opt.min
+                        ? 'bg-blue-500 text-slate-950 border-blue-400'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {setupProps.goteBaseTimeMin > 0 && (
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="space-y-1">
+                    <span className="text-[10px] text-slate-400">
+                      {t('studio.match.byoyomi_label')}
+                    </span>
+                    <div className="grid grid-cols-3 gap-0.5">
+                      {[0, 10, 30].map((s) => (
+                        <button
+                          key={`gote-byo-${s}`}
+                          type="button"
+                          onClick={() => setupProps.onChangeGoteByoyomiSec(s)}
+                          className={`py-0.5 text-[10px] rounded font-bold border ${
+                            setupProps.goteByoyomiSec === s
+                              ? 'bg-blue-500 text-slate-950 border-blue-400'
+                              : 'bg-slate-900 text-slate-400 border-slate-800'
+                          }`}
+                        >
+                          {s === 0 ? '無' : `${s}s`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] text-slate-400">
+                      {t('studio.match.fischer_label')}
+                    </span>
+                    <div className="grid grid-cols-3 gap-0.5">
+                      {[0, 5, 10].map((s) => (
+                        <button
+                          key={`gote-fisch-${s}`}
+                          type="button"
+                          onClick={() => setupProps.onChangeGoteFischerSec(s)}
+                          className={`py-0.5 text-[10px] rounded font-bold border ${
+                            setupProps.goteFischerSec === s
+                              ? 'bg-blue-500 text-slate-950 border-blue-400'
+                              : 'bg-slate-900 text-slate-400 border-slate-800'
+                          }`}
+                        >
+                          {s === 0 ? '無' : `+${s}s`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Clock Switch Mode: Auto vs Manual (90-deg physical clock simulation) */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold text-slate-400">
+              {t('studio.match.clock_switch_mode')}
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setupProps.onChangeClockSwitchMode('auto')}
+                className={`py-1.5 rounded font-bold border transition ${
+                  setupProps.clockSwitchMode === 'auto'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {t('studio.match.clock_switch_auto')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setupProps.onChangeClockSwitchMode('manual')}
+                className={`py-1.5 rounded font-bold border transition ${
+                  setupProps.clockSwitchMode === 'manual'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {t('studio.match.clock_switch_manual')}
+              </button>
+            </div>
+          </div>
+
+          {/* Hint Limit Selection */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold text-slate-400">
+              {t('studio.match.hint_limit_label')}
+            </label>
+            <div className="grid grid-cols-5 gap-1">
+              {[0, 1, 3, 5, 999].map((limitVal) => (
+                <button
+                  key={limitVal}
+                  type="button"
+                  onClick={() => setupProps.onChangeHintLimit(limitVal)}
+                  className={`py-1 rounded text-[11px] font-bold border transition ${
+                    setupProps.hintLimit === limitVal
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {limitVal === 999 ? '∞' : `${limitVal}回`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Checkboxes: Zen Mode & Live Eval Bar */}
+          <div className="space-y-1.5 pt-1">
+            <label className="flex items-center gap-2 p-2 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer hover:bg-slate-800/80 transition">
+              <input
+                type="checkbox"
+                checked={setupProps.startWithZenMode}
+                onChange={(e) => setupProps.onToggleStartWithZenMode(e.target.checked)}
+                className="rounded border-slate-700 text-amber-500 focus:ring-amber-400 focus:ring-offset-slate-950"
+              />
+              <span className="text-xs font-semibold text-amber-200">
+                {t('studio.match.start_with_zen_mode')}
+              </span>
+            </label>
+
+            <label className="flex items-center gap-2 p-2 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer hover:bg-slate-800/80 transition">
+              <input
+                type="checkbox"
+                checked={setupProps.showLiveEvalBar}
+                onChange={(e) => setupProps.onToggleShowLiveEvalBar(e.target.checked)}
+                className="rounded border-slate-700 text-amber-500 focus:ring-amber-400 focus:ring-offset-slate-950"
+              />
+              <span className="text-xs font-semibold text-slate-300">
+                📊 {t('studio.match.show_eval_bar_setting')}
+              </span>
+            </label>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setupProps.onStartMatch(setupProps.matchStartOrigin)}
+            className="w-full py-2.5 bg-gradient-to-r from-amber-600 to-amber-500 hover:brightness-110 rounded-lg text-xs font-bold text-slate-950 shadow transition flex items-center justify-center gap-1.5 mt-2"
+          >
+            <span>⚔️</span>
+            <span>
+              {setupProps.matchStartOrigin === 'new'
+                ? t('studio.match.start_new')
+                : t('studio.match.start_from_current', { ply: setupProps.currentPly })}
+            </span>
+          </button>
+        </div>
+      ) : (
+        /* Active Match Session HUD */
+        <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-3 text-xs">
+          {/* Status Banner */}
+          <div
+            className={`p-2.5 rounded-lg border text-center font-bold ${
+              hudProps.matchResult === 'win' || hudProps.matchResult === 'timeout_win'
+                ? 'bg-emerald-950/50 border-emerald-500 text-emerald-200'
+                : hudProps.matchResult === 'loss' || hudProps.matchResult === 'timeout_loss'
+                  ? 'bg-red-950/50 border-red-500 text-red-200'
+                  : hudProps.currentTurn === hudProps.matchPlayerSide
+                    ? 'bg-amber-950/40 border-amber-500/40 text-amber-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-300'
+            }`}
+          >
+            {hudProps.matchResult === 'win' ? (
+              <span>{t('studio.match.game_over_win')}</span>
+            ) : hudProps.matchResult === 'loss' ? (
+              <span>{t('studio.match.game_over_lose')}</span>
+            ) : hudProps.matchResult === 'timeout_win' ? (
+              <span>{t('studio.match.game_over_timeout_win')}</span>
+            ) : hudProps.matchResult === 'timeout_loss' ? (
+              <span>{t('studio.match.game_over_timeout_loss')}</span>
+            ) : hudProps.currentTurn === hudProps.matchPlayerSide ? (
+              <span className="flex items-center justify-center gap-1.5">
+                <span className="animate-pulse">●</span>
+                <span>{t('studio.match.your_turn')}</span>
+              </span>
+            ) : (
+              <span className="flex items-center justify-center gap-1.5 text-slate-400">
+                <span className="animate-spin">⏳</span>
+                <span>
+                  {hudProps.p2pSession
+                    ? t('p2p_match.waiting_opponent_move', {
+                        name: hudProps.p2pSession.opponentName,
+                      })
+                    : t('studio.match.ai_thinking')}
+                </span>
+              </span>
+            )}
+          </div>
+
+          {/* Active P2P Connection Controls (#33) */}
+          {hudProps.p2pSession && (
+            <div className="p-2.5 rounded-lg bg-sky-950/30 border border-sky-500/40 space-y-2 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-sky-300 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                  <span>
+                    P2P: {hudProps.p2pSession.myName} vs {hudProps.p2pSession.opponentName}
+                  </span>
+                </span>
+              </div>
+
+              {hudProps.p2pPendingUndoPly !== null && (
+                <div className="p-2 rounded bg-amber-950/50 border border-amber-500/40 space-y-1.5">
+                  <div className="text-[11px] font-semibold text-amber-200">
+                    {t('p2p_match.undo_requested_notice', {
+                      ply: hudProps.p2pPendingUndoPly,
+                    })}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={hudProps.onAcceptP2pUndo}
+                      className="flex-1 py-1 rounded bg-emerald-500 text-slate-950 font-bold text-[10px]"
+                    >
+                      {t('p2p_match.undo_accept_btn')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={hudProps.onDeclineP2pUndo}
+                      className="flex-1 py-1 rounded bg-slate-800 text-slate-300 font-semibold text-[10px]"
+                    >
+                      {t('p2p_match.undo_decline_btn')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {hudProps.matchResult === null && (
+                <div className="flex gap-1.5">
+                  {hudProps.p2pSession.rules.allowUndo && (
+                    <button
+                      type="button"
+                      disabled={hudProps.currentTesuu === 0}
+                      onClick={hudProps.onRequestP2pUndo}
+                      className="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 text-[10px] font-semibold transition"
+                    >
+                      ↩️ {t('p2p_match.request_undo_btn')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={hudProps.onExitMatch}
+                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-rose-950/60 border border-slate-700 text-slate-300 hover:text-rose-200 text-[10px] font-semibold transition"
+                  >
+                    {t('p2p_match.disconnect_btn')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Live Match Clock (if not unlimited) */}
+          {hudProps.baseTimeMin > 0 && (
+            <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5 font-mono text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-amber-300 font-semibold">
+                  {hudProps.senteName} (▲)
+                </span>
+                <span className="font-bold text-slate-100">
+                  {hudProps.senteRemainingSec > 0
+                    ? `${Math.floor(hudProps.senteRemainingSec / 60)}:${(hudProps.senteRemainingSec % 60).toString().padStart(2, '0')}`
+                    : `${hudProps.senteByoyomiRemaining}秒`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-blue-300 font-semibold">
+                  {hudProps.goteName} (△)
+                </span>
+                <span className="font-bold text-slate-100">
+                  {hudProps.goteRemainingSec > 0
+                    ? `${Math.floor(hudProps.goteRemainingSec / 60)}:${(hudProps.goteRemainingSec % 60).toString().padStart(2, '0')}`
+                    : `${hudProps.goteByoyomiRemaining}秒`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Hint Controls */}
+          <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-slate-400">
+                {t('studio.match.hint_btn')}
+              </span>
+              <span className="text-[10px] text-amber-400 font-mono">
+                {hudProps.hintLimit === 999
+                  ? t('studio.match.hint_unlimited')
+                  : t('studio.match.hint_remaining', {
+                      count: Math.max(0, hudProps.hintLimit - hudProps.hintsUsedCount),
+                    })}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={hudProps.onRequestMatchHint}
+              disabled={
+                hudProps.matchResult !== null ||
+                hudProps.currentTurn !== hudProps.matchPlayerSide ||
+                hudProps.isEngineSearching ||
+                (hudProps.hintLimit < 999 && hudProps.hintsUsedCount >= hudProps.hintLimit)
+              }
+              className="w-full py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 rounded text-xs font-bold text-amber-300 transition flex items-center justify-center gap-1.5 shadow"
+            >
+              <span>💡</span>
+              <span>
+                {hudProps.hintLimit < 999 && hudProps.hintsUsedCount >= hudProps.hintLimit
+                  ? t('studio.match.hint_exhausted')
+                  : t('studio.match.hint_btn')}
+              </span>
+            </button>
+
+            {/* Revealed Hint Message */}
+            {hudProps.activeHintMove && (
+              <div className="p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs text-center font-bold">
+                {t('studio.match.hint_used_log', {
+                  defaultValue: `AI推奨手: ${hudProps.activeHintMove}`,
+                  move: hudProps.activeHintMove,
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Position Notes during match */}
+          <div className="p-2.5 bg-slate-900/60 border border-slate-800 rounded-lg space-y-1.5">
+            <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
+              <span>📝</span>
+              <span>{t('studio.comment.title')}</span>
+            </span>
+            {hudProps.commentDraft ? (
+              <div className="text-[11px] text-slate-300 leading-relaxed bg-slate-950 p-2 rounded border border-slate-800/80">
+                {hudProps.commentDraft}
+              </div>
+            ) : (
+              <div className="text-[10px] text-slate-500 italic">
+                {t('studio.comment.empty_hint')}
+              </div>
+            )}
+          </div>
+
+          {/* Actions: Zen Mode, Resign or Exit */}
+          <div className="space-y-1.5 pt-1">
+            <button
+              type="button"
+              onClick={hudProps.onEnterZenMode}
+              className="w-full py-2 bg-gradient-to-r from-indigo-900/60 to-purple-900/60 hover:from-indigo-800/70 hover:to-purple-800/70 border border-indigo-500/40 rounded-lg text-indigo-200 font-bold text-xs transition shadow flex items-center justify-center gap-1.5"
+            >
+              <span>🧘</span>
+              <span>{t('studio.match.zen_mode_btn')}</span>
+            </button>
+
+            <div className="flex gap-2">
+              {hudProps.matchResult === null ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={hudProps.onSuspendMatch}
+                    className="flex-1 py-1.5 bg-slate-800 hover:bg-amber-950/40 border border-slate-700 hover:border-amber-500/50 rounded text-slate-200 hover:text-amber-300 text-xs font-semibold transition"
+                    title={t('studio.match.suspend_btn', '対局を中断してライブラリに保存')}
+                  >
+                    {t('studio.match.suspend_btn')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={hudProps.onResignMatch}
+                    className="flex-1 py-1.5 bg-slate-800 hover:bg-rose-950/50 border border-slate-700 hover:border-rose-500/50 rounded text-slate-300 hover:text-rose-200 text-xs font-semibold transition"
+                  >
+                    {t('studio.match.resign_btn')}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={hudProps.onExitMatch}
+                  className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-amber-300 text-xs font-bold transition"
+                >
+                  {t('studio.match.end_match_btn')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
