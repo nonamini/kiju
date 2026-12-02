@@ -90,3 +90,11 @@ export function isNavItemActive(
 export function shouldShowMobileBottomNav(pathname: string): boolean {
   return pathname !== '/studio';
 }
+
+/**
+ * Returns true when the tablet landscape left nav rail should render.
+ * Studio renders its own dedicated workspace header and hides the global rail (#88).
+ */
+export function shouldShowTabletNavRail(pathname: string): boolean {
+  return pathname !== '/studio';
+}
