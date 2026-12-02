@@ -98,7 +98,16 @@ describe('appSettingsStorage', () => {
     getSafeStorage().setItem(
       APP_SETTINGS_STORAGE_KEY,
       JSON.stringify({
-        studioQuickPins: ['act:flip', 'act:save', 'act:split', 'act:import', 'act:library'],
+        studioQuickPins: [
+          'act:flip',
+          'act:save_kifu',
+          'act:split',
+          'act:import',
+          'act:library',
+          'act:assist',
+          'act:guide',
+          'act:settings',
+        ],
       })
     );
     const loaded = loadAppSettings();
@@ -107,16 +116,22 @@ describe('appSettingsStorage', () => {
     );
     expect(resolveStudioQuickPinsForDevice(loaded, 'tablet')).toEqual([
       'act:flip',
-      'act:save',
-      'act:split',
-      'act:import',
-    ]);
-    expect(resolveStudioQuickPinsForDevice(loaded, 'desktop')).toEqual([
-      'act:flip',
-      'act:save',
+      'act:save_kifu',
       'act:split',
       'act:import',
       'act:library',
+      'act:assist',
+      'act:guide',
+    ]);
+    expect(resolveStudioQuickPinsForDevice(loaded, 'desktop')).toEqual([
+      'act:flip',
+      'act:save_kifu',
+      'act:split',
+      'act:import',
+      'act:library',
+      'act:assist',
+      'act:guide',
+      'act:settings',
     ]);
   });
 });

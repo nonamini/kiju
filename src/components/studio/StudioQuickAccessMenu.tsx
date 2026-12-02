@@ -11,7 +11,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-export const MAX_STUDIO_QUICK_PINS = 8;
+export const MAX_STUDIO_QUICK_PINS = 11;
 
 const PinSvgIcon: React.FC<{ filled?: boolean; className?: string }> = ({
   filled = false,
@@ -54,6 +54,7 @@ export interface StudioQuickAccessMenuProps {
   pins: string[];
   maxPins?: number;
   onTogglePin: (pinId: string) => void;
+  onReorderPins?: (nextPins: string[]) => void;
   onResetPins?: () => void;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -64,6 +65,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
   pins,
   maxPins = MAX_STUDIO_QUICK_PINS,
   onTogglePin,
+  onReorderPins,
   onResetPins,
   isOpen,
   onOpenChange,
@@ -134,6 +136,78 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
       >
         <PinSvgIcon filled={isPinned} className="w-3.5 h-3.5" />
       </button>
+    );
+  };
+
+  const movePin = (index: number, delta: -1 | 1) => {
+    if (!onReorderPins) return;
+    const target = index + delta;
+    if (target < 0 || target >= pins.length) return;
+    const next = [...pins];
+    const current = next[index];
+    const swapped = next[target];
+    if (current === undefined || swapped === undefined) return;
+    next[index] = swapped;
+    next[target] = current;
+    onReorderPins(next);
+  };
+
+  const renderPinnedOrderBar = () => {
+    if (!onReorderPins || pins.length <= 1) return null;
+    const resolvedItems = pins
+      .map((pinId, idx) => {
+        if (pinId.startsWith('act:')) {
+          const act = actionMap.get(pinId.slice(4));
+          return act ? { pinId, idx, icon: act.icon, label: act.label } : null;
+        }
+        if (pinId.startsWith('cat:')) {
+          const cat = categoryMap.get(pinId.slice(4));
+          return cat ? { pinId, idx, icon: cat.icon, label: cat.label } : null;
+        }
+        return null;
+      })
+      .filter((item): item is { pinId: string; idx: number; icon: string; label: string } =>
+        item !== null
+      );
+    if (resolvedItems.length <= 1) return null;
+
+    return (
+      <div className="px-3 py-2 border-b border-slate-800 bg-slate-950/60 flex items-center gap-2 overflow-x-auto">
+        <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+          {t('studio_menu.reorder_pins_label')}
+        </span>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {resolvedItems.map((item) => (
+            <div
+              key={item.pinId}
+              title={item.label}
+              className="inline-flex items-center gap-0.5 rounded-lg border border-slate-700/80 bg-slate-900 px-1.5 py-0.5 text-[11px]"
+            >
+              <button
+                type="button"
+                disabled={item.idx === 0}
+                onClick={() => movePin(item.idx, -1)}
+                title={t('studio_menu.move_pin_left')}
+                aria-label={t('studio_menu.move_pin_left')}
+                className="px-0.5 text-slate-400 hover:text-amber-300 disabled:opacity-25 disabled:cursor-not-allowed"
+              >
+                ◀
+              </button>
+              <span className="px-0.5">{item.icon}</span>
+              <button
+                type="button"
+                disabled={item.idx === pins.length - 1}
+                onClick={() => movePin(item.idx, 1)}
+                title={t('studio_menu.move_pin_right')}
+                aria-label={t('studio_menu.move_pin_right')}
+                className="px-0.5 text-slate-400 hover:text-amber-300 disabled:opacity-25 disabled:cursor-not-allowed"
+              >
+                ▶
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
     );
   };
 
@@ -284,6 +358,8 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                 </div>
               </div>
 
+              {renderPinnedOrderBar()}
+
               <div className="flex min-h-[252px]">
                 {/* Left Column: Parent Category Tabs */}
                 <div className="w-48 shrink-0 bg-slate-950 py-2 pl-2 pr-0 space-y-1">
@@ -396,6 +472,8 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                   </div>
                 </div>
               </div>
+
+              {renderPinnedOrderBar()}
 
               <div className="overflow-y-auto p-3 space-y-2 pb-6">
                 {categories.map((cat) => {

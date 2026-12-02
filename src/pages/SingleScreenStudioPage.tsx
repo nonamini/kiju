@@ -529,6 +529,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [isTsumegoRandom, setIsTsumegoRandom] = useState<boolean>(true);
   const [isTsumegoMasked, setIsTsumegoMasked] = useState<boolean>(false);
   const [isStudioMenuOpen, setIsStudioMenuOpen] = useState<boolean>(false);
+  const [isAssistPopupOpen, setIsAssistPopupOpen] = useState<boolean>(false);
   const [isPositionReverseSearchOpen, setIsPositionReverseSearchOpen] =
     useState<boolean>(false);
   const [isBodPasteOpen, setIsBodPasteOpen] = useState<boolean>(false);
@@ -3124,13 +3125,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const maxQuickPins = MAX_STUDIO_QUICK_PINS_BY_DEVICE[device];
   const studioQuickPins = resolveStudioQuickPinsForDevice(settings, device);
 
-  const handleToggleQuickPin = (pinId: string) => {
-    const exists = studioQuickPins.includes(pinId);
-    const nextPins = exists
-      ? studioQuickPins.filter((p) => p !== pinId)
-      : studioQuickPins.length < maxQuickPins
-        ? [...studioQuickPins, pinId]
-        : studioQuickPins;
+  const saveDeviceQuickPins = (nextPins: string[]) => {
     const prevByDevice = settings.studioQuickPinsByDevice ?? {
       mobile: resolveStudioQuickPinsForDevice(settings, 'mobile'),
       tablet: resolveStudioQuickPinsForDevice(settings, 'tablet'),
@@ -3145,20 +3140,22 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     });
   };
 
+  const handleToggleQuickPin = (pinId: string) => {
+    const exists = studioQuickPins.includes(pinId);
+    const nextPins = exists
+      ? studioQuickPins.filter((p) => p !== pinId)
+      : studioQuickPins.length < maxQuickPins
+        ? [...studioQuickPins, pinId]
+        : studioQuickPins;
+    saveDeviceQuickPins(nextPins);
+  };
+
+  const handleReorderQuickPins = (nextPins: string[]) => {
+    saveDeviceQuickPins(nextPins);
+  };
+
   const handleResetQuickPins = () => {
-    const defaultPins = [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE[device]];
-    const prevByDevice = settings.studioQuickPinsByDevice ?? {
-      mobile: resolveStudioQuickPinsForDevice(settings, 'mobile'),
-      tablet: resolveStudioQuickPinsForDevice(settings, 'tablet'),
-      desktop: resolveStudioQuickPinsForDevice(settings, 'desktop'),
-    };
-    updateSettings({
-      ...(device === 'desktop' ? { studioQuickPins: defaultPins } : {}),
-      studioQuickPinsByDevice: {
-        ...prevByDevice,
-        [device]: defaultPins,
-      },
-    });
+    saveDeviceQuickPins([...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE[device]]);
   };
 
   const showCopyFeedback = (ok: boolean, actionId?: string) => {
@@ -5595,6 +5592,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       onClick: () => setIsSplitRefOpen((prev) => !prev),
                     },
                     {
+                      id: 'assist',
+                      icon: '🔰',
+                      label: t('beginner_assist.btn_label'),
+                      tooltip: t('beginner_assist.title'),
+                      active: assistConfig.enabled,
+                      onClick: () => setIsAssistPopupOpen(true),
+                    },
+                    {
                       id: 'view_tier',
                       icon: '👁️',
                       label: t('studio_menu.action_view_tier', {
@@ -5763,10 +5768,24 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                     },
                     {
                       id: 'guide',
-                      icon: '📘',
-                      label: t('studio.header.guide'),
+                      icon: '❓',
+                      label: t('guide.title'),
                       tooltip: t('studio.header.guide_tooltip'),
-                      onClick: () => navigate('/guide'),
+                      onClick: () => {
+                        const isTrainingMode =
+                          activeMode === 'AI_MATCH' ||
+                          activeMode === 'QUIZ' ||
+                          activeMode === 'TSUMEGO' ||
+                          activeMode === 'SHOGI_TRACE';
+                        navigate(isTrainingMode ? '/guide/training' : '/guide/study');
+                      },
+                    },
+                    {
+                      id: 'settings',
+                      icon: '⚙️',
+                      label: t('settings.title'),
+                      tooltip: t('settings.title'),
+                      onClick: () => openSettings(),
                     },
                   ],
                 },
@@ -5778,48 +5797,28 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   pins={studioQuickPins}
                   maxPins={maxQuickPins}
                   onTogglePin={handleToggleQuickPin}
+                  onReorderPins={handleReorderQuickPins}
                   onResetPins={handleResetQuickPins}
                   isOpen={isStudioMenuOpen}
                   onOpenChange={setIsStudioMenuOpen}
                 />
               );
             })()}
-            <BeginnerAssistMenu
-              config={assistConfig}
-              activeViewerColor={effectiveAssistViewerColor}
-              onChange={(next) => {
-                setAssistConfig(next);
-                saveBeginnerAssistConfig(next);
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const isTrainingMode =
-                  activeMode === 'AI_MATCH' ||
-                  activeMode === 'QUIZ' ||
-                  activeMode === 'TSUMEGO' ||
-                  activeMode === 'SHOGI_TRACE';
-                navigate(isTrainingMode ? '/guide/training' : '/guide/study');
-              }}
-              className="flex shrink-0 px-2 sm:px-2.5 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition"
-              title={t('guide.title')}
-              aria-label={t('guide.title')}
-            >
-              ❓
-            </button>
-            <button
-              type="button"
-              onClick={openSettings}
-              className="flex shrink-0 px-2 sm:px-2.5 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition"
-              title={t('settings.title')}
-              aria-label={t('settings.title')}
-            >
-              ⚙️
-            </button>
           </div>
         </header>
       ) : null}
+
+      <BeginnerAssistMenu
+        hideTrigger
+        open={isAssistPopupOpen}
+        onOpenChange={setIsAssistPopupOpen}
+        config={assistConfig}
+        activeViewerColor={effectiveAssistViewerColor}
+        onChange={(next) => {
+          setAssistConfig(next);
+          saveBeginnerAssistConfig(next);
+        }}
+      />
 
       {/* Studio Mobile View Tabs (Global MobileBottomNav is hidden while on Studio route) */}
       {!isZenMode && (
