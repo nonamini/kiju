@@ -79,11 +79,15 @@ import { QuizStudioEditView } from '../components/quiz/QuizStudioEditView';
 import { JosekiTreeVisualizer } from '../components/tree/JosekiTreeVisualizer';
 import { SplitStudyReferencePane } from '../components/studio/SplitStudyReferencePane';
 import {
-  MAX_STUDIO_QUICK_PINS,
   StudioMenuCategory,
   StudioQuickAccessMenu,
 } from '../components/studio/StudioQuickAccessMenu';
-import { DEFAULT_APP_SETTINGS } from '../utils/appSettingsStorage';
+import {
+  DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE,
+  MAX_STUDIO_QUICK_PINS_BY_DEVICE,
+  resolveStudioQuickPinsForDevice,
+} from '../utils/appSettingsStorage';
+import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import { TacticalQuizCard, TacticalQuizType } from '../types/quiz';
 import { TsumegoProblem } from '../types/tsumego';
 import {
@@ -283,6 +287,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 }) => {
   const { t } = useTranslation();
   const { settings, updateSettings, openSettings } = useSettings();
+  const { device } = useDeviceLayout();
   const { pieceSpriteHref, showCoordinates } = useBoardAppearance();
   const isCompactLayout = (settings.studioLayoutDensity ?? 'comfortable') === 'compact';
   const { user } = useAuth();
@@ -3116,22 +3121,43 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [boardExportStatus, setBoardExportStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [copiedActionId, setCopiedActionId] = useState<string | null>(null);
 
-  const studioQuickPins =
-    settings.studioQuickPins ?? DEFAULT_APP_SETTINGS.studioQuickPins ?? [];
+  const maxQuickPins = MAX_STUDIO_QUICK_PINS_BY_DEVICE[device];
+  const studioQuickPins = resolveStudioQuickPinsForDevice(settings, device);
 
   const handleToggleQuickPin = (pinId: string) => {
     const exists = studioQuickPins.includes(pinId);
     const nextPins = exists
       ? studioQuickPins.filter((p) => p !== pinId)
-      : studioQuickPins.length < MAX_STUDIO_QUICK_PINS
+      : studioQuickPins.length < maxQuickPins
         ? [...studioQuickPins, pinId]
         : studioQuickPins;
-    updateSettings({ studioQuickPins: nextPins });
+    const prevByDevice = settings.studioQuickPinsByDevice ?? {
+      mobile: resolveStudioQuickPinsForDevice(settings, 'mobile'),
+      tablet: resolveStudioQuickPinsForDevice(settings, 'tablet'),
+      desktop: resolveStudioQuickPinsForDevice(settings, 'desktop'),
+    };
+    updateSettings({
+      ...(device === 'desktop' ? { studioQuickPins: nextPins } : {}),
+      studioQuickPinsByDevice: {
+        ...prevByDevice,
+        [device]: nextPins,
+      },
+    });
   };
 
   const handleResetQuickPins = () => {
+    const defaultPins = [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE[device]];
+    const prevByDevice = settings.studioQuickPinsByDevice ?? {
+      mobile: resolveStudioQuickPinsForDevice(settings, 'mobile'),
+      tablet: resolveStudioQuickPinsForDevice(settings, 'tablet'),
+      desktop: resolveStudioQuickPinsForDevice(settings, 'desktop'),
+    };
     updateSettings({
-      studioQuickPins: [...(DEFAULT_APP_SETTINGS.studioQuickPins ?? [])],
+      ...(device === 'desktop' ? { studioQuickPins: defaultPins } : {}),
+      studioQuickPinsByDevice: {
+        ...prevByDevice,
+        [device]: defaultPins,
+      },
     });
   };
 
@@ -5750,6 +5776,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 <StudioQuickAccessMenu
                   categories={quickMenuCategories}
                   pins={studioQuickPins}
+                  maxPins={maxQuickPins}
                   onTogglePin={handleToggleQuickPin}
                   onResetPins={handleResetQuickPins}
                   isOpen={isStudioMenuOpen}
