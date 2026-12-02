@@ -108,6 +108,7 @@ import {
 } from '../utils/tsumegoSelection';
 import { RightModePanel } from '../components/studio/RightModePanel';
 import { StudyModePanel } from '../components/studio/modes/StudyModePanel';
+import { ShogiTraceModePanel } from '../components/studio/modes/ShogiTraceModePanel';
 import { QuizModePanel } from '../components/studio/modes/QuizModePanel';
 import { TsumegoModePanel } from '../components/studio/modes/TsumegoModePanel';
 import { ResignMateModePanel } from '../components/studio/modes/ResignMateModePanel';
@@ -8418,347 +8419,155 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               }
               shogiTraceContent={
                 activeMode === 'SHOGI_TRACE' ? (
-              <div className="space-y-3">
-                <h3 className="text-xs font-bold text-slate-400">{t('studio.trace.title')}</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {t('studio.trace.desc')}
-                </p>
-
-                {!isTraceActive ? (
-                  <>
-                {/* Target Kifu Selection via Library Modal */}
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-slate-400">{t('studio.trace.target_game', '対象棋譜')}</span>
-                    <span className="text-[11px] font-mono text-amber-300">
-                      {t('studio.match.plies_count', '{{count}} 手', { count: totalPlies })}
-                    </span>
-                  </div>
-                  <div className="text-xs font-bold text-slate-200 truncate">
-                    {player.kifu.header['棋戦'] ||
+                  <ShogiTraceModePanel
+                    isTraceActive={isTraceActive}
+                    totalPlies={totalPlies}
+                    currentPly={currentPly}
+                    targetGameTitle={
+                      player.kifu.header['棋戦'] ||
                       player.kifu.header['戦型'] ||
-                      t('studio.free_study')}
-                  </div>
-                  <div className="text-[11px] text-amber-200/90 font-semibold truncate">
-                    ▲ {senteName} vs △ {goteName}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/library?returnTo=trace')}
-                    className="w-full py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition flex items-center justify-center gap-1.5"
-                  >
-                    <span>📚</span>
-                    <span>{t('studio.library_modal.tab_library', '棋譜ライブラリから選ぶ')}</span>
-                  </button>
-                </div>
-
-                {/* Start Position Selection: Initial / Custom Ply / Random */}
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2 text-xs">
-                  <div className="text-[11px] font-semibold text-slate-400">{t('studio.trace.start_pos_heading', '開始位置')}</div>
-                  <div className="grid grid-cols-3 gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTraceStartMode('initial');
-                        setTraceCustomPly(0);
-                        player.goto(0);
-                        setCurrentPly(0);
-                        setSelectedSquare(null);
-                        setSelectedPieceFromHand(null);
-                        setPendingPromotion(null);
-                        bumpVersion();
-                      }}
-                      className={`py-1.5 rounded font-bold border transition text-[11px] ${
-                        traceStartMode === 'initial'
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {t('studio.trace.start_mode_initial', '初期 (0手)')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTraceStartMode('custom');
-                        setTraceCustomPly(currentPly);
-                      }}
-                      className={`py-1.5 rounded font-bold border transition text-[11px] ${
-                        traceStartMode === 'custom'
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {t('studio.trace.start_mode_custom', '手数指定')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTraceStartMode('random')}
-                      className={`py-1.5 rounded font-bold border transition text-[11px] ${
-                        traceStartMode === 'random'
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {t('studio.trace.start_mode_random', 'ランダム')}
-                    </button>
-                  </div>
-
-                  {traceStartMode === 'custom' && (
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="number"
-                        min={0}
-                        max={Math.max(0, totalPlies - 1)}
-                        value={traceCustomPly}
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          const clamped = Number.isFinite(v)
-                            ? Math.max(0, Math.min(Math.max(0, totalPlies - 1), Math.floor(v)))
-                            : 0;
-                          setTraceStartMode('custom');
-                          setTraceCustomPly(clamped);
-                          player.goto(clamped);
-                          setCurrentPly(player.tesuu);
-                          setSelectedSquare(null);
-                          setSelectedPieceFromHand(null);
-                          setPendingPromotion(null);
-                          bumpVersion();
-                        }}
-                        className="w-20 rounded bg-slate-900 border border-slate-700 px-2 py-1 text-xs font-mono text-amber-300 focus:outline-none focus:border-amber-500"
-                      />
-                      <span className="text-[11px] text-slate-400">
-                        {t('studio.trace.custom_start_ply_label', {
-                          defaultValue: '手目から開始（最大 {{max}}）',
-                          max: Math.max(0, totalPlies - 1),
-                        })}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Play Side Selection: Both / Sente only / Gote only (Pseudo-match) */}
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2 text-xs">
-                  <div className="text-[11px] font-semibold text-slate-400">{t('studio.trace.side_mode_heading', '担当手番')}</div>
-                  <div className="grid grid-cols-3 gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setTraceSideMode('both')}
-                      className={`py-1.5 rounded font-bold border transition text-[11px] ${
-                        traceSideMode === 'both'
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {t('studio.trace.side_mode_both', '両方指す')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTraceSideMode('sente')}
-                      className={`py-1.5 rounded font-bold border transition text-[11px] ${
-                        traceSideMode === 'sente'
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {t('studio.trace.side_mode_sente', '▲ 先手番')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTraceSideMode('gote')}
-                      className={`py-1.5 rounded font-bold border transition text-[11px] ${
-                        traceSideMode === 'gote'
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {t('studio.trace.side_mode_gote', '△ 後手番')}
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const maxStart = Math.max(0, totalPlies - 1);
-                    const targetPly =
-                      traceStartMode === 'initial'
-                        ? 0
-                        : traceStartMode === 'random'
-                        ? Math.floor(Math.random() * (maxStart + 1))
-                        : Math.max(0, Math.min(maxStart, traceCustomPly));
-                    if (traceSideMode === 'gote') setIsFlipped(true);
-                    else if (traceSideMode === 'sente') setIsFlipped(false);
-                    setTraceStats({ exact: 0, near: 0, aiBest: 0, wrong: 0, skipped: 0 });
-                    setTraceExploredCount(0);
-                    setTraceBranchesAddedCount(0);
-                    traceAiReqIdRef.current += 1;
-                    setTraceDeviation(null);
-                    setTraceStartPlyActual(targetPly);
-                    setIsTraceActive(true);
-                    goToPly(targetPly);
-                    setTraceFeedback(null);
-                    setMobileActiveTab('board');
-                  }}
-                  className="w-full py-2.5 bg-gradient-to-r from-amber-600 to-amber-500 hover:brightness-110 rounded-lg text-xs font-bold text-slate-950 shadow transition flex items-center justify-center gap-1.5"
-                >
-                  <span>✍️</span>
-                  <span>{t('studio.trace.start_btn', 'なぞりを開始')}</span>
-                </button>
-                  </>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="p-3 rounded-xl bg-slate-950/70 border border-amber-500/40 space-y-2.5 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-amber-300 flex items-center gap-1.5">
-                          <span className="animate-pulse">●</span>
-                          <span>{t('studio.trace.in_progress')}</span>
-                        </span>
-                        <span className="font-mono text-slate-300">
-                          {currentPly} / {totalPlies} 手
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-1.5 pt-1 text-center font-mono text-[11px]">
-                        <div className="p-1.5 rounded bg-emerald-950/50 border border-emerald-500/30">
-                          <div className="text-[10px] text-emerald-300/80">{t('studio.trace.stat_exact')}</div>
-                          <div className="font-bold text-emerald-300">{traceStats.exact}</div>
-                        </div>
-                        <div className="p-1.5 rounded bg-sky-950/50 border border-sky-500/30">
-                          <div className="text-[10px] text-sky-300/80">{t('studio.trace.stat_explored')}</div>
-                          <div className="font-bold text-sky-300">{traceExploredCount}</div>
-                        </div>
-                        <div className="p-1.5 rounded bg-amber-950/50 border border-amber-500/30">
-                          <div className="text-[10px] text-amber-300/80">{t('studio.trace.stat_branches_added')}</div>
-                          <div className="font-bold text-amber-300">{traceBranchesAddedCount}</div>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = player.getMove(currentPly + 1);
-                            if (next) {
-                              const pieceLabel = PIECE_KIND_LABEL[next.piece] || next.piece;
-                              setTraceFeedback(t('studio.trace.hint_msg', { piece: pieceLabel }));
-                            }
-                          }}
-                          className="py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-semibold text-xs transition"
-                        >
-                          {t('studio.trace.hint_btn')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (currentPly >= totalPlies) return;
-                            setTraceStats((prev) => ({ ...prev, skipped: prev.skipped + 1 }));
-                            goToPly(currentPly + 1);
-                            setTraceFeedback(t('studio.trace.skipped_feedback'));
-                          }}
-                          className="py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-xs transition"
-                        >
-                          {t('studio.trace.skip_btn')}
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const title =
-                            player.kifu.header['棋戦'] ||
-                            (senteName && goteName ? `${senteName} vs ${goteName}` : t('studio.free_study'));
-                          saveTraceSession({
-                            id: `trace-${Date.now()}`,
-                            gameId: activeGameId,
-                            gameTitle: title,
-                            sideMode: traceSideMode,
-                            startPly: traceStartPlyActual,
-                            endPly: currentPly,
-                            stats: traceStats,
-                            playedAt: new Date().toISOString(),
-                          });
-                          trackEvent('trace_complete');
-                          setTraceSummaryModal({
-                            stats: traceStats,
-                            title,
-                            pliesCovered: Math.max(0, currentPly - traceStartPlyActual),
-                            exploredCount: traceExploredCount,
-                            branchesAddedCount: traceBranchesAddedCount,
-                          });
-                          traceAiReqIdRef.current += 1;
-                          setTraceDeviation(null);
-                          setIsTraceActive(false);
-                          setTraceFeedback(null);
-                        }}
-                        className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition"
-                      >
-                        {t('studio.trace.end_btn')}
-                      </button>
-                    </div>
-
-                    {traceFeedback && (
-                      <div
-                        className={`p-3 rounded border text-xs font-bold transition-all ${
-                          traceFeedback.includes('一致') || traceFeedback.includes('Matched') || traceFeedback.includes('正解') || traceFeedback.includes('Correct')
-                            ? 'bg-emerald-950/50 border-emerald-500 text-emerald-200'
-                            : traceFeedback.includes('ヒント') || traceFeedback.includes('Hint')
-                            ? 'bg-amber-950/50 border-amber-500 text-amber-200'
-                            : traceFeedback.includes('進み') || traceFeedback.includes('Advanced')
-                            ? 'bg-slate-900 border-slate-700 text-slate-300'
-                            : 'bg-red-950/50 border-red-500 text-red-200'
-                        }`}
-                      >
-                        {traceFeedback}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* 3-Route Variation Comparison Card (visible whenever user diverges from mainline) */}
-                {traceDeviation && (
-                  <TraceComparisonPanel
-                    anchorPly={traceDeviation.anchorPly}
-                    anchorEvalCp={traceDeviation.anchorEvalCp}
-                    proMoves={traceProMoves}
-                    userMoves={traceDeviation.userMoves}
-                    aiBestLine={traceDeviation.aiBestLine}
-                    isAiThinking={traceDeviation.isAiThinking}
-                    savedMyLine={traceDeviation.savedMyLine}
-                    savedAiLine={traceDeviation.savedAiLine}
-                    isComparisonRevealed={traceDeviation.isComparisonRevealed}
-                    reviewRoute={traceDeviation.reviewRoute}
-                    reviewStepIndex={traceDeviation.reviewStepIndex}
-                    onSelectReview={(route, step) =>
-                      setTraceDeviation((prev) =>
-                        prev ? { ...prev, reviewRoute: route, reviewStepIndex: step } : null
-                      )
+                      t('studio.free_study')
                     }
-                    onRevealComparison={handleRevealTraceComparison}
-                    onSaveMyLineAsBranch={() =>
-                      handleSaveTraceLineAsBranch(
-                        traceDeviation.userMoves.map((m) => m.usi),
-                        'user'
-                      )
-                    }
-                    onSaveAiLineAsBranch={() =>
-                      handleSaveTraceLineAsBranch(traceDeviation.aiBestLine.moves, 'ai')
-                    }
-                    onReturnToAnchor={() => {
-                      const anchor = traceDeviation.anchorPly;
-                      const anchorFork = traceDeviation.anchorForkPointers;
-                      goToPly(anchor, anchorFork.length > 0 ? anchorFork : undefined);
+                    senteName={senteName}
+                    goteName={goteName}
+                    traceStartMode={traceStartMode}
+                    traceCustomPly={traceCustomPly}
+                    traceSideMode={traceSideMode}
+                    traceStats={traceStats}
+                    traceExploredCount={traceExploredCount}
+                    traceBranchesAddedCount={traceBranchesAddedCount}
+                    traceFeedback={traceFeedback}
+                    onOpenLibraryForTrace={() => navigate('/library?returnTo=trace')}
+                    onSelectInitialStart={() => {
+                      setTraceStartMode('initial');
+                      setTraceCustomPly(0);
+                      player.goto(0);
+                      setCurrentPly(0);
+                      setSelectedSquare(null);
+                      setSelectedPieceFromHand(null);
+                      setPendingPromotion(null);
+                      bumpVersion();
                     }}
-                    onAdvanceMainline={() => {
-                      const anchor = traceDeviation.anchorPly;
-                      const anchorFork = traceDeviation.anchorForkPointers;
-                      if (anchor < totalPlies) {
-                        goToPly(anchor + 1, anchorFork.length > 0 ? anchorFork : undefined);
+                    onSelectCustomStart={() => {
+                      setTraceStartMode('custom');
+                      setTraceCustomPly(currentPly);
+                    }}
+                    onSelectRandomStart={() => setTraceStartMode('random')}
+                    onChangeCustomStartPly={(clamped) => {
+                      setTraceStartMode('custom');
+                      setTraceCustomPly(clamped);
+                      player.goto(clamped);
+                      setCurrentPly(player.tesuu);
+                      setSelectedSquare(null);
+                      setSelectedPieceFromHand(null);
+                      setPendingPromotion(null);
+                      bumpVersion();
+                    }}
+                    onChangeSideMode={setTraceSideMode}
+                    onStartTrace={() => {
+                      const maxStart = Math.max(0, totalPlies - 1);
+                      const targetPly =
+                        traceStartMode === 'initial'
+                          ? 0
+                          : traceStartMode === 'random'
+                          ? Math.floor(Math.random() * (maxStart + 1))
+                          : Math.max(0, Math.min(maxStart, traceCustomPly));
+                      if (traceSideMode === 'gote') setIsFlipped(true);
+                      else if (traceSideMode === 'sente') setIsFlipped(false);
+                      setTraceStats({ exact: 0, near: 0, aiBest: 0, wrong: 0, skipped: 0 });
+                      setTraceExploredCount(0);
+                      setTraceBranchesAddedCount(0);
+                      traceAiReqIdRef.current += 1;
+                      setTraceDeviation(null);
+                      setTraceStartPlyActual(targetPly);
+                      setIsTraceActive(true);
+                      goToPly(targetPly);
+                      setTraceFeedback(null);
+                      setMobileActiveTab('board');
+                    }}
+                    onRequestHint={() => {
+                      const next = player.getMove(currentPly + 1);
+                      if (next) {
+                        const pieceLabel = PIECE_KIND_LABEL[next.piece] || next.piece;
+                        setTraceFeedback(t('studio.trace.hint_msg', { piece: pieceLabel }));
                       }
                     }}
-                    hasNextMainlineMove={traceDeviation.anchorPly < totalPlies}
+                    onSkipMove={() => {
+                      if (currentPly >= totalPlies) return;
+                      setTraceStats((prev) => ({ ...prev, skipped: prev.skipped + 1 }));
+                      goToPly(currentPly + 1);
+                      setTraceFeedback(t('studio.trace.skipped_feedback'));
+                    }}
+                    onEndTrace={() => {
+                      const title =
+                        player.kifu.header['棋戦'] ||
+                        (senteName && goteName ? `${senteName} vs ${goteName}` : t('studio.free_study'));
+                      saveTraceSession({
+                        id: `trace-${Date.now()}`,
+                        gameId: activeGameId,
+                        gameTitle: title,
+                        sideMode: traceSideMode,
+                        startPly: traceStartPlyActual,
+                        endPly: currentPly,
+                        stats: traceStats,
+                        playedAt: new Date().toISOString(),
+                      });
+                      trackEvent('trace_complete');
+                      setTraceSummaryModal({
+                        stats: traceStats,
+                        title,
+                        pliesCovered: Math.max(0, currentPly - traceStartPlyActual),
+                        exploredCount: traceExploredCount,
+                        branchesAddedCount: traceBranchesAddedCount,
+                      });
+                      traceAiReqIdRef.current += 1;
+                      setTraceDeviation(null);
+                      setIsTraceActive(false);
+                      setTraceFeedback(null);
+                    }}
+                    traceComparisonPanelProps={
+                      traceDeviation
+                        ? {
+                            anchorPly: traceDeviation.anchorPly,
+                            anchorEvalCp: traceDeviation.anchorEvalCp,
+                            proMoves: traceProMoves,
+                            userMoves: traceDeviation.userMoves,
+                            aiBestLine: traceDeviation.aiBestLine,
+                            isAiThinking: traceDeviation.isAiThinking,
+                            savedMyLine: traceDeviation.savedMyLine,
+                            savedAiLine: traceDeviation.savedAiLine,
+                            isComparisonRevealed: traceDeviation.isComparisonRevealed,
+                            reviewRoute: traceDeviation.reviewRoute,
+                            reviewStepIndex: traceDeviation.reviewStepIndex,
+                            onSelectReview: (route, step) =>
+                              setTraceDeviation((prev) =>
+                                prev ? { ...prev, reviewRoute: route, reviewStepIndex: step } : null
+                              ),
+                            onRevealComparison: handleRevealTraceComparison,
+                            onSaveMyLineAsBranch: () =>
+                              handleSaveTraceLineAsBranch(
+                                traceDeviation.userMoves.map((m) => m.usi),
+                                'user'
+                              ),
+                            onSaveAiLineAsBranch: () =>
+                              handleSaveTraceLineAsBranch(traceDeviation.aiBestLine.moves, 'ai'),
+                            onReturnToAnchor: () => {
+                              const anchor = traceDeviation.anchorPly;
+                              const anchorFork = traceDeviation.anchorForkPointers;
+                              goToPly(anchor, anchorFork.length > 0 ? anchorFork : undefined);
+                            },
+                            onAdvanceMainline: () => {
+                              const anchor = traceDeviation.anchorPly;
+                              const anchorFork = traceDeviation.anchorForkPointers;
+                              if (anchor < totalPlies) {
+                                goToPly(anchor + 1, anchorFork.length > 0 ? anchorFork : undefined);
+                              }
+                            },
+                            hasNextMainlineMove: traceDeviation.anchorPly < totalPlies,
+                          }
+                        : null
+                    }
                   />
-                )}
-              </div>
                 ) : null
               }
               aiMatchContent={
