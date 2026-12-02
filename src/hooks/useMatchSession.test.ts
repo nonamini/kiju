@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getSafeStorage } from '../utils/matchHistoryStorage';
 import {
+  computeClockTick,
   createInitialMatchSessionState,
   matchSessionReducer,
+  resolveTickingTurn,
 } from './useMatchSession';
 
 describe('useMatchSession reducer and initial state', () => {
@@ -116,5 +118,123 @@ describe('useMatchSession reducer and initial state', () => {
     expect(reset.matchSentePlayer).toBe('human');
     expect(reset.matchGotePlayer).toBe('human');
     expect(reset.hintLimit).toBe(5);
+  });
+
+  it('resolves ticking turn for auto vs manual clock switch mode', () => {
+    expect(resolveTickingTurn(0, 'auto', false)).toBe(0);
+    expect(resolveTickingTurn(0, 'auto', true)).toBe(0);
+    expect(resolveTickingTurn(1, 'manual', false)).toBe(1);
+    expect(resolveTickingTurn(1, 'manual', true)).toBe(0);
+    expect(resolveTickingTurn(0, 'manual', true)).toBe(1);
+  });
+
+  it('computes clock ticks for unlimited, countdown, sudden death, byoyomi, and handicap', () => {
+    const base = createInitialMatchSessionState();
+
+    // Unlimited baseTimeMin === 0 is a no-op
+    const unlimitedRes = computeClockTick(base, 0);
+    expect(unlimitedRes.nextState).toBe(base);
+    expect(unlimitedRes.timedOutOutcome).toBeNull();
+
+    // Normal countdown for Sente
+    const activeState = matchSessionReducer(base, {
+      type: 'PATCH_STATE',
+      patch: {
+        isMatchActive: true,
+        baseTimeMin: 3,
+        senteRemainingSec: 10,
+        goteRemainingSec: 15,
+      },
+    });
+    const tickSente = computeClockTick(activeState, 0);
+    expect(tickSente.nextState.senteRemainingSec).toBe(9);
+    expect(tickSente.timedOutOutcome).toBeNull();
+
+    // Sudden death timeout: human Sente loses, AI Gote -> human wins
+    const suddenSente = matchSessionReducer(activeState, {
+      type: 'PATCH_STATE',
+      patch: { senteRemainingSec: 0, byoyomiSec: 0 },
+    });
+    expect(computeClockTick(suddenSente, 0).timedOutOutcome).toBe('timeout_loss');
+
+    const suddenGote = matchSessionReducer(activeState, {
+      type: 'PATCH_STATE',
+      patch: { goteRemainingSec: 0, byoyomiSec: 0 },
+    });
+    expect(computeClockTick(suddenGote, 1).timedOutOutcome).toBe('timeout_win');
+
+    // Byoyomi countdown & expiration
+    const byoCounting = matchSessionReducer(base, {
+      type: 'PATCH_STATE',
+      patch: {
+        isMatchActive: true,
+        baseTimeMin: 10,
+        byoyomiSec: 30,
+        senteRemainingSec: 0,
+        senteByoyomiRemaining: 5,
+      },
+    });
+    const byoTick = computeClockTick(byoCounting, 0);
+    expect(byoTick.nextState.senteByoyomiRemaining).toBe(4);
+    expect(byoTick.timedOutOutcome).toBeNull();
+
+    const byoExpire = matchSessionReducer(byoCounting, {
+      type: 'PATCH_STATE',
+      patch: { senteByoyomiRemaining: 1 },
+    });
+    const expiredTick = computeClockTick(byoExpire, 0);
+    expect(expiredTick.nextState.senteByoyomiRemaining).toBe(0);
+    expect(expiredTick.timedOutOutcome).toBe('timeout_loss');
+
+    // Handicap Gote time control uses goteBaseTimeMin / goteByoyomiSec
+    const handicap = matchSessionReducer(base, {
+      type: 'PATCH_STATE',
+      patch: {
+        isMatchActive: true,
+        isHandicapTime: true,
+        baseTimeMin: 10,
+        goteBaseTimeMin: 5,
+        goteByoyomiSec: 10,
+        goteRemainingSec: 0,
+        goteByoyomiRemaining: 3,
+      },
+    });
+    const handicapTick = computeClockTick(handicap, 1);
+    expect(handicapTick.nextState.goteByoyomiRemaining).toBe(2);
+    expect(handicapTick.timedOutOutcome).toBeNull();
+  });
+
+  it('handles APPLY_FISCHER_INCREMENT for Sente, Gote handicap, and inactive match', () => {
+    let state = matchSessionReducer(createInitialMatchSessionState(), {
+      type: 'PATCH_STATE',
+      patch: {
+        isMatchActive: true,
+        baseTimeMin: 5,
+        byoyomiSec: 10,
+        fischerSec: 5,
+        senteRemainingSec: 120,
+        senteByoyomiRemaining: 3,
+        isHandicapTime: true,
+        goteBaseTimeMin: 3,
+        goteByoyomiSec: 30,
+        goteFischerSec: 10,
+        goteRemainingSec: 60,
+        goteByoyomiRemaining: 7,
+      },
+    });
+
+    state = matchSessionReducer(state, {
+      type: 'APPLY_FISCHER_INCREMENT',
+      turnJustMoved: 0,
+    });
+    expect(state.senteRemainingSec).toBe(125);
+    expect(state.senteByoyomiRemaining).toBe(10);
+
+    state = matchSessionReducer(state, {
+      type: 'APPLY_FISCHER_INCREMENT',
+      turnJustMoved: 1,
+    });
+    expect(state.goteRemainingSec).toBe(70);
+    expect(state.goteByoyomiRemaining).toBe(30);
   });
 });
