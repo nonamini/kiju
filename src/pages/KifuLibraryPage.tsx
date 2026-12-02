@@ -194,7 +194,7 @@ export const KifuLibraryPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const handleGoBack = useSmartBack('/');
-  const { settings } = useSettings();
+  const { settings, openSettings } = useSettings();
   const [searchParams, setSearchParams] = useSearchParams();
   const externalKifuDbHref = useMemo(() => {
     const raw = (settings.externalKifuDbUrl ?? '').trim();
@@ -1224,6 +1224,15 @@ export const KifuLibraryPage: React.FC = () => {
               aria-label={t('guide.title')}
             >
               ❓
+            </button>
+            <button
+              type="button"
+              onClick={openSettings}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition"
+              title={t('settings.title')}
+              aria-label={t('settings.title')}
+            >
+              ⚙️
             </button>
           </div>
         </div>

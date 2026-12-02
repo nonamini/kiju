@@ -5784,8 +5784,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             <button
               type="button"
               onClick={openSettings}
-              className="hidden md:flex px-2 sm:px-2.5 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition"
+              className="flex shrink-0 px-2 sm:px-2.5 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition"
               title={t('settings.title')}
+              aria-label={t('settings.title')}
             >
               ⚙️
             </button>

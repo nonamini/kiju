@@ -23,6 +23,7 @@ import {
 } from '../utils/tacticsStorage';
 import { auth } from '../services/firebase';
 import { useAuth } from '../hooks/useAuth';
+import { useSettings } from '../contexts/SettingsContext';
 import {
   deleteTacticFromFirestore,
   syncTacticsWithCloud,
@@ -44,6 +45,7 @@ export const TacticsIndexPage: React.FC = () => {
   const handleGoBack = useSmartBack('/');
   const { t } = useTranslation();
   const { user } = useAuth();
+  const { openSettings } = useSettings();
   const activeUid = user?.uid ?? auth?.currentUser?.uid;
   const [activeTab, setActiveTab] = useState<TacticsTab>('all');
   const [tacticsList, setTacticsList] = useState<TacticsNoteItem[]>(() => loadTacticsItems());
@@ -301,6 +303,15 @@ export const TacticsIndexPage: React.FC = () => {
             >
               ❓
             </Link>
+            <button
+              type="button"
+              onClick={openSettings}
+              className="px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+              title={t('settings.title')}
+              aria-label={t('settings.title')}
+            >
+              ⚙️
+            </button>
           </div>
         </div>
       </header>
