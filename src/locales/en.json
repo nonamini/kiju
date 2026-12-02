@@ -3057,9 +3057,9 @@
     "action_view_tier": "View Mode ({{mode}})",
     "tactic_clip_bar_label": "Joseki Clip",
     "tactic_clip_close": "Close",
-    "reorder_pins_label": "Pin order",
-    "move_pin_left": "Move left",
-    "move_pin_right": "Move right"
+    "reorder_pins_btn": "Reorder",
+    "reorder_done_btn": "Done",
+    "reorder_pins_hint": "Drag or tap to reorder"
   },
   "kifu": {
     "bulk_folder_preserve": "Preserve source directory structure as virtual folders",
