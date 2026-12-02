@@ -11,7 +11,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-export const MAX_STUDIO_QUICK_PINS = 8;
+export const MAX_STUDIO_QUICK_PINS = 11;
 
 const PinSvgIcon: React.FC<{ filled?: boolean; className?: string }> = ({
   filled = false,
@@ -54,6 +54,7 @@ export interface StudioQuickAccessMenuProps {
   pins: string[];
   maxPins?: number;
   onTogglePin: (pinId: string) => void;
+  onReorderPins?: (nextPins: string[]) => void;
   onResetPins?: () => void;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -64,6 +65,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
   pins,
   maxPins = MAX_STUDIO_QUICK_PINS,
   onTogglePin,
+  onReorderPins,
   onResetPins,
   isOpen,
   onOpenChange,
@@ -76,6 +78,10 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
     () => categories[0]?.id ?? ''
   );
   const [openPinnedCatId, setOpenPinnedCatId] = useState<string | null>(null);
+  const [isReorderingPins, setIsReorderingPins] = useState<boolean>(false);
+  const [selectedReorderIdx, setSelectedReorderIdx] = useState<number | null>(null);
+  const [draggedReorderIdx, setDraggedReorderIdx] = useState<number | null>(null);
+  const [dragOverReorderIdx, setDragOverReorderIdx] = useState<number | null>(null);
 
   useEffect(() => {
     if (categories.length === 0) return;
@@ -83,6 +89,27 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
       setActiveDesktopCatId(categories[0]?.id ?? '');
     }
   }, [categories, activeDesktopCatId]);
+
+  useEffect(() => {
+    if (pins.length <= 1 && isReorderingPins) {
+      setIsReorderingPins(false);
+      setSelectedReorderIdx(null);
+    }
+  }, [pins.length, isReorderingPins]);
+
+  useEffect(() => {
+    if (!isReorderingPins) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsReorderingPins(false);
+        setSelectedReorderIdx(null);
+        setDraggedReorderIdx(null);
+        setDragOverReorderIdx(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isReorderingPins]);
 
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -137,12 +164,113 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
     );
   };
 
+  const reorderPin = (fromIndex: number, toIndex: number) => {
+    if (!onReorderPins || fromIndex === toIndex) return;
+    if (fromIndex < 0 || fromIndex >= pins.length) return;
+    if (toIndex < 0 || toIndex >= pins.length) return;
+    const next = [...pins];
+    const [moved] = next.splice(fromIndex, 1);
+    if (moved === undefined) return;
+    next.splice(toIndex, 0, moved);
+    onReorderPins(next);
+  };
+
+  const enterReorderMode = () => {
+    if (!onReorderPins || pins.length <= 1) return;
+    setOpenPinnedCatId(null);
+    onOpenChange(false);
+    setSelectedReorderIdx(null);
+    setDraggedReorderIdx(null);
+    setDragOverReorderIdx(null);
+    setIsReorderingPins(true);
+  };
+
+  const exitReorderMode = () => {
+    setIsReorderingPins(false);
+    setSelectedReorderIdx(null);
+    setDraggedReorderIdx(null);
+    setDragOverReorderIdx(null);
+  };
+
+  const handleReorderPinClick = (pinIdx: number) => {
+    if (selectedReorderIdx === null) {
+      setSelectedReorderIdx(pinIdx);
+      return;
+    }
+    if (selectedReorderIdx !== pinIdx) {
+      reorderPin(selectedReorderIdx, pinIdx);
+    }
+    setSelectedReorderIdx(null);
+  };
+
+  const getReorderButtonProps = (pinIdx: number) => {
+    const isSelected = selectedReorderIdx === pinIdx;
+    const isDragOver = dragOverReorderIdx === pinIdx && draggedReorderIdx !== pinIdx;
+    return {
+      draggable: true,
+      onDragStart: (e: React.DragEvent) => {
+        setDraggedReorderIdx(pinIdx);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(pinIdx));
+      },
+      onDragOver: (e: React.DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (dragOverReorderIdx !== pinIdx) {
+          setDragOverReorderIdx(pinIdx);
+        }
+      },
+      onDragLeave: () => {
+        if (dragOverReorderIdx === pinIdx) {
+          setDragOverReorderIdx(null);
+        }
+      },
+      onDrop: (e: React.DragEvent) => {
+        e.preventDefault();
+        if (draggedReorderIdx !== null && draggedReorderIdx !== pinIdx) {
+          reorderPin(draggedReorderIdx, pinIdx);
+        }
+        setDraggedReorderIdx(null);
+        setDragOverReorderIdx(null);
+        setSelectedReorderIdx(null);
+      },
+      onDragEnd: () => {
+        setDraggedReorderIdx(null);
+        setDragOverReorderIdx(null);
+      },
+      reorderClassName: `border-dashed cursor-grab active:cursor-grabbing ${
+        isSelected
+          ? 'bg-amber-500/25 border-amber-400 text-amber-200 ring-2 ring-amber-400'
+          : isDragOver
+            ? 'bg-sky-500/20 border-sky-400 text-sky-200 ring-2 ring-sky-400'
+            : 'bg-slate-800/90 border-amber-400/70 text-slate-100 hover:border-amber-300'
+      }`,
+    };
+  };
+
+  const renderReorderMenuButton = (compact = false) => {
+    if (!onReorderPins || pins.length <= 1) return null;
+    return (
+      <button
+        type="button"
+        onClick={enterReorderMode}
+        className={`px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition ${
+          compact ? 'text-[11px]' : ''
+        }`}
+      >
+        {t('studio_menu.reorder_pins_btn')}
+      </button>
+    );
+  };
+
   return (
     <div className="flex items-center gap-1 sm:gap-1.5">
       {/* Compact Icon-Only Quick-Access Pins */}
       {pins.length > 0 && (
         <div className="flex items-center gap-1">
-          {pins.map((pinId) => {
+          {pins.map((pinId, pinIdx) => {
+            const reorderProps = isReorderingPins ? getReorderButtonProps(pinIdx) : null;
+
             if (pinId.startsWith('act:')) {
               const actId = pinId.slice(4);
               const act = actionMap.get(actId);
@@ -151,18 +279,34 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                 <button
                   key={pinId}
                   type="button"
-                  disabled={act.disabled}
+                  disabled={!isReorderingPins && act.disabled}
+                  draggable={reorderProps?.draggable}
+                  onDragStart={reorderProps?.onDragStart}
+                  onDragOver={reorderProps?.onDragOver}
+                  onDragLeave={reorderProps?.onDragLeave}
+                  onDrop={reorderProps?.onDrop}
+                  onDragEnd={reorderProps?.onDragEnd}
                   onClick={() => {
+                    if (isReorderingPins) {
+                      handleReorderPinClick(pinIdx);
+                      return;
+                    }
                     setOpenPinnedCatId(null);
                     onOpenChange(false);
                     act.onClick();
                   }}
-                  title={act.tooltip || act.label}
+                  title={
+                    isReorderingPins
+                      ? t('studio_menu.reorder_pins_hint')
+                      : act.tooltip || act.label
+                  }
                   aria-label={act.label}
                   className={`inline-flex items-center justify-center w-8 h-8 text-sm rounded-lg border transition disabled:opacity-35 disabled:cursor-not-allowed ${
-                    act.active
-                      ? 'bg-amber-600/20 border-amber-500/60 text-amber-300'
-                      : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 hover:text-amber-300'
+                    reorderProps
+                      ? reorderProps.reorderClassName
+                      : act.active
+                        ? 'bg-amber-600/20 border-amber-500/60 text-amber-300'
+                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 hover:text-amber-300'
                   }`}
                 >
                   <span>{act.icon}</span>
@@ -174,22 +318,36 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
               const catId = pinId.slice(4);
               const cat = categoryMap.get(catId);
               if (!cat || cat.actions.length === 0) return null;
-              const isCatOpen = openPinnedCatId === cat.id;
+              const isCatOpen = !isReorderingPins && openPinnedCatId === cat.id;
               return (
                 <div key={pinId} className="relative">
                   <button
                     type="button"
+                    draggable={reorderProps?.draggable}
+                    onDragStart={reorderProps?.onDragStart}
+                    onDragOver={reorderProps?.onDragOver}
+                    onDragLeave={reorderProps?.onDragLeave}
+                    onDrop={reorderProps?.onDrop}
+                    onDragEnd={reorderProps?.onDragEnd}
                     onClick={() => {
+                      if (isReorderingPins) {
+                        handleReorderPinClick(pinIdx);
+                        return;
+                      }
                       onOpenChange(false);
                       setOpenPinnedCatId((prev) => (prev === cat.id ? null : cat.id));
                     }}
-                    title={cat.label}
+                    title={
+                      isReorderingPins ? t('studio_menu.reorder_pins_hint') : cat.label
+                    }
                     aria-label={cat.label}
                     aria-expanded={isCatOpen}
                     className={`inline-flex items-center justify-center gap-0.5 px-2 h-8 text-sm rounded-lg border transition ${
-                      isCatOpen
-                        ? 'bg-amber-600/20 border-amber-500/60 text-amber-300'
-                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 hover:text-amber-300'
+                      reorderProps
+                        ? reorderProps.reorderClassName
+                        : isCatOpen
+                          ? 'bg-amber-600/20 border-amber-500/60 text-amber-300'
+                          : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 hover:text-amber-300'
                     }`}
                   >
                     <span>{cat.icon}</span>
@@ -239,22 +397,34 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
         </div>
       )}
 
-      {/* Unified Menu Trigger Button */}
+      {/* Unified Menu Trigger or Reorder Done Button */}
       <div className="relative">
-        <button
-          type="button"
-          onClick={() => {
-            setOpenPinnedCatId(null);
-            onOpenChange(!isOpen);
-          }}
-          className="px-2 sm:px-2.5 py-1.5 h-8 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition flex items-center gap-1 whitespace-nowrap"
-          aria-expanded={isOpen}
-        >
-          <span>☰</span>
-          <span className="hidden sm:inline">{t('position_editor.menu_btn')}</span>
-        </button>
+        {isReorderingPins ? (
+          <button
+            type="button"
+            onClick={exitReorderMode}
+            title={t('studio_menu.reorder_pins_hint')}
+            className="px-2 sm:px-2.5 py-1.5 h-8 text-xs rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-200 font-semibold transition flex items-center gap-1 whitespace-nowrap"
+          >
+            <span>✓</span>
+            <span>{t('studio_menu.reorder_done_btn')}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setOpenPinnedCatId(null);
+              onOpenChange(!isOpen);
+            }}
+            className="px-2 sm:px-2.5 py-1.5 h-8 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition flex items-center gap-1 whitespace-nowrap"
+            aria-expanded={isOpen}
+          >
+            <span>☰</span>
+            <span className="hidden sm:inline">{t('position_editor.menu_btn')}</span>
+          </button>
+        )}
 
-        {isOpen && (
+        {isOpen && !isReorderingPins && (
           <>
             <div
               className="fixed inset-0 z-40 bg-slate-950/50 sm:bg-transparent"
@@ -272,6 +442,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                       {pins.length}/{maxPins}
                     </span>
                   </span>
+                  {renderReorderMenuButton()}
                   {onResetPins && (
                     <button
                       type="button"
@@ -377,6 +548,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                         {pins.length}/{maxPins}
                       </span>
                     </span>
+                    {renderReorderMenuButton(true)}
                     {onResetPins && (
                       <button
                         type="button"

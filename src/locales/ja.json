@@ -3059,7 +3059,10 @@
     "action_tactic_clip": "定跡を切り出す",
     "action_view_tier": "表示切替 ({{mode}})",
     "tactic_clip_bar_label": "定跡切り出し",
-    "tactic_clip_close": "閉じる"
+    "tactic_clip_close": "閉じる",
+    "reorder_pins_btn": "並び替え",
+    "reorder_done_btn": "完了",
+    "reorder_pins_hint": "ドラッグまたはタップで並び替え"
   },
   "kifu": {
     "bulk_folder_preserve": "元フォルダの階層構造を仮想フォルダとして維持",

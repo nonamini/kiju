@@ -17,15 +17,31 @@ export const APP_SETTINGS_STORAGE_KEY = 'joseki_tree_app_settings';
 export type StudioQuickPinsByDevice = Record<DeviceCategory, string[]>;
 
 export const MAX_STUDIO_QUICK_PINS_BY_DEVICE: Record<DeviceCategory, number> = {
-  mobile: 2,
-  tablet: 4,
-  desktop: 8,
+  mobile: 5,
+  tablet: 7,
+  desktop: 11,
 };
 
 export const DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE: StudioQuickPinsByDevice = {
-  mobile: ['act:flip'],
-  tablet: ['act:import', 'act:library', 'act:flip', 'act:split'],
-  desktop: ['act:import', 'act:library', 'act:flip', 'act:split'],
+  mobile: ['act:flip', 'act:assist', 'act:guide', 'act:settings'],
+  tablet: [
+    'act:import',
+    'act:library',
+    'act:flip',
+    'act:split',
+    'act:assist',
+    'act:guide',
+    'act:settings',
+  ],
+  desktop: [
+    'act:import',
+    'act:library',
+    'act:flip',
+    'act:split',
+    'act:assist',
+    'act:guide',
+    'act:settings',
+  ],
 };
 
 export type LibrarySortFieldSetting =
@@ -116,7 +132,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   externalPlayerLink2Label: '',
   externalKifuDbUrl: '',
   externalKifuDbLabel: '',
-  studioQuickPins: ['act:import', 'act:library', 'act:flip', 'act:split'],
+  studioQuickPins: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.desktop],
   studioQuickPinsByDevice: {
     mobile: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.mobile],
     tablet: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.tablet],
