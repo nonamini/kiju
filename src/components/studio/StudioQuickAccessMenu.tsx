@@ -269,7 +269,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                   <span className="inline-flex items-center gap-1 text-amber-300/90 font-semibold">
                     <PinSvgIcon filled className="w-3 h-3" />
                     <span>
-                      {pins.length}/{MAX_STUDIO_QUICK_PINS}
+                      {pins.length}/{maxPins}
                     </span>
                   </span>
                   {onResetPins && (
@@ -374,7 +374,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                     <span className="inline-flex items-center gap-1 text-[11px] text-amber-300/90 font-semibold">
                       <PinSvgIcon filled className="w-3 h-3" />
                       <span>
-                        {pins.length}/{MAX_STUDIO_QUICK_PINS}
+                        {pins.length}/{maxPins}
                       </span>
                     </span>
                     {onResetPins && (
