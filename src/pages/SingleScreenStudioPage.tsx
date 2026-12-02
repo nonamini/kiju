@@ -12,11 +12,10 @@ import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
 import {
-  StudioShogiBoardView,
+  BoardStage,
   StudioBoardSquare,
   StudioCandidateArrow,
-} from '../components/board/StudioShogiBoardView';
-import { StudioKomadaiView } from '../components/board/StudioKomadaiView';
+} from '../components/board';
 import { getPieceSpriteCoords } from '../components/board/pieceSprites';
 import { useBoardAppearance } from '../hooks/useBoardAppearance';
 import {
@@ -6804,116 +6803,95 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 </div>
               )}
 
-              {/* Top Komadai */}
-              {(() => {
-                const topColor: 0 | 1 = isFlipped ? 0 : 1;
-                const canNormalSelect =
-                  (!isMatchActive ||
-                    ((displayShogi.turn === 0 ? matchSentePlayer : matchGotePlayer) === 'human' &&
-                      (!p2pSession || displayShogi.turn === p2pSession.mySide))) &&
-                  !(activeMode === 'SHOGI_TRACE' && traceDeviation?.isAiThinking) &&
-                  displayShogi.turn === topColor;
-                return (
-                  <StudioKomadaiView
-                    color={topColor}
-                    playerName={isFlipped ? senteName : goteName}
-                    isTurn={displayShogi.turn === topColor}
-                    hands={isFlipped ? displaySenteHands : displayGoteHands}
-                    selectable={isPositionEditMode ? true : canNormalSelect}
-                    selectedPiece={
-                      isPositionEditMode
-                        ? editPreviewState === null &&
-                          editSelection?.source === 'hand' &&
-                          editSelection.color === topColor
-                          ? SFEN_BASE_TO_KIND[editSelection.base]
-                          : null
-                        : displayShogi.turn === topColor
-                          ? selectedPieceFromHand
-                          : null
-                    }
-                    timeRemaining={
+              {/* Board Stage: Top Komadai + Central SVG Board + Promotion Modal + Bottom Komadai */}
+              <BoardStage
+                topKomadai={(() => {
+                  const topColor: 0 | 1 = isFlipped ? 0 : 1;
+                  const canNormalSelect =
+                    (!isMatchActive ||
+                      ((displayShogi.turn === 0 ? matchSentePlayer : matchGotePlayer) === 'human' &&
+                        (!p2pSession || displayShogi.turn === p2pSession.mySide))) &&
+                    !(activeMode === 'SHOGI_TRACE' && traceDeviation?.isAiThinking) &&
+                    displayShogi.turn === topColor;
+                  return {
+                    color: topColor,
+                    playerName: isFlipped ? senteName : goteName,
+                    isTurn: displayShogi.turn === topColor,
+                    hands: isFlipped ? displaySenteHands : displayGoteHands,
+                    selectable: isPositionEditMode ? true : canNormalSelect,
+                    selectedPiece: isPositionEditMode
+                      ? editPreviewState === null &&
+                        editSelection?.source === 'hand' &&
+                        editSelection.color === topColor
+                        ? SFEN_BASE_TO_KIND[editSelection.base]
+                        : null
+                      : displayShogi.turn === topColor
+                        ? selectedPieceFromHand
+                        : null,
+                    timeRemaining:
                       !isPositionEditMode && isMatchActive && baseTimeMin > 0
                         ? `${Math.floor((isFlipped ? senteRemainingSec : goteRemainingSec) / 60)}:${((isFlipped ? senteRemainingSec : goteRemainingSec) % 60).toString().padStart(2, '0')}`
-                        : undefined
-                    }
-                    byoyomiSeconds={
+                        : undefined,
+                    byoyomiSeconds:
                       !isPositionEditMode &&
                       isMatchActive &&
                       (isFlipped ? senteRemainingSec : goteRemainingSec) <= 0
                         ? (isFlipped ? senteByoyomiRemaining : goteByoyomiRemaining)
-                        : undefined
-                    }
-                    onPieceSelect={
-                      isPositionEditMode
-                        ? (kind) => handleEditHandClick(topColor, kind)
-                        : canNormalSelect
-                          ? (kind) => {
-                              setSelectedPieceFromHand(kind === selectedPieceFromHand ? null : kind);
-                              setSelectedSquare(null);
-                            }
-                          : undefined
-                    }
-                    onStandClick={
-                      isPositionEditMode ? () => handleEditHandClick(topColor) : undefined
-                    }
-                    isDropTarget={
+                        : undefined,
+                    onPieceSelect: isPositionEditMode
+                      ? (kind) => handleEditHandClick(topColor, kind)
+                      : canNormalSelect
+                        ? (kind) => {
+                            setSelectedPieceFromHand(kind === selectedPieceFromHand ? null : kind);
+                            setSelectedSquare(null);
+                          }
+                        : undefined,
+                    onStandClick: isPositionEditMode ? () => handleEditHandClick(topColor) : undefined,
+                    isDropTarget:
                       isPositionEditMode &&
                       editPreviewState === null &&
                       canPlaceInHand(editSelection) &&
-                      !(editSelection?.source === 'hand' && editSelection.color === topColor)
-                    }
-                    isHumanPlayer={
+                      !(editSelection?.source === 'hand' && editSelection.color === topColor),
+                    isHumanPlayer:
                       !isPositionEditMode &&
                       isMatchActive &&
-                      (isFlipped ? matchSentePlayer : matchGotePlayer) === 'human'
-                    }
-                    isFlippedPlayer={
+                      (isFlipped ? matchSentePlayer : matchGotePlayer) === 'human',
+                    isFlippedPlayer:
                       !isPositionEditMode &&
                       isMatchActive &&
                       matchSentePlayer === 'human' &&
-                      matchGotePlayer === 'human'
-                    }
-                    isFlippedBoard={isFlipped}
-                    onViewKifuSheet={() => {
+                      matchGotePlayer === 'human',
+                    isFlippedBoard: isFlipped,
+                    onViewKifuSheet: () => {
                       setKifuSheetViewerSide(topColor);
                       setShowKifuSheet(true);
-                    }}
-                    onHint={handleRequestMatchHint}
-                    onResign={handleResignMatch}
-                    className="w-full shrink-0"
-                  />
-                );
-              })()}
-
-              {/* Central SVG Board with Promotion Modal Overlay */}
-              <div
-                onClick={handleEditMarginClick}
-                className="relative flex-1 min-h-[260px] sm:min-h-[300px] w-full flex items-center justify-center overflow-hidden"
-              >
-                <StudioShogiBoardView
-                  shogi={displayShogi}
-                  isFlipped={isFlipped}
-                  selectedSquare={
-                    isPositionEditMode
-                      ? editPreviewState === null && editSelection?.source === 'board'
-                        ? { x: editSelection.x, y: editSelection.y }
-                        : null
-                      : selectedSquare
-                  }
-                  targetSquares={isPositionEditMode ? [] : targetSquares}
-                  lastMove={isPositionEditMode ? (editPreviewState?.lastMove ?? null) : lastMoveObj}
-                  hintSquares={
-                    isPositionEditMode
-                      ? []
-                      : hintHighlightMove
-                        ? hintHighlightMove.from
-                          ? [hintHighlightMove.from, hintHighlightMove.to]
-                          : [hintHighlightMove.to]
-                        : (activeProgressiveHint?.highlightSquares ?? [])
-                  }
-                  assistConfig={assistConfig}
-                  assistViewerColor={effectiveAssistViewerColor}
-                  threatArrow={(() => {
+                    },
+                    onHint: handleRequestMatchHint,
+                    onResign: handleResignMatch,
+                    className: 'w-full shrink-0',
+                  };
+                })()}
+                onBoardWrapperClick={handleEditMarginClick}
+                boardProps={{
+                  shogi: displayShogi,
+                  isFlipped,
+                  selectedSquare: isPositionEditMode
+                    ? editPreviewState === null && editSelection?.source === 'board'
+                      ? { x: editSelection.x, y: editSelection.y }
+                      : null
+                    : selectedSquare,
+                  targetSquares: isPositionEditMode ? [] : targetSquares,
+                  lastMove: isPositionEditMode ? (editPreviewState?.lastMove ?? null) : lastMoveObj,
+                  hintSquares: isPositionEditMode
+                    ? []
+                    : hintHighlightMove
+                      ? hintHighlightMove.from
+                        ? [hintHighlightMove.from, hintHighlightMove.to]
+                        : [hintHighlightMove.to]
+                      : (activeProgressiveHint?.highlightSquares ?? []),
+                  assistConfig,
+                  assistViewerColor: effectiveAssistViewerColor,
+                  threatArrow: (() => {
                     if (isZenMode) return null;
                     const arrowUsi = activeBlunderWarning?.refutationUsi ?? activeThreat?.usi;
                     if (!arrowUsi) return null;
@@ -6945,8 +6923,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       dropPieceLabel: dropPrefix,
                       dropPieceColor: refutationColor,
                     };
-                  })()}
-                  candidateArrows={(() => {
+                  })(),
+                  candidateArrows: (() => {
                     if (
                       isZenMode ||
                       isPositionEditMode ||
@@ -7037,135 +7015,122 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       });
                     }
                     return arrows;
-                  })()}
-                  onSquareClick={handleSquareClick}
-                  onSquareContextMenu={
-                    isPositionEditMode ? (sq) => handleEditSquareRightClick(sq) : undefined
-                  }
-                  className="h-full w-auto max-w-full"
-                />
-
-                {/* Promotion Confirmation Modal */}
-                {!isPositionEditMode && pendingPromotion && (
-                  <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center z-20 rounded animate-fade-in">
-                    <div className="bg-slate-900 border border-amber-500/60 rounded-xl p-5 shadow-2xl text-center space-y-4 max-w-xs">
-                      <h4 className="text-sm font-bold text-amber-300">
-                        {t('studio.promote_dialog.title', '駒を成りますか？')}
-                      </h4>
-                      <div className="flex items-center justify-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (activeMode === 'QUIZ') {
-                              const moveUsi = toUsi(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, true);
-                              executeQuizAttempt(moveUsi, pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, true);
-                            } else if (activeMode === 'SHOGI_TRACE') {
-                              executeTraceMove(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, true);
-                            } else {
-                              executeStudyMove(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, true);
-                            }
-                          }}
-                          className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-sm shadow transition active:scale-95"
-                        >
-                          {t('studio.promote_dialog.promote', '成る (Promote)')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (activeMode === 'QUIZ') {
-                              const moveUsi = toUsi(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, false);
-                              executeQuizAttempt(moveUsi, pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, false);
-                            } else if (activeMode === 'SHOGI_TRACE') {
-                              executeTraceMove(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, false);
-                            } else {
-                              executeStudyMove(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, false);
-                            }
-                          }}
-                          className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-sm transition active:scale-95"
-                        >
-                          {t('studio.promote_dialog.stay', '不成 (Stay)')}
-                        </button>
+                  })(),
+                  onSquareClick: handleSquareClick,
+                  onSquareContextMenu: isPositionEditMode
+                    ? (sq) => handleEditSquareRightClick(sq)
+                    : undefined,
+                  className: 'h-full w-auto max-w-full',
+                }}
+                boardOverlay={
+                  !isPositionEditMode &&
+                  pendingPromotion && (
+                    <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center z-20 rounded animate-fade-in">
+                      <div className="bg-slate-900 border border-amber-500/60 rounded-xl p-5 shadow-2xl text-center space-y-4 max-w-xs">
+                        <h4 className="text-sm font-bold text-amber-300">
+                          {t('studio.promote_dialog.title', '駒を成りますか？')}
+                        </h4>
+                        <div className="flex items-center justify-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeMode === 'QUIZ') {
+                                const moveUsi = toUsi(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, true);
+                                executeQuizAttempt(moveUsi, pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, true);
+                              } else if (activeMode === 'SHOGI_TRACE') {
+                                executeTraceMove(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, true);
+                              } else {
+                                executeStudyMove(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, true);
+                              }
+                            }}
+                            className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-sm shadow transition active:scale-95"
+                          >
+                            {t('studio.promote_dialog.promote', '成る (Promote)')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeMode === 'QUIZ') {
+                                const moveUsi = toUsi(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, false);
+                                executeQuizAttempt(moveUsi, pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, false);
+                              } else if (activeMode === 'SHOGI_TRACE') {
+                                executeTraceMove(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, false);
+                              } else {
+                                executeStudyMove(pendingPromotion.from, pendingPromotion.to, pendingPromotion.pieceKind, false);
+                              }
+                            }}
+                            className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-sm transition active:scale-95"
+                          >
+                            {t('studio.promote_dialog.stay', '不成 (Stay)')}
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Bottom Komadai */}
-              {(() => {
-                const bottomColor: 0 | 1 = isFlipped ? 1 : 0;
-                const canNormalSelect =
-                  (!isMatchActive ||
-                    ((displayShogi.turn === 0 ? matchSentePlayer : matchGotePlayer) === 'human' &&
-                      (!p2pSession || displayShogi.turn === p2pSession.mySide))) &&
-                  !(activeMode === 'SHOGI_TRACE' && traceDeviation?.isAiThinking) &&
-                  displayShogi.turn === bottomColor;
-                return (
-                  <StudioKomadaiView
-                    color={bottomColor}
-                    playerName={isFlipped ? goteName : senteName}
-                    isTurn={displayShogi.turn === bottomColor}
-                    hands={isFlipped ? displayGoteHands : displaySenteHands}
-                    selectable={isPositionEditMode ? true : canNormalSelect}
-                    selectedPiece={
-                      isPositionEditMode
-                        ? editPreviewState === null &&
-                          editSelection?.source === 'hand' &&
-                          editSelection.color === bottomColor
-                          ? SFEN_BASE_TO_KIND[editSelection.base]
-                          : null
-                        : displayShogi.turn === bottomColor
-                          ? selectedPieceFromHand
-                          : null
-                    }
-                    timeRemaining={
+                  )
+                }
+                bottomKomadai={(() => {
+                  const bottomColor: 0 | 1 = isFlipped ? 1 : 0;
+                  const canNormalSelect =
+                    (!isMatchActive ||
+                      ((displayShogi.turn === 0 ? matchSentePlayer : matchGotePlayer) === 'human' &&
+                        (!p2pSession || displayShogi.turn === p2pSession.mySide))) &&
+                    !(activeMode === 'SHOGI_TRACE' && traceDeviation?.isAiThinking) &&
+                    displayShogi.turn === bottomColor;
+                  return {
+                    color: bottomColor,
+                    playerName: isFlipped ? goteName : senteName,
+                    isTurn: displayShogi.turn === bottomColor,
+                    hands: isFlipped ? displayGoteHands : displaySenteHands,
+                    selectable: isPositionEditMode ? true : canNormalSelect,
+                    selectedPiece: isPositionEditMode
+                      ? editPreviewState === null &&
+                        editSelection?.source === 'hand' &&
+                        editSelection.color === bottomColor
+                        ? SFEN_BASE_TO_KIND[editSelection.base]
+                        : null
+                      : displayShogi.turn === bottomColor
+                        ? selectedPieceFromHand
+                        : null,
+                    timeRemaining:
                       !isPositionEditMode && isMatchActive && baseTimeMin > 0
                         ? `${Math.floor((isFlipped ? goteRemainingSec : senteRemainingSec) / 60)}:${((isFlipped ? goteRemainingSec : senteRemainingSec) % 60).toString().padStart(2, '0')}`
-                        : undefined
-                    }
-                    byoyomiSeconds={
+                        : undefined,
+                    byoyomiSeconds:
                       !isPositionEditMode &&
                       isMatchActive &&
                       (isFlipped ? goteRemainingSec : senteRemainingSec) <= 0
                         ? (isFlipped ? goteByoyomiRemaining : senteByoyomiRemaining)
-                        : undefined
-                    }
-                    onPieceSelect={
-                      isPositionEditMode
-                        ? (kind) => handleEditHandClick(bottomColor, kind)
-                        : canNormalSelect
-                          ? (kind) => {
-                              setSelectedPieceFromHand(kind === selectedPieceFromHand ? null : kind);
-                              setSelectedSquare(null);
-                            }
-                          : undefined
-                    }
-                    onStandClick={
-                      isPositionEditMode ? () => handleEditHandClick(bottomColor) : undefined
-                    }
-                    isDropTarget={
+                        : undefined,
+                    onPieceSelect: isPositionEditMode
+                      ? (kind) => handleEditHandClick(bottomColor, kind)
+                      : canNormalSelect
+                        ? (kind) => {
+                            setSelectedPieceFromHand(kind === selectedPieceFromHand ? null : kind);
+                            setSelectedSquare(null);
+                          }
+                        : undefined,
+                    onStandClick: isPositionEditMode ? () => handleEditHandClick(bottomColor) : undefined,
+                    isDropTarget:
                       isPositionEditMode &&
                       editPreviewState === null &&
                       canPlaceInHand(editSelection) &&
-                      !(editSelection?.source === 'hand' && editSelection.color === bottomColor)
-                    }
-                    isHumanPlayer={
+                      !(editSelection?.source === 'hand' && editSelection.color === bottomColor),
+                    isHumanPlayer:
                       !isPositionEditMode &&
                       isMatchActive &&
-                      (isFlipped ? matchGotePlayer : matchSentePlayer) === 'human'
-                    }
-                    isFlippedPlayer={false}
-                    isFlippedBoard={isFlipped}
-                    onViewKifuSheet={() => {
+                      (isFlipped ? matchGotePlayer : matchSentePlayer) === 'human',
+                    isFlippedPlayer: false,
+                    isFlippedBoard: isFlipped,
+                    onViewKifuSheet: () => {
                       setKifuSheetViewerSide(bottomColor);
                       setShowKifuSheet(true);
-                    }}
-                    onHint={handleRequestMatchHint}
-                    onResign={handleResignMatch}
-                    className="w-full shrink-0"
-                  />
-                );
-              })()}
+                    },
+                    onHint: handleRequestMatchHint,
+                    onResign: handleResignMatch,
+                    className: 'w-full shrink-0',
+                  };
+                })()}
+              />
 
               {/* Mobile Embedded Shogi Trace Bar (Directly visible beneath the board on smartphone screens) */}
               {!isZenMode && activeMode === 'SHOGI_TRACE' && (
