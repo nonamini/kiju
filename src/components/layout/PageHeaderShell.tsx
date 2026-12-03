@@ -141,7 +141,9 @@ export const PageHeaderShell: React.FC<PageHeaderShellProps> = ({
         </div>
 
         {actions && (
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">{actions}</div>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+            {actions}
+          </div>
         )}
       </div>
     </header>
