@@ -9,6 +9,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 export const MAX_STUDIO_QUICK_PINS = 11;
@@ -429,7 +430,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
         {isOpen && !isReorderingPins && (
           <>
             <div
-              className="fixed inset-0 z-40 bg-slate-950/50 sm:bg-transparent"
+              className="hidden sm:block fixed inset-0 z-40"
               onClick={() => onOpenChange(false)}
             />
 
@@ -537,8 +538,15 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
               </div>
             </div>
 
-            {/* Mobile (< sm): Slide-up Bottom Sheet with Accordions */}
-            <div className="sm:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-t border-slate-700 bg-slate-900 shadow-2xl flex flex-col text-xs">
+            {/* Mobile (< sm): Slide-up Bottom Sheet with Accordions portaled outside backdrop-blur headers */}
+            {typeof document !== 'undefined'
+              ? createPortal(
+                  <>
+                    <div
+                      className="sm:hidden fixed inset-0 z-40 bg-slate-950/50"
+                      onClick={() => onOpenChange(false)}
+                    />
+                    <div className="sm:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-t border-slate-700 bg-slate-900 shadow-2xl flex flex-col text-xs">
               <div className="flex flex-col items-center pt-2 pb-2 px-4 border-b border-slate-800 shrink-0">
                 <div className="w-10 h-1 rounded-full bg-slate-700 mb-2" />
                 <div className="w-full flex items-center justify-between">
@@ -636,7 +644,11 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                   );
                 })}
               </div>
-            </div>
+                    </div>
+                  </>,
+                  document.body
+                )
+              : null}
           </>
         )}
       </div>
