@@ -7,19 +7,41 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
+import { useSettings } from '../contexts/SettingsContext';
+import { usePageQuickPins } from '../hooks/usePageQuickPins';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
+import {
+  StudioMenuCategory,
+  StudioQuickAccessMenu,
+} from '../components/studio/StudioQuickAccessMenu';
+import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
 import { JosekiTreeVisualizer } from '../components/tree/JosekiTreeVisualizer';
 import { loadSavedStudioGames, SavedStudioGame } from '../utils/studioKifuStorage';
 import { initKifuRecordStorage } from '../utils/kifuRecordStorage';
 import { toCountBucket, trackEvent } from '../utils/analytics';
 
+const TREE_DEFAULT_QUICK_PINS: StudioQuickPinsByDevice = {
+  mobile: ['act:studio', 'act:library', 'act:guide', 'act:settings'],
+  tablet: ['act:studio', 'act:library', 'act:tactics', 'act:guide', 'act:settings'],
+  desktop: ['act:studio', 'act:library', 'act:tactics', 'act:guide', 'act:settings'],
+};
+
 export const JosekiTreePage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const goBack = useSmartBack('/');
+  const { openSettings } = useSettings();
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const {
+    pins: quickPins,
+    maxPins: maxQuickPins,
+    togglePin: handleToggleQuickPin,
+    reorderPins: handleReorderQuickPins,
+    resetPins: handleResetQuickPins,
+  } = usePageQuickPins('tree', TREE_DEFAULT_QUICK_PINS);
   const [games, setGames] = useState<SavedStudioGame[]>(() => loadSavedStudioGames());
 
   useEffect(() => {
@@ -56,36 +78,61 @@ export const JosekiTreePage: React.FC = () => {
         maxWidthClassName="max-w-[1600px]"
         className="z-20 px-3 sm:px-5 py-2.5 shrink-0"
         innerClassName="gap-2"
-        actions={
-          <>
-            <Link
-              to="/studio"
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold border border-slate-700 transition"
-            >
-              ✨ <span className="hidden sm:inline">{t('nav.studio')}</span>
-            </Link>
-            <Link
-              to="/library"
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
-            >
-              📚 <span className="hidden sm:inline">{t('library_page.nav_label')}</span>
-            </Link>
-            <Link
-              to="/tactics"
-              className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
-            >
-              📁 {t('studio.header.tactics_library')}
-            </Link>
-            <Link
-              to="/guide/tree"
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition"
-              title={t('guide.title')}
-              aria-label={t('guide.title')}
-            >
-              ❓
-            </Link>
-          </>
-        }
+        actions={(() => {
+          const treeMenuCategories: StudioMenuCategory[] = [
+            {
+              id: 'nav',
+              icon: '🧭',
+              label: t('page_menu.cat_nav'),
+              actions: [
+                {
+                  id: 'studio',
+                  icon: '✨',
+                  label: t('nav.studio'),
+                  onClick: () => navigate('/studio'),
+                },
+                {
+                  id: 'library',
+                  icon: '📚',
+                  label: t('library_page.nav_label'),
+                  onClick: () => navigate('/library'),
+                },
+                {
+                  id: 'tactics',
+                  icon: '📁',
+                  label: t('studio.header.tactics_library'),
+                  onClick: () => navigate('/tactics'),
+                },
+                {
+                  id: 'guide',
+                  icon: '❓',
+                  label: t('guide.title'),
+                  onClick: () => navigate('/guide/tree'),
+                },
+                {
+                  id: 'settings',
+                  icon: '⚙️',
+                  label: t('settings.title'),
+                  onClick: () => openSettings(),
+                },
+              ],
+            },
+          ];
+
+          return (
+            <StudioQuickAccessMenu
+              categories={treeMenuCategories}
+              pins={quickPins}
+              maxPins={maxQuickPins}
+              menuTitle={t('page_menu.title')}
+              onTogglePin={handleToggleQuickPin}
+              onReorderPins={handleReorderQuickPins}
+              onResetPins={handleResetQuickPins}
+              isOpen={isHeaderMenuOpen}
+              onOpenChange={setIsHeaderMenuOpen}
+            />
+          );
+        })()}
       />
 
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden">

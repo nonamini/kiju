@@ -5,6 +5,7 @@ import {
   DEFAULT_APP_SETTINGS,
   DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE,
   loadAppSettings,
+  resolvePageQuickPinsForDevice,
   resolveStudioQuickPinsForDevice,
   saveAppSettings,
 } from './appSettingsStorage';
@@ -133,5 +134,42 @@ describe('appSettingsStorage', () => {
       'act:guide',
       'act:settings',
     ]);
+  });
+
+  it('round-trips pageQuickPinsByDevice and falls back to per-page defaults (#141)', () => {
+    const homeDefaults = {
+      mobile: ['act:guide', 'act:settings'],
+      tablet: ['act:tactics', 'act:guide', 'act:settings'],
+      desktop: ['act:tactics', 'act:rulebook', 'act:guide', 'act:settings'],
+    };
+    expect(
+      resolvePageQuickPinsForDevice(loadAppSettings(), 'home', 'mobile', homeDefaults)
+    ).toEqual(homeDefaults.mobile);
+
+    saveAppSettings({
+      ...DEFAULT_APP_SETTINGS,
+      pageQuickPinsByDevice: {
+        home: {
+          mobile: ['act:lang'],
+          tablet: ['act:tactics', 'act:lang'],
+          desktop: ['act:rulebook', 'act:guide'],
+        },
+      },
+    });
+    const loaded = loadAppSettings();
+    expect(resolvePageQuickPinsForDevice(loaded, 'home', 'mobile', homeDefaults)).toEqual([
+      'act:lang',
+    ]);
+    expect(resolvePageQuickPinsForDevice(loaded, 'home', 'tablet', homeDefaults)).toEqual([
+      'act:tactics',
+      'act:lang',
+    ]);
+    expect(resolvePageQuickPinsForDevice(loaded, 'home', 'desktop', homeDefaults)).toEqual([
+      'act:rulebook',
+      'act:guide',
+    ]);
+    expect(resolvePageQuickPinsForDevice(loaded, 'library', 'mobile', homeDefaults)).toEqual(
+      homeDefaults.mobile
+    );
   });
 });

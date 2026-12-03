@@ -17,6 +17,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
+import {
+  StudioMenuCategory,
+  StudioQuickAccessMenu,
+} from '../components/studio/StudioQuickAccessMenu';
+import { usePageQuickPins } from '../hooks/usePageQuickPins';
+import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
 import type {
   CloudAnalysisLevel,
   KifuGameKind,
@@ -191,11 +197,41 @@ const TAG_GROUP_ORDER: TagGroupId[] = [
 
 const FOLDER_SIDEBAR_STORAGE_KEY = 'joseki_tree_library_folder_sidebar_open';
 
+const LIBRARY_DEFAULT_QUICK_PINS: StudioQuickPinsByDevice = {
+  mobile: ['act:sync', 'act:trash', 'act:guide', 'act:settings'],
+  tablet: [
+    'act:import',
+    'act:new_pos',
+    'act:tag_dict',
+    'act:trash',
+    'act:sync',
+    'act:guide',
+    'act:settings',
+  ],
+  desktop: [
+    'act:import',
+    'act:new_pos',
+    'act:tag_dict',
+    'act:trash',
+    'act:sync',
+    'act:guide',
+    'act:settings',
+  ],
+};
+
 export const KifuLibraryPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const handleGoBack = useSmartBack('/');
   const { settings, openSettings } = useSettings();
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const {
+    pins: quickPins,
+    maxPins: maxQuickPins,
+    togglePin: handleToggleQuickPin,
+    reorderPins: handleReorderQuickPins,
+    resetPins: handleResetQuickPins,
+  } = usePageQuickPins('library', LIBRARY_DEFAULT_QUICK_PINS);
   const [searchParams, setSearchParams] = useSearchParams();
   const externalKifuDbHref = useMemo(() => {
     const raw = (settings.externalKifuDbUrl ?? '').trim();
@@ -1110,113 +1146,131 @@ export const KifuLibraryPage: React.FC = () => {
         subtitle={t('library_page.subtitle')}
         maxWidthClassName="max-w-[1440px]"
         className="z-20 px-4 sm:px-6 py-3"
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => setTagDictOpen(true)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-amber-300 hover:bg-slate-700 text-xs font-semibold transition flex items-center gap-1 whitespace-nowrap"
-              title={t('library_page.tag_dict_title')}
-              aria-label={t('library_page.tag_dict_title')}
-            >
-              <span>🏷️</span>
-              <span className="hidden md:inline">{t('library_page.tag_dict_button')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowTrash((prev) => !prev)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1 whitespace-nowrap ${
-                showTrash
-                  ? 'bg-rose-900/60 border-rose-500/60 text-rose-200'
-                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-              }`}
-              title={t('library_page.show_trash_title', 'ゴミ箱を表示')}
-              aria-label={t('library_page.show_trash_title', 'ゴミ箱を表示')}
-            >
-              <span>🗑️</span>
-              <span className="hidden md:inline">
-                {t('library_page.trash_btn', { count: trashCount, defaultValue: `ゴミ箱 (${trashCount})` })}
-              </span>
-            </button>
-            <Link
-              to="/studio"
-              className="hidden md:inline-flex px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold border border-slate-700 transition"
-            >
-              ✨ {t('nav.studio', '検討盤面')}
-            </Link>
-            <Link
-              to="/tactics"
-              className="hidden md:inline-flex px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
-            >
-              📁 {t('studio.header.tactics_library', '定跡一覧')}
-            </Link>
-            <Link
-              to="/players"
-              className="hidden md:inline-flex px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
-            >
-              🏯 {t('players_page.nav_label')}
-            </Link>
-            <Link
-              to="/studio?editPosition=new"
-              className="hidden md:inline-flex px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition"
-            >
-              ＋ {t('library_page.new_position_edit_btn')}
-            </Link>
-            <Link
-              to="/studio?library=true&tab=import"
-              className="hidden md:inline-flex px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold shadow transition"
-            >
-              📥 {t('library_page.import_kifu_btn')}
-            </Link>
-            {externalKifuDbHref && (
-              <a
-                href={externalKifuDbHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-xs font-semibold items-center gap-1 transition"
-                title={
-                  settings.externalKifuDbLabel?.trim() ||
-                  t('library_page.external_kifu_db_btn')
-                }
-              >
-                <span>🌐</span>
-                <span className="hidden xl:inline">
-                  {settings.externalKifuDbLabel?.trim() ||
-                    t('library_page.external_kifu_db_btn')}
-                </span>
-                <span>↗</span>
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={handleCloudSyncAndRefresh}
-              disabled={isCloudSyncing}
-              className="px-2.5 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-600/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
-              title={t('studio.kifu_mgmt.cloud_sync_title', 'クラウド最新解析結果を受信・同期して再読み込み')}
-            >
-              <span className={isCloudSyncing ? 'animate-spin' : ''}>🔄</span>
-              <span className="hidden sm:inline">{t('studio.kifu_mgmt.cloud_sync_btn', 'クラウド同期')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/guide/library')}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition"
-              title={t('guide.title')}
-              aria-label={t('guide.title')}
-            >
-              ❓
-            </button>
-            <button
-              type="button"
-              onClick={openSettings}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition"
-              title={t('settings.title')}
-              aria-label={t('settings.title')}
-            >
-              ⚙️
-            </button>
-          </>
-        }
+        actions={(() => {
+          const libraryMenuCategories: StudioMenuCategory[] = [
+            {
+              id: 'actions',
+              icon: '⚡',
+              label: t('page_menu.cat_actions'),
+              actions: [
+                {
+                  id: 'import',
+                  icon: '📥',
+                  label: t('library_page.import_kifu_btn'),
+                  onClick: () => navigate('/studio?library=true&tab=import'),
+                },
+                {
+                  id: 'new_pos',
+                  icon: '＋',
+                  label: t('library_page.new_position_edit_btn'),
+                  onClick: () => navigate('/studio?editPosition=new'),
+                },
+                {
+                  id: 'sync',
+                  icon: '🔄',
+                  label: t('studio.kifu_mgmt.cloud_sync_btn', 'クラウド同期'),
+                  tooltip: t(
+                    'studio.kifu_mgmt.cloud_sync_title',
+                    'クラウド最新解析結果を受信・同期して再読み込み'
+                  ),
+                  disabled: isCloudSyncing,
+                  onClick: () => {
+                    void handleCloudSyncAndRefresh();
+                  },
+                },
+                {
+                  id: 'tag_dict',
+                  icon: '🏷️',
+                  label: t('library_page.tag_dict_button'),
+                  tooltip: t('library_page.tag_dict_title'),
+                  onClick: () => setTagDictOpen(true),
+                },
+                {
+                  id: 'trash',
+                  icon: '🗑️',
+                  label: t('library_page.trash_btn', {
+                    count: trashCount,
+                    defaultValue: `ゴミ箱 (${trashCount})`,
+                  }),
+                  tooltip: t('library_page.show_trash_title', 'ゴミ箱を表示'),
+                  active: showTrash,
+                  onClick: () => setShowTrash((prev) => !prev),
+                },
+              ],
+            },
+            {
+              id: 'nav',
+              icon: '🧭',
+              label: t('page_menu.cat_nav'),
+              actions: [
+                {
+                  id: 'studio',
+                  icon: '✨',
+                  label: t('nav.studio', '検討盤面'),
+                  onClick: () => navigate('/studio'),
+                },
+                {
+                  id: 'tree',
+                  icon: '🌳',
+                  label: t('studio.header.view_tree'),
+                  onClick: () => navigate('/tree'),
+                },
+                {
+                  id: 'tactics',
+                  icon: '📁',
+                  label: t('studio.header.tactics_library', '定跡一覧'),
+                  onClick: () => navigate('/tactics'),
+                },
+                {
+                  id: 'players',
+                  icon: '🏯',
+                  label: t('players_page.nav_label'),
+                  onClick: () => navigate('/players'),
+                },
+                ...(externalKifuDbHref
+                  ? [
+                      {
+                        id: 'external_db',
+                        icon: '🌐',
+                        label:
+                          settings.externalKifuDbLabel?.trim() ||
+                          t('library_page.external_kifu_db_btn'),
+                        onClick: () => {
+                          window.open(externalKifuDbHref, '_blank', 'noopener,noreferrer');
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'guide',
+                  icon: '❓',
+                  label: t('guide.title'),
+                  onClick: () => navigate('/guide/library'),
+                },
+                {
+                  id: 'settings',
+                  icon: '⚙️',
+                  label: t('settings.title'),
+                  onClick: () => openSettings(),
+                },
+              ],
+            },
+          ];
+
+          return (
+            <StudioQuickAccessMenu
+              categories={libraryMenuCategories}
+              pins={quickPins}
+              maxPins={maxQuickPins}
+              menuTitle={t('page_menu.title')}
+              onTogglePin={handleToggleQuickPin}
+              onReorderPins={handleReorderQuickPins}
+              onResetPins={handleResetQuickPins}
+              isOpen={isHeaderMenuOpen}
+              onOpenChange={setIsHeaderMenuOpen}
+            />
+          );
+        })()}
       />
 
       {/* Main Content */}

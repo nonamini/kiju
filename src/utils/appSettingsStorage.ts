@@ -102,6 +102,7 @@ export interface AppSettings {
   externalKifuDbLabel?: string;
   studioQuickPins?: string[];
   studioQuickPinsByDevice?: StudioQuickPinsByDevice;
+  pageQuickPinsByDevice?: Record<string, StudioQuickPinsByDevice>;
   updatedAt: string; // ISO 8601
 }
 
@@ -138,6 +139,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     tablet: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.tablet],
     desktop: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.desktop],
   },
+  pageQuickPinsByDevice: {},
   updatedAt: new Date(0).toISOString(),
 };
 
@@ -189,6 +191,44 @@ export function resolveStudioQuickPinsForDevice(
     return settings.studioQuickPins.slice(0, max);
   }
   return [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE[device]].slice(0, max);
+}
+
+/**
+ * Resolves the active quick-access pin list for the given page key and device category.
+ */
+export function resolvePageQuickPinsForDevice(
+  settings: AppSettings,
+  pageKey: string,
+  device: DeviceCategory,
+  defaults: StudioQuickPinsByDevice
+): string[] {
+  const max = MAX_STUDIO_QUICK_PINS_BY_DEVICE[device];
+  const byDevice = settings.pageQuickPinsByDevice?.[pageKey]?.[device];
+  if (Array.isArray(byDevice)) {
+    return byDevice.slice(0, max);
+  }
+  return [...defaults[device]].slice(0, max);
+}
+
+function sanitizePageQuickPinsByDevice(
+  raw: unknown
+): Record<string, StudioQuickPinsByDevice> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const result: Record<string, StudioQuickPinsByDevice> = {};
+  for (const [pageKey, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!pageKey.trim() || !entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      continue;
+    }
+    const deviceRecord = entry as Partial<Record<DeviceCategory, unknown>>;
+    result[pageKey] = {
+      mobile: sanitizePinArray(deviceRecord.mobile, MAX_STUDIO_QUICK_PINS_BY_DEVICE.mobile, []),
+      tablet: sanitizePinArray(deviceRecord.tablet, MAX_STUDIO_QUICK_PINS_BY_DEVICE.tablet, []),
+      desktop: sanitizePinArray(deviceRecord.desktop, MAX_STUDIO_QUICK_PINS_BY_DEVICE.desktop, []),
+    };
+  }
+  return result;
 }
 
 /**
@@ -362,6 +402,7 @@ export function loadAppSettings(): AppSettings {
           : DEFAULT_APP_SETTINGS.externalKifuDbLabel,
       studioQuickPins: resolvedLegacyPins,
       studioQuickPinsByDevice: resolvedByDevice,
+      pageQuickPinsByDevice: sanitizePageQuickPinsByDevice(parsed.pageQuickPinsByDevice),
       updatedAt:
         typeof parsed.updatedAt === 'string' ? parsed.updatedAt : DEFAULT_APP_SETTINGS.updatedAt,
     };

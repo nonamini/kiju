@@ -9,6 +9,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 export const MAX_STUDIO_QUICK_PINS = 11;
@@ -53,6 +54,7 @@ export interface StudioQuickAccessMenuProps {
   categories: StudioMenuCategory[];
   pins: string[];
   maxPins?: number;
+  menuTitle?: string;
   onTogglePin: (pinId: string) => void;
   onReorderPins?: (nextPins: string[]) => void;
   onResetPins?: () => void;
@@ -64,6 +66,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
   categories,
   pins,
   maxPins = MAX_STUDIO_QUICK_PINS,
+  menuTitle,
   onTogglePin,
   onReorderPins,
   onResetPins,
@@ -427,14 +430,16 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
         {isOpen && !isReorderingPins && (
           <>
             <div
-              className="fixed inset-0 z-40 bg-slate-950/50 sm:bg-transparent"
+              className="hidden sm:block fixed inset-0 z-40"
               onClick={() => onOpenChange(false)}
             />
 
             {/* Desktop (sm+): 2-Column Mega-Menu */}
             <div className="hidden sm:flex flex-col absolute right-0 top-full mt-1.5 z-50 w-[460px] max-w-[92vw] rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden text-xs">
               <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 bg-slate-950/90">
-                <span className="font-bold text-slate-200">{t('studio_menu.title')}</span>
+                <span className="font-bold text-slate-200">
+                  {menuTitle ?? t('studio_menu.title')}
+                </span>
                 <div className="flex items-center gap-2 text-[11px] text-slate-400">
                   <span className="inline-flex items-center gap-1 text-amber-300/90 font-semibold">
                     <PinSvgIcon filled className="w-3 h-3" />
@@ -533,13 +538,20 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
               </div>
             </div>
 
-            {/* Mobile (< sm): Slide-up Bottom Sheet with Accordions */}
-            <div className="sm:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-t border-slate-700 bg-slate-900 shadow-2xl flex flex-col text-xs">
+            {/* Mobile (< sm): Slide-up Bottom Sheet with Accordions portaled outside backdrop-blur headers */}
+            {typeof document !== 'undefined'
+              ? createPortal(
+                  <>
+                    <div
+                      className="sm:hidden fixed inset-0 z-40 bg-slate-950/50"
+                      onClick={() => onOpenChange(false)}
+                    />
+                    <div className="sm:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-t border-slate-700 bg-slate-900 shadow-2xl flex flex-col text-xs">
               <div className="flex flex-col items-center pt-2 pb-2 px-4 border-b border-slate-800 shrink-0">
                 <div className="w-10 h-1 rounded-full bg-slate-700 mb-2" />
                 <div className="w-full flex items-center justify-between">
                   <span className="font-bold text-sm text-slate-100">
-                    {t('studio_menu.title')}
+                    {menuTitle ?? t('studio_menu.title')}
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-[11px] text-amber-300/90 font-semibold">
@@ -632,7 +644,11 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                   );
                 })}
               </div>
-            </div>
+                    </div>
+                  </>,
+                  document.body
+                )
+              : null}
           </>
         )}
       </div>
