@@ -11,10 +11,16 @@
  */
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
+import {
+  StudioMenuCategory,
+  StudioQuickAccessMenu,
+} from '../components/studio/StudioQuickAccessMenu';
+import { usePageQuickPins } from '../hooks/usePageQuickPins';
+import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
 import { TacticsCategory, TacticsNoteItem } from '../types/tacticsNote';
 import {
   loadTacticsItems,
@@ -41,12 +47,40 @@ import {
 
 type TacticsTab = 'all' | 'castles' | 'attacks' | 'custom';
 
+const TACTICS_DEFAULT_QUICK_PINS: StudioQuickPinsByDevice = {
+  mobile: ['act:new_note', 'act:sync', 'act:guide', 'act:settings'],
+  tablet: [
+    'act:new_note',
+    'act:snippet',
+    'act:share',
+    'act:sync',
+    'act:guide',
+    'act:settings',
+  ],
+  desktop: [
+    'act:new_note',
+    'act:snippet',
+    'act:share',
+    'act:sync',
+    'act:guide',
+    'act:settings',
+  ],
+};
+
 export const TacticsIndexPage: React.FC = () => {
   const navigate = useNavigate();
   const handleGoBack = useSmartBack('/');
   const { t } = useTranslation();
   const { user } = useAuth();
   const { openSettings } = useSettings();
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const {
+    pins: quickPins,
+    maxPins: maxQuickPins,
+    togglePin: handleToggleQuickPin,
+    reorderPins: handleReorderQuickPins,
+    resetPins: handleResetQuickPins,
+  } = usePageQuickPins('tactics', TACTICS_DEFAULT_QUICK_PINS);
   const activeUid = user?.uid ?? auth?.currentUser?.uid;
   const [activeTab, setActiveTab] = useState<TacticsTab>('all');
   const [tacticsList, setTacticsList] = useState<TacticsNoteItem[]>(() => loadTacticsItems());
@@ -214,85 +248,102 @@ export const TacticsIndexPage: React.FC = () => {
         alwaysShowSubtitle
         maxWidthClassName="max-w-6xl"
         className="bg-slate-950/85 px-4 sm:px-6 py-3"
-        actions={
-          <>
-            <Link
-              to="/studio"
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold border border-slate-700 transition flex items-center gap-1"
-            >
-              ✨ <span>{t('nav.studio', '検討盤面')}</span>
-            </Link>
-            <Link
-              to="/library"
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition flex items-center gap-1"
-            >
-              📚 <span>{t('library_page.nav_label', 'ライブラリ')}</span>
-            </Link>
-            <Link
-              to="/players"
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition flex items-center gap-1"
-            >
-              🏯 <span>{t('player_analysis.title', '棋士図鑑')}</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => void handleCloudSync()}
-              disabled={isCloudSyncing}
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-600/40 text-emerald-300 text-xs font-semibold flex items-center gap-1 transition disabled:opacity-50"
-              title={t('studio.kifu_mgmt.cloud_sync_title', 'クラウド同期')}
-            >
-              <span className={isCloudSyncing ? 'animate-spin' : ''}>🔄</span>
-              <span className="hidden sm:inline">{t('studio.kifu_mgmt.cloud_sync_btn', 'クラウド同期')}</span>
-            </button>
-            <span className="h-4 w-px bg-slate-800 mx-0.5 hidden sm:inline" />
-            <button
-              type="button"
-              onClick={handleOpenNewNoteModal}
-              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold transition flex items-center gap-1 shadow-sm"
-            >
-              ＋ {t('tactics.btn_new_note')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsSnippetModalOpen(true)}
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition flex items-center gap-1 border border-slate-700"
-            >
-              📋 {t('tactics.btn_kif_snippet', 'KIF取込')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsShareModalOpen(true)}
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition flex items-center gap-1 border border-slate-700"
-            >
-              🌐 {t('tactics.share_btn', '共有')}
-            </button>
-            <button
-              type="button"
-              onClick={handleResetDefaults}
-              className="px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 text-xs transition"
-              title={t('rulebook.btn_reset_samples', '初期化')}
-            >
-              ⚙️
-            </button>
-            <Link
-              to="/guide/tactics"
-              className="px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
-              title={t('guide.title')}
-              aria-label={t('guide.title')}
-            >
-              ❓
-            </Link>
-            <button
-              type="button"
-              onClick={openSettings}
-              className="px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
-              title={t('settings.title')}
-              aria-label={t('settings.title')}
-            >
-              ⚙️
-            </button>
-          </>
-        }
+        actions={(() => {
+          const tacticsMenuCategories: StudioMenuCategory[] = [
+            {
+              id: 'actions',
+              icon: '⚡',
+              label: t('page_menu.cat_actions'),
+              actions: [
+                {
+                  id: 'new_note',
+                  icon: '＋',
+                  label: t('tactics.btn_new_note'),
+                  onClick: handleOpenNewNoteModal,
+                },
+                {
+                  id: 'snippet',
+                  icon: '📋',
+                  label: t('tactics.btn_kif_snippet', 'KIF取込'),
+                  onClick: () => setIsSnippetModalOpen(true),
+                },
+                {
+                  id: 'share',
+                  icon: '🌐',
+                  label: t('tactics.share_btn', '共有'),
+                  onClick: () => setIsShareModalOpen(true),
+                },
+                {
+                  id: 'sync',
+                  icon: '🔄',
+                  label: t('studio.kifu_mgmt.cloud_sync_btn', 'クラウド同期'),
+                  tooltip: t('studio.kifu_mgmt.cloud_sync_title', 'クラウド同期'),
+                  disabled: isCloudSyncing,
+                  onClick: () => {
+                    void handleCloudSync();
+                  },
+                },
+                {
+                  id: 'reset',
+                  icon: '♻️',
+                  label: t('rulebook.btn_reset_samples', '初期化'),
+                  onClick: handleResetDefaults,
+                },
+              ],
+            },
+            {
+              id: 'nav',
+              icon: '🧭',
+              label: t('page_menu.cat_nav'),
+              actions: [
+                {
+                  id: 'studio',
+                  icon: '✨',
+                  label: t('nav.studio', '検討盤面'),
+                  onClick: () => navigate('/studio'),
+                },
+                {
+                  id: 'library',
+                  icon: '📚',
+                  label: t('library_page.nav_label', 'ライブラリ'),
+                  onClick: () => navigate('/library'),
+                },
+                {
+                  id: 'players',
+                  icon: '🏯',
+                  label: t('player_analysis.title', '棋士図鑑'),
+                  onClick: () => navigate('/players'),
+                },
+                {
+                  id: 'guide',
+                  icon: '❓',
+                  label: t('guide.title'),
+                  onClick: () => navigate('/guide/tactics'),
+                },
+                {
+                  id: 'settings',
+                  icon: '⚙️',
+                  label: t('settings.title'),
+                  onClick: () => openSettings(),
+                },
+              ],
+            },
+          ];
+
+          return (
+            <StudioQuickAccessMenu
+              categories={tacticsMenuCategories}
+              pins={quickPins}
+              maxPins={maxQuickPins}
+              menuTitle={t('page_menu.title')}
+              onTogglePin={handleToggleQuickPin}
+              onReorderPins={handleReorderQuickPins}
+              onResetPins={handleResetQuickPins}
+              isOpen={isHeaderMenuOpen}
+              onOpenChange={setIsHeaderMenuOpen}
+            />
+          );
+        })()}
       />
 
       {/* Main Container */}

@@ -45,6 +45,18 @@ import type { MatchRecord } from '../types/match';
 import type { ShogiPlayerProfile } from '../types/player';
 import type { SRSReviewCard } from '../types/srs';
 import { usePwaInstallPrompt } from '../hooks/usePwaInstallPrompt';
+import {
+  StudioMenuCategory,
+  StudioQuickAccessMenu,
+} from '../components/studio/StudioQuickAccessMenu';
+import { usePageQuickPins } from '../hooks/usePageQuickPins';
+import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
+
+const HOME_DEFAULT_QUICK_PINS: StudioQuickPinsByDevice = {
+  mobile: ['act:guide', 'act:lang', 'act:settings'],
+  tablet: ['act:tactics', 'act:rulebook', 'act:guide', 'act:lang', 'act:settings'],
+  desktop: ['act:tactics', 'act:rulebook', 'act:guide', 'act:lang', 'act:settings'],
+};
 
 export const HomePage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -52,6 +64,14 @@ export const HomePage: React.FC = () => {
   const { openSettings, updateSettings } = useSettings();
   const { canInstall, isIosManualInstall, promptInstall } = usePwaInstallPrompt();
   const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const {
+    pins: quickPins,
+    maxPins: maxQuickPins,
+    togglePin: handleToggleQuickPin,
+    reorderPins: handleReorderQuickPins,
+    resetPins: handleResetQuickPins,
+  } = usePageQuickPins('home', HOME_DEFAULT_QUICK_PINS);
 
   const [lastSession, setLastSession] = useState<StudioLastSession | null>(null);
   const [allGames, setAllGames] = useState<SavedStudioGame[]>([]);
@@ -233,7 +253,7 @@ export const HomePage: React.FC = () => {
         }
         subtitle={t('home.badge')}
         actions={
-          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {canInstall && (
               <button
                 type="button"
@@ -259,74 +279,93 @@ export const HomePage: React.FC = () => {
                 <span className="hidden sm:inline">{t('home.install_pwa_btn')}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => navigate('/tactics')}
-              className="px-2 sm:px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-600/90 hover:bg-amber-500 text-slate-950 font-bold transition flex items-center gap-1.5 shadow shrink-0 whitespace-nowrap"
-            >
-              <span>📚</span>
-              <span className="hidden sm:inline">{t('home.tactics_notebook_btn', '定跡ノート')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/rulebook')}
-              className="px-2 sm:px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition flex items-center gap-1.5 shadow shrink-0 whitespace-nowrap"
-            >
-              <span>📖</span>
-              <span className="hidden sm:inline">{t('home.open_rulebook')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/guide')}
-              className="px-2 sm:px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition flex items-center gap-1.5 shadow shrink-0 whitespace-nowrap"
-              title={t('guide.title')}
-            >
-              <span>❓</span>
-              <span className="hidden sm:inline">{t('home.open_guide')}</span>
-            </button>
+            {(() => {
+              const homeMenuCategories: StudioMenuCategory[] = [
+                {
+                  id: 'actions',
+                  icon: '⚡',
+                  label: t('page_menu.cat_actions'),
+                  actions: [
+                    {
+                      id: 'tactics',
+                      icon: '📚',
+                      label: t('home.tactics_notebook_btn', '定跡ノート'),
+                      onClick: () => navigate('/tactics'),
+                    },
+                    {
+                      id: 'rulebook',
+                      icon: '📖',
+                      label: t('home.open_rulebook'),
+                      onClick: () => navigate('/rulebook'),
+                    },
+                    {
+                      id: 'lang',
+                      icon: '🌐',
+                      label: t('page_menu.toggle_lang'),
+                      keepOpenOnClick: true,
+                      onClick: toggleLanguage,
+                    },
+                    {
+                      id: 'settings',
+                      icon: '⚙️',
+                      label: t('settings.title'),
+                      onClick: () => openSettings(),
+                    },
+                  ],
+                },
+                {
+                  id: 'nav',
+                  icon: '🧭',
+                  label: t('page_menu.cat_nav'),
+                  actions: [
+                    {
+                      id: 'studio',
+                      icon: '✨',
+                      label: t('nav.studio'),
+                      onClick: () => navigate('/studio'),
+                    },
+                    {
+                      id: 'library',
+                      icon: '📚',
+                      label: t('library_page.nav_label'),
+                      onClick: () => navigate('/library'),
+                    },
+                    {
+                      id: 'tree',
+                      icon: '🌳',
+                      label: t('studio.header.view_tree'),
+                      onClick: () => navigate('/tree'),
+                    },
+                    {
+                      id: 'players',
+                      icon: '🏯',
+                      label: t('players_page.nav_label'),
+                      onClick: () => navigate('/players'),
+                    },
+                    {
+                      id: 'guide',
+                      icon: '❓',
+                      label: t('guide.title'),
+                      onClick: () => navigate('/guide'),
+                    },
+                  ],
+                },
+              ];
 
-            <div
-              className="inline-flex items-center rounded-lg bg-slate-900 border border-slate-700 p-0.5 text-[11px] font-bold shrink-0"
-              role="group"
-              aria-label={t('common.language')}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  if (!i18n.language?.startsWith('ja')) toggleLanguage();
-                }}
-                className={`px-1.5 sm:px-2 py-1 rounded-md transition whitespace-nowrap ${
-                  i18n.language?.startsWith('ja')
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <span className="sm:hidden">JA</span>
-                <span className="hidden sm:inline">日本語</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (i18n.language?.startsWith('ja')) toggleLanguage();
-                }}
-                className={`px-1.5 sm:px-2 py-1 rounded-md font-mono transition whitespace-nowrap ${
-                  !i18n.language?.startsWith('ja')
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                EN
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={openSettings}
-              className="px-2 sm:px-2.5 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition shrink-0"
-              title={t('settings.title')}
-            >
-              ⚙️
-            </button>
+              return (
+                <StudioQuickAccessMenu
+                  categories={homeMenuCategories}
+                  pins={quickPins}
+                  maxPins={maxQuickPins}
+                  menuTitle={t('page_menu.title')}
+                  onTogglePin={handleToggleQuickPin}
+                  onReorderPins={handleReorderQuickPins}
+                  onResetPins={handleResetQuickPins}
+                  isOpen={isHeaderMenuOpen}
+                  onOpenChange={setIsHeaderMenuOpen}
+                />
+              );
+            })()}
           </div>
         }
       />

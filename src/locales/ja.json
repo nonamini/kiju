@@ -3064,6 +3064,12 @@
     "reorder_done_btn": "完了",
     "reorder_pins_hint": "ドラッグまたはタップで並び替え"
   },
+  "page_menu": {
+    "title": "メニュー・ピン留め",
+    "cat_actions": "操作",
+    "cat_nav": "移動・ガイド",
+    "toggle_lang": "言語切替 (JA/EN)"
+  },
   "kifu": {
     "bulk_folder_preserve": "元フォルダの階層構造を仮想フォルダとして維持",
     "bulk_folder_infer": "フォルダ名からタグ・棋譜種別（プロ/自戦/研究等）を自動推定"

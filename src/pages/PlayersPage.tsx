@@ -8,10 +8,17 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
+import { useSettings } from '../contexts/SettingsContext';
+import { usePageQuickPins } from '../hooks/usePageQuickPins';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
+import {
+  StudioMenuCategory,
+  StudioQuickAccessMenu,
+} from '../components/studio/StudioQuickAccessMenu';
+import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
 import type { PlayerCategory, ShogiPlayerProfile } from '../types/player';
 import type { KifuRecord } from '../types/kifuRecord';
 import { auth } from '../services/firebase';
@@ -54,9 +61,39 @@ import {
   savePlayerMyFilter,
 } from '../utils/myFilterStorage';
 
+const PLAYERS_DEFAULT_QUICK_PINS: StudioQuickPinsByDevice = {
+  mobile: ['act:add', 'act:trash', 'act:guide', 'act:settings'],
+  tablet: [
+    'act:add',
+    'act:dedup',
+    'act:ai_fix',
+    'act:trash',
+    'act:guide',
+    'act:settings',
+  ],
+  desktop: [
+    'act:add',
+    'act:dedup',
+    'act:ai_fix',
+    'act:trash',
+    'act:guide',
+    'act:settings',
+  ],
+};
+
 export const PlayersPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const handleGoBack = useSmartBack('/');
+  const { openSettings } = useSettings();
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const {
+    pins: quickPins,
+    maxPins: maxQuickPins,
+    togglePin: handleToggleQuickPin,
+    reorderPins: handleReorderQuickPins,
+    resetPins: handleResetQuickPins,
+  } = usePageQuickPins('players', PLAYERS_DEFAULT_QUICK_PINS);
 
   const [profiles, setProfiles] = useState<ShogiPlayerProfile[]>(() =>
     loadPlayerProfiles()
@@ -416,82 +453,109 @@ export const PlayersPage: React.FC = () => {
         subtitle={t('players_page.subtitle')}
         maxWidthClassName="max-w-[1440px]"
         className="z-20 px-4 sm:px-6 py-3"
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => setIsDedupOpen(true)}
-              className="px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900 text-amber-300 text-xs font-semibold border border-amber-600/40 transition flex items-center gap-1"
-              title={t('players_page.dedup_btn', '重複整理')}
-            >
-              <span>🔍</span>
-              <span>{t('players_page.dedup_btn', '重複整理')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowTrash((prev) => !prev)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                showTrash
-                  ? 'bg-rose-900/60 border-rose-500/60 text-rose-200'
-                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-              }`}
-              title={t('players_page.show_trash_title', 'ゴミ箱を表示')}
-            >
-              🗑️ {t('players_page.trash_btn', { count: trashCount, defaultValue: `ゴミ箱 (${trashCount})` })}
-            </button>
-            <button
-              type="button"
-              onClick={handleAutoFixAi}
-              className="px-2.5 py-1.5 rounded-lg bg-sky-950/70 hover:bg-sky-900 text-sky-300 text-xs font-semibold border border-sky-500/40 transition"
-            >
-              🤖 {t('players_page.ai_fix_btn')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (isFormOpen && !editingId) {
-                  resetForm();
-                } else {
-                  setEditingId(null);
-                  setFormName('');
-                  setFormCategory('pro');
-                  setFormTitle('');
-                  setFormNote('');
-                  setIsFormOpen(true);
-                }
-              }}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold shadow transition"
-            >
-              ＋ {t('players_page.add_btn')}
-            </button>
-            <Link
-              to="/studio"
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold border border-slate-700 transition"
-            >
-              ✨ {t('nav.studio', '検討盤面')}
-            </Link>
-            <Link
-              to="/tactics"
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
-            >
-              📁 {t('studio.header.tactics_library', '定跡一覧')}
-            </Link>
-            <Link
-              to="/library"
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition"
-            >
-              📚 {t('library_page.nav_label')}
-            </Link>
-            <Link
-              to="/guide/library"
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition"
-              title={t('guide.title')}
-              aria-label={t('guide.title')}
-            >
-              ❓
-            </Link>
-          </>
-        }
+        actions={(() => {
+          const playersMenuCategories: StudioMenuCategory[] = [
+            {
+              id: 'actions',
+              icon: '⚡',
+              label: t('page_menu.cat_actions'),
+              actions: [
+                {
+                  id: 'add',
+                  icon: '＋',
+                  label: t('players_page.add_btn'),
+                  active: isFormOpen && !editingId,
+                  onClick: () => {
+                    if (isFormOpen && !editingId) {
+                      resetForm();
+                    } else {
+                      setEditingId(null);
+                      setFormName('');
+                      setFormCategory('pro');
+                      setFormTitle('');
+                      setFormNote('');
+                      setIsFormOpen(true);
+                    }
+                  },
+                },
+                {
+                  id: 'dedup',
+                  icon: '🔍',
+                  label: t('players_page.dedup_btn', '重複整理'),
+                  onClick: () => setIsDedupOpen(true),
+                },
+                {
+                  id: 'ai_fix',
+                  icon: '🤖',
+                  label: t('players_page.ai_fix_btn'),
+                  onClick: handleAutoFixAi,
+                },
+                {
+                  id: 'trash',
+                  icon: '🗑️',
+                  label: t('players_page.trash_btn', {
+                    count: trashCount,
+                    defaultValue: `ゴミ箱 (${trashCount})`,
+                  }),
+                  tooltip: t('players_page.show_trash_title', 'ゴミ箱を表示'),
+                  active: showTrash,
+                  onClick: () => setShowTrash((prev) => !prev),
+                },
+              ],
+            },
+            {
+              id: 'nav',
+              icon: '🧭',
+              label: t('page_menu.cat_nav'),
+              actions: [
+                {
+                  id: 'studio',
+                  icon: '✨',
+                  label: t('nav.studio', '検討盤面'),
+                  onClick: () => navigate('/studio'),
+                },
+                {
+                  id: 'tactics',
+                  icon: '📁',
+                  label: t('studio.header.tactics_library', '定跡一覧'),
+                  onClick: () => navigate('/tactics'),
+                },
+                {
+                  id: 'library',
+                  icon: '📚',
+                  label: t('library_page.nav_label'),
+                  onClick: () => navigate('/library'),
+                },
+                {
+                  id: 'guide',
+                  icon: '❓',
+                  label: t('guide.title'),
+                  onClick: () => navigate('/guide/library'),
+                },
+                {
+                  id: 'settings',
+                  icon: '⚙️',
+                  label: t('settings.title'),
+                  onClick: () => openSettings(),
+                },
+              ],
+            },
+          ];
+
+          return (
+            <StudioQuickAccessMenu
+              categories={playersMenuCategories}
+              pins={quickPins}
+              maxPins={maxQuickPins}
+              menuTitle={t('page_menu.title')}
+              onTogglePin={handleToggleQuickPin}
+              onReorderPins={handleReorderQuickPins}
+              onResetPins={handleResetQuickPins}
+              isOpen={isHeaderMenuOpen}
+              onOpenChange={setIsHeaderMenuOpen}
+            />
+          );
+        })()}
       />
 
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4">

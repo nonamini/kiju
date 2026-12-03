@@ -3061,6 +3061,12 @@
     "reorder_done_btn": "Done",
     "reorder_pins_hint": "Drag or tap to reorder"
   },
+  "page_menu": {
+    "title": "Menu & Quick Pins",
+    "cat_actions": "Actions",
+    "cat_nav": "Navigate & Guide",
+    "toggle_lang": "Language (JA/EN)"
+  },
   "kifu": {
     "bulk_folder_preserve": "Preserve source directory structure as virtual folders",
     "bulk_folder_infer": "Auto-infer tags & game kind from folder names"

@@ -53,6 +53,7 @@ export interface StudioQuickAccessMenuProps {
   categories: StudioMenuCategory[];
   pins: string[];
   maxPins?: number;
+  menuTitle?: string;
   onTogglePin: (pinId: string) => void;
   onReorderPins?: (nextPins: string[]) => void;
   onResetPins?: () => void;
@@ -64,6 +65,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
   categories,
   pins,
   maxPins = MAX_STUDIO_QUICK_PINS,
+  menuTitle,
   onTogglePin,
   onReorderPins,
   onResetPins,
@@ -434,7 +436,9 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
             {/* Desktop (sm+): 2-Column Mega-Menu */}
             <div className="hidden sm:flex flex-col absolute right-0 top-full mt-1.5 z-50 w-[460px] max-w-[92vw] rounded-xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden text-xs">
               <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 bg-slate-950/90">
-                <span className="font-bold text-slate-200">{t('studio_menu.title')}</span>
+                <span className="font-bold text-slate-200">
+                  {menuTitle ?? t('studio_menu.title')}
+                </span>
                 <div className="flex items-center gap-2 text-[11px] text-slate-400">
                   <span className="inline-flex items-center gap-1 text-amber-300/90 font-semibold">
                     <PinSvgIcon filled className="w-3 h-3" />
@@ -539,7 +543,7 @@ export const StudioQuickAccessMenu: React.FC<StudioQuickAccessMenuProps> = ({
                 <div className="w-10 h-1 rounded-full bg-slate-700 mb-2" />
                 <div className="w-full flex items-center justify-between">
                   <span className="font-bold text-sm text-slate-100">
-                    {t('studio_menu.title')}
+                    {menuTitle ?? t('studio_menu.title')}
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-[11px] text-amber-300/90 font-semibold">
