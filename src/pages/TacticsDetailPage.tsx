@@ -16,6 +16,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
+import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { TacticsNoteBlock, TacticsNoteItem } from '../types/tacticsNote';
 import {
   getTacticsItemById,
@@ -208,92 +209,73 @@ export const TacticsDetailPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col pb-12">
-      {/* Top Header Bar */}
-      <header className="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 shrink-0">
+      <PageHeaderShell
+        onBack={handleGoBack}
+        title={item.title}
+        titleClassName="text-sm sm:text-lg font-bold text-amber-300 max-w-full sm:max-w-md"
+        className="bg-slate-900/90 backdrop-blur-md px-3 sm:px-4 py-2.5 sm:py-3"
+        innerClassName="gap-2"
+        titleBadge={
+          <>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-200 border border-slate-700">
+              📂 {inferTacticsHierarchyGroup(item)}
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-950/80 text-amber-300 border border-amber-800/80">
+              {item.tag}
+            </span>
+            {item.isCustom && (
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-800">
+                {t('tactics.custom_badge', 'カスタム')}
+              </span>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {/* View / Edit Lock Toggle */}
             <button
               type="button"
-              onClick={handleGoBack}
-              className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors text-xs font-medium flex items-center gap-1"
-              title={t('common.back')}
+              onClick={() => {
+                setIsEditMode((prev) => {
+                  if (prev) setIsEditingMeta(false);
+                  return !prev;
+                });
+              }}
+              className={`hidden md:inline-flex px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors items-center gap-1 border ${
+                isEditMode
+                  ? 'bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border-emerald-500/50'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+              }`}
             >
-              ← <span>{t('common.back')}</span>
+              <span>{isEditMode ? '✏️' : '🔒'}</span>
+              <span>
+                {isEditMode
+                  ? t('tactics.mode_editing')
+                  : t('tactics.mode_view_locked')}
+              </span>
             </button>
-            <Link
-              to="/"
-              title={t('common.home')}
-              aria-label={t('common.home')}
-              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors text-xs"
+
+            {/* Share Modal Trigger */}
+            <button
+              onClick={() => setIsShareModalOpen(true)}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors flex items-center gap-1"
+              title={t('tactics.share_export_title', '共有・書き出し')}
             >
-              🏠
-            </Link>
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <h1 className="text-sm sm:text-lg font-bold text-amber-300 truncate max-w-full sm:max-w-md">
-                {item.title}
-              </h1>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-200 border border-slate-700">
-                📂 {inferTacticsHierarchyGroup(item)}
-              </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-950/80 text-amber-300 border border-amber-800/80">
-                {item.tag}
-              </span>
-              {item.isCustom && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-800">
-                  {t('tactics.custom_badge', 'カスタム')}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
+              <span>🌐</span>
+              <span className="hidden sm:inline">{t('tactics.share_btn', '共有')}</span>
+            </button>
 
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2">
-          {/* View / Edit Lock Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsEditMode((prev) => {
-                if (prev) setIsEditingMeta(false);
-                return !prev;
-              });
-            }}
-            className={`hidden md:inline-flex px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors items-center gap-1 border ${
-              isEditMode
-                ? 'bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border-emerald-500/50'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-            }`}
-          >
-            <span>{isEditMode ? '✏️' : '🔒'}</span>
-            <span>
-              {isEditMode
-                ? t('tactics.mode_editing')
-                : t('tactics.mode_view_locked')}
-            </span>
-          </button>
-
-          {/* Share Modal Trigger */}
-          <button
-            onClick={() => setIsShareModalOpen(true)}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors flex items-center gap-1"
-            title={t('tactics.share_export_title', '共有・書き出し')}
-          >
-            <span>🌐</span>
-            <span className="hidden sm:inline">{t('tactics.share_btn', '共有')}</span>
-          </button>
-
-          {/* Studio Link Button */}
-          <button
-            onClick={() => handleOpenInStudio(item)}
-            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shadow"
-          >
-            <span>🔬</span>
-            <span className="hidden sm:inline">{t('tactics.open_in_studio', '検討盤面で開く')}</span>
-          </button>
-        </div>
-      </header>
+            {/* Studio Link Button */}
+            <button
+              onClick={() => handleOpenInStudio(item)}
+              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shadow"
+            >
+              <span>🔬</span>
+              <span className="hidden sm:inline">{t('tactics.open_in_studio', '検討盤面で開く')}</span>
+            </button>
+          </>
+        }
+      />
 
       {/* Main Content Area: Responsive Compact View */}
       <main className="max-w-6xl w-full mx-auto p-2 sm:p-4 flex flex-col gap-3">

@@ -14,6 +14,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
+import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { TacticsCategory, TacticsNoteItem } from '../types/tacticsNote';
 import {
   loadTacticsItems,
@@ -205,38 +206,16 @@ export const TacticsIndexPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans pb-12">
-      {/* Header */}
-      <header className="sticky top-0 z-30 bg-slate-950/85 backdrop-blur border-b border-slate-800 px-4 sm:px-6 py-3">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleGoBack}
-                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition text-xs flex items-center gap-1"
-              >
-                ← <span>{t('common.back')}</span>
-              </button>
-              <Link
-                to="/"
-                title={t('common.home')}
-                aria-label={t('common.home')}
-                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition text-xs"
-              >
-                🏠
-              </Link>
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold text-amber-300">
-                {t('tactics.title', '定跡・手筋研究ノート')}
-              </h1>
-              <p className="text-[11px] text-slate-400">
-                多分岐ツリー・囲い・攻め筋のコレクションと手筋解説ノート
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <PageHeaderShell
+        onBack={handleGoBack}
+        title={t('tactics.title', '定跡・手筋研究ノート')}
+        titleClassName="text-base sm:text-lg font-bold text-amber-300"
+        subtitle={t('tactics.subtitle_short', '多分岐ツリー・囲い・攻め筋のコレクションと手筋解説ノート')}
+        alwaysShowSubtitle
+        maxWidthClassName="max-w-6xl"
+        className="bg-slate-950/85 px-4 sm:px-6 py-3"
+        actions={
+          <>
             <Link
               to="/studio"
               className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold border border-slate-700 transition flex items-center gap-1"
@@ -312,9 +291,9 @@ export const TacticsIndexPage: React.FC = () => {
             >
               ⚙️
             </button>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {/* Main Container */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
