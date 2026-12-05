@@ -2155,6 +2155,8 @@
     "tag_group_study": "研究・目的",
     "tag_group_custom": "カスタム",
     "bulk_selected": "{{count}}件選択中",
+    "select_mode_btn": "選択",
+    "select_mode_done_btn": "選択終了",
     "bulk_select_all_filtered": "絞り込み結果すべて選択 ({{count}}件)",
     "bulk_clear_selection": "選択解除",
     "bulk_tag_placeholder": "タグを選択...",

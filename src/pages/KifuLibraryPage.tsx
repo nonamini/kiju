@@ -300,6 +300,16 @@ export const KifuLibraryPage: React.FC = () => {
     () => loadAppSettings().libraryDefaultSortDirection ?? 'desc'
   );
   const isMobile = useIsMobile();
+  const [isMobileSelectMode, setIsMobileSelectMode] = useState<boolean>(false);
+  const showSelectionControls = !isMobile || isMobileSelectMode;
+  const handleToggleMobileSelectMode = () => {
+    setIsMobileSelectMode((prev) => {
+      if (prev) {
+        setSelectedIds(new Set());
+      }
+      return !prev;
+    });
+  };
   const [viewMode, setViewMode] = useState<LibraryViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'card' : 'table'
   );
@@ -1258,17 +1268,28 @@ export const KifuLibraryPage: React.FC = () => {
           ];
 
           return (
-            <StudioQuickAccessMenu
-              categories={libraryMenuCategories}
-              pins={quickPins}
-              maxPins={maxQuickPins}
-              menuTitle={t('page_menu.title')}
-              onTogglePin={handleToggleQuickPin}
-              onReorderPins={handleReorderQuickPins}
-              onResetPins={handleResetQuickPins}
-              isOpen={isHeaderMenuOpen}
-              onOpenChange={setIsHeaderMenuOpen}
-            />
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/studio?library=true&tab=import')}
+                className="px-2.5 sm:px-3 py-1.5 h-8 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold shadow transition flex items-center gap-1 whitespace-nowrap"
+                title={t('library_page.import_kifu_btn')}
+              >
+                <span>📥</span>
+                <span className="hidden sm:inline">{t('library_page.import_kifu_btn')}</span>
+              </button>
+              <StudioQuickAccessMenu
+                categories={libraryMenuCategories}
+                pins={quickPins}
+                maxPins={maxQuickPins}
+                menuTitle={t('page_menu.title')}
+                onTogglePin={handleToggleQuickPin}
+                onReorderPins={handleReorderQuickPins}
+                onResetPins={handleResetQuickPins}
+                isOpen={isHeaderMenuOpen}
+                onOpenChange={setIsHeaderMenuOpen}
+              />
+            </div>
           );
         })()}
       />
@@ -1593,6 +1614,25 @@ export const KifuLibraryPage: React.FC = () => {
               </button>
             </div>
 
+            {isMobile && (
+              <button
+                type="button"
+                onClick={handleToggleMobileSelectMode}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition flex items-center gap-1 whitespace-nowrap ${
+                  isMobileSelectMode
+                    ? 'bg-amber-600/20 border-amber-400 text-amber-200'
+                    : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                }`}
+              >
+                <span>{isMobileSelectMode ? '✓' : '☑️'}</span>
+                <span>
+                  {isMobileSelectMode
+                    ? t('library_page.select_mode_done_btn')
+                    : t('library_page.select_mode_btn')}
+                </span>
+              </button>
+            )}
+
             {/* Filtered / Folder ZIP Export */}
             <div className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5">
               <select
@@ -1682,7 +1722,7 @@ export const KifuLibraryPage: React.FC = () => {
         </section>
 
         {/* Bulk Action Bar (Issue #68) */}
-        {selectedIds.size > 0 && (
+        {showSelectionControls && selectedIds.size > 0 && (
           <section
             data-testid="bulk-action-bar"
             className="rounded-xl border border-amber-500/40 bg-amber-950/20 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
@@ -1915,13 +1955,15 @@ export const KifuLibraryPage: React.FC = () => {
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(rec.id)}
-                      onChange={() => toggleSelectOne(rec.id)}
-                      aria-label={rec.title}
-                      className="mt-1 rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500 cursor-pointer"
-                    />
+                    {showSelectionControls && (
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(rec.id)}
+                        onChange={() => toggleSelectOne(rec.id)}
+                        aria-label={rec.title}
+                        className="mt-1 rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500 cursor-pointer"
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <button
                         type="button"
@@ -2093,17 +2135,19 @@ export const KifuLibraryPage: React.FC = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
-                  <th className="px-3 py-3 text-center w-8">
-                    <input
-                      type="checkbox"
-                      checked={allPageSelected}
-                      onChange={toggleSelectPage}
-                      aria-label={t('library_page.bulk_select_all_filtered', {
-                        count: pagedRecords.length,
-                      })}
-                      className="rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500 cursor-pointer"
-                    />
-                  </th>
+                  {showSelectionControls && (
+                    <th className="px-3 py-3 text-center w-8">
+                      <input
+                        type="checkbox"
+                        checked={allPageSelected}
+                        onChange={toggleSelectPage}
+                        aria-label={t('library_page.bulk_select_all_filtered', {
+                          count: pagedRecords.length,
+                        })}
+                        className="rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500 cursor-pointer"
+                      />
+                    </th>
+                  )}
                   <th className="px-2 py-2.5 text-center w-8">★</th>
                   <th
                     className="px-2.5 py-2.5 cursor-pointer hover:text-slate-200 select-none whitespace-nowrap"
@@ -2146,15 +2190,17 @@ export const KifuLibraryPage: React.FC = () => {
                     key={rec.id}
                     className="hover:bg-slate-800/40 transition-colors"
                   >
-                    <td className="px-2 py-2.5 text-center">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(rec.id)}
-                        onChange={() => toggleSelectOne(rec.id)}
-                        aria-label={rec.title}
-                        className="rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500 cursor-pointer"
-                      />
-                    </td>
+                    {showSelectionControls && (
+                      <td className="px-2 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(rec.id)}
+                          onChange={() => toggleSelectOne(rec.id)}
+                          aria-label={rec.title}
+                          className="rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500 cursor-pointer"
+                        />
+                      </td>
+                    )}
                     <td className="px-2 py-2.5 text-center">
                       <button
                         type="button"
