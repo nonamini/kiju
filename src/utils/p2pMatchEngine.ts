@@ -62,6 +62,8 @@ export type P2pConnectionState =
 
 const SIGNAL_PREFIX_COMPRESSED = 'p2p1z:';
 const SIGNAL_PREFIX_PLAIN = 'p2p1p:';
+const SIGNAL_PREFIX_V2_COMPRESSED = 'p2p2z:';
+const SIGNAL_PREFIX_V2_PLAIN = 'p2p2p:';
 const DATA_CHANNEL_LABEL = 'kiju-p2p-v1';
 const ICE_GATHER_TIMEOUT_MS = 4000;
 const ICE_SERVERS: RTCIceServer[] = [
@@ -69,7 +71,133 @@ const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun1.l.google.com:19302' },
 ];
 
-export const MAX_P2P_QR_LENGTH = 1800;
+export const MAX_P2P_QR_LENGTH = 900;
+
+export interface CompactDataChannelSdp {
+  /** ice-ufrag */
+  u: string;
+  /** ice-pwd */
+  p: string;
+  /** sha-256 fingerprint hex without colons */
+  f: string;
+  /** setup role: a=actpass, c=active, p=passive */
+  s: 'a' | 'c' | 'p';
+  /** Up to 4 prioritized UDP candidate lines (compact) */
+  c: string[];
+}
+
+interface CompactP2pSignalV2 {
+  v: 2;
+  t: 'o' | 'a';
+  d: CompactDataChannelSdp;
+  hn?: string;
+  gn?: string;
+  hs?: 0 | 1;
+  tc?: P2pTimeControl;
+}
+
+/**
+ * Extracts only the dynamic ICE/DTLS fields needed for a WebRTC DataChannel SDP.
+ * Returns null if required fields (ice-ufrag, ice-pwd, sha-256 fingerprint) are missing.
+ */
+export function minifyDataChannelSdp(sdp: string): CompactDataChannelSdp | null {
+  const lines = sdp.split(/\r?\n/);
+  let ufrag = '';
+  let pwd = '';
+  let fingerprint = '';
+  let setup: 'a' | 'c' | 'p' = 'a';
+  const rawCandidates: Array<{ compact: string; ipPort: string; priority: number }> = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (line.startsWith('a=ice-ufrag:')) {
+      ufrag = line.slice('a=ice-ufrag:'.length).trim();
+    } else if (line.startsWith('a=ice-pwd:')) {
+      pwd = line.slice('a=ice-pwd:'.length).trim();
+    } else if (line.startsWith('a=fingerprint:sha-256 ')) {
+      fingerprint = line.slice('a=fingerprint:sha-256 '.length).replace(/:/g, '').trim().toLowerCase();
+    } else if (line.startsWith('a=setup:')) {
+      const role = line.slice('a=setup:'.length).trim();
+      setup = role === 'active' ? 'c' : role === 'passive' ? 'p' : 'a';
+    } else if (line.startsWith('a=candidate:')) {
+      const body = line.slice('a=candidate:'.length).trim();
+      const parts = body.split(/\s+/);
+      // Standard ICE candidate: foundation component protocol priority ip port typ type ...
+      if (parts.length < 8) continue;
+      const protocol = (parts[2] ?? '').toLowerCase();
+      if (protocol !== 'udp') continue;
+      const ip = parts[4] ?? '';
+      const port = parts[5] ?? '';
+      const typIdx = parts.indexOf('typ');
+      const candType = typIdx >= 0 ? (parts[typIdx + 1] ?? '').toLowerCase() : '';
+      const isIpv4 = /^\d+\.\d+\.\d+\.\d+$/.test(ip);
+      const priorityRank =
+        candType === 'srflx' ? (isIpv4 ? 0 : 1) : candType === 'host' ? (isIpv4 ? 2 : 3) : 4;
+
+      // Strip trailing generation/network-id/network-cost extensions to keep token compact
+      const genIdx = parts.indexOf('generation');
+      const trimmedParts = genIdx > 0 ? parts.slice(0, genIdx) : parts.slice(0, 12);
+      rawCandidates.push({
+        compact: trimmedParts.join(' '),
+        ipPort: `${ip}:${port}`,
+        priority: priorityRank,
+      });
+    }
+  }
+
+  if (!ufrag || !pwd || !fingerprint) {
+    return null;
+  }
+
+  rawCandidates.sort((a, b) => a.priority - b.priority);
+  const seen = new Set<string>();
+  const candidates: string[] = [];
+  for (const cand of rawCandidates) {
+    if (seen.has(cand.ipPort)) continue;
+    seen.add(cand.ipPort);
+    candidates.push(cand.compact);
+    if (candidates.length >= 4) break;
+  }
+
+  return {
+    u: ufrag,
+    p: pwd,
+    f: fingerprint,
+    s: setup,
+    c: candidates,
+  };
+}
+
+/**
+ * Reconstructs a valid RFC WebRTC DataChannel SDP from a CompactDataChannelSdp.
+ */
+export function expandDataChannelSdp(compact: CompactDataChannelSdp): string {
+  const hex = compact.f.toUpperCase();
+  const colonFingerprint = hex.match(/.{1,2}/g)?.join(':') ?? hex;
+  const setupRole = compact.s === 'c' ? 'active' : compact.s === 'p' ? 'passive' : 'actpass';
+
+  const lines = [
+    'v=0',
+    'o=- 0 2 IN IP4 127.0.0.1',
+    's=-',
+    't=0 0',
+    'a=group:BUNDLE 0',
+    'a=msid-semantic: WMS',
+    'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
+    'c=IN IP4 0.0.0.0',
+    `a=ice-ufrag:${compact.u}`,
+    `a=ice-pwd:${compact.p}`,
+    'a=ice-options:trickle',
+    `a=fingerprint:sha-256 ${colonFingerprint}`,
+    `a=setup:${setupRole}`,
+    'a=mid:0',
+    'a=sctp-port:5000',
+    'a=max-message-size:262144',
+    ...compact.c.map((cand) => `a=candidate:${cand}`),
+  ];
+
+  return `${lines.join('\r\n')}\r\n`;
+}
 
 function isValidTimeControl(tc: unknown): tc is P2pTimeControl {
   if (!tc || typeof tc !== 'object') return false;
@@ -104,6 +232,26 @@ export async function encodeP2pSignal(
   payload: P2pSignalPayload,
   useCompression = true
 ): Promise<string> {
+  const compactSdp = minifyDataChannelSdp(payload.sdp);
+  if (compactSdp) {
+    const v2: CompactP2pSignalV2 = {
+      v: 2,
+      t: payload.type === 'offer' ? 'o' : 'a',
+      d: compactSdp,
+    };
+    if (payload.hostName) v2.hn = payload.hostName;
+    if (payload.guestName) v2.gn = payload.guestName;
+    if (payload.hostSide === 0 || payload.hostSide === 1) v2.hs = payload.hostSide;
+    if (payload.timeControl) v2.tc = payload.timeControl;
+
+    return encodeCompressedToken(
+      JSON.stringify(v2),
+      SIGNAL_PREFIX_V2_COMPRESSED,
+      SIGNAL_PREFIX_V2_PLAIN,
+      useCompression
+    );
+  }
+
   return encodeCompressedToken(
     JSON.stringify(payload),
     SIGNAL_PREFIX_COMPRESSED,
@@ -118,6 +266,39 @@ export async function encodeP2pSignal(
 export async function decodeP2pSignal(
   rawToken: string
 ): Promise<P2pSignalPayload | null> {
+  const v2Json = await decodeCompressedToken(
+    rawToken,
+    SIGNAL_PREFIX_V2_COMPRESSED,
+    SIGNAL_PREFIX_V2_PLAIN
+  );
+  if (v2Json) {
+    try {
+      const parsed = JSON.parse(v2Json) as Partial<CompactP2pSignalV2>;
+      if (
+        parsed &&
+        parsed.v === 2 &&
+        (parsed.t === 'o' || parsed.t === 'a') &&
+        parsed.d &&
+        typeof parsed.d.u === 'string' &&
+        typeof parsed.d.p === 'string' &&
+        typeof parsed.d.f === 'string' &&
+        Array.isArray(parsed.d.c)
+      ) {
+        return {
+          v: 1,
+          type: parsed.t === 'o' ? 'offer' : 'answer',
+          sdp: expandDataChannelSdp(parsed.d),
+          hostName: typeof parsed.hn === 'string' ? parsed.hn : undefined,
+          guestName: typeof parsed.gn === 'string' ? parsed.gn : undefined,
+          hostSide: parsed.hs === 0 || parsed.hs === 1 ? parsed.hs : undefined,
+          timeControl: isValidTimeControl(parsed.tc) ? parsed.tc : undefined,
+        };
+      }
+    } catch {
+      return null;
+    }
+  }
+
   const jsonText = await decodeCompressedToken(
     rawToken,
     SIGNAL_PREFIX_COMPRESSED,

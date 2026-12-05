@@ -50,9 +50,9 @@ export const KifuShareModal: React.FC<KifuShareModalProps> = ({
       if (built.isQrCompatible) {
         try {
           const dataUrl = await QRCode.toDataURL(built.url, {
-            width: 240,
-            margin: 2,
-            errorCorrectionLevel: 'M',
+            width: 280,
+            margin: 3,
+            errorCorrectionLevel: 'L',
             color: { dark: '#0f172a', light: '#ffffff' },
           });
           if (!cancelled) setQrDataUrl(dataUrl);

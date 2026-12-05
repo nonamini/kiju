@@ -30,8 +30,8 @@ export interface KifuSharePayload {
   m: string;
 }
 
-/** Safe URL byte budget for QR Version <= 40 M-level scan reliability on mobile screens */
-export const MAX_QR_URL_LENGTH = 1800;
+/** Safe URL byte budget for crisp single-QR scanning on mobile screens */
+export const MAX_QR_URL_LENGTH = 900;
 
 const HIRATE_CORE_PREFIX =
   'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -';
