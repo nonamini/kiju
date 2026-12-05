@@ -41,6 +41,7 @@ import type { MatchRecord } from '../types/match';
 import type { ShogiPlayerProfile } from '../types/player';
 import type { SRSReviewCard } from '../types/srs';
 import { usePwaInstallPrompt } from '../hooks/usePwaInstallPrompt';
+import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import {
   StudioMenuCategory,
   StudioQuickAccessMenu,
@@ -60,6 +61,10 @@ export const HomePage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { openSettings, updateSettings } = useSettings();
+  const { device, orientation } = useDeviceLayout();
+  const isMobile = device === 'mobile';
+  const isCockpitTwoCol =
+    device === 'desktop' || (device === 'tablet' && orientation === 'landscape');
   const { canInstall, isIosManualInstall, promptInstall } = usePwaInstallPrompt();
   const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
@@ -383,8 +388,14 @@ export const HomePage: React.FC = () => {
         }
       />
 
-      {/* Hero Container */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 flex flex-col gap-8">
+      {/* Cockpit Main Content */}
+      <main
+        className={
+          isCockpitTwoCol
+            ? 'flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-5 flex flex-col gap-4'
+            : 'flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 flex flex-col gap-3.5'
+        }
+      >
         {isIosManualInstall && showIosInstallGuide && (
           <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-4 py-3 text-xs text-emerald-100 flex items-start justify-between gap-3 shadow-lg">
             <div className="space-y-1">
@@ -407,191 +418,483 @@ export const HomePage: React.FC = () => {
           </div>
         )}
 
-        {/* Hero Title */}
-        <div className="text-center space-y-2">
-          <span className="inline-block text-xs font-bold tracking-widest text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
-            {t('home.badge')}
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-100 tracking-tight">
-            {t('home.title')}
-          </h2>
-          <p className="text-sm sm:text-base text-slate-400 max-w-2xl mx-auto">
-            {t('home.subtitle')}
-          </p>
-        </div>
+        {(() => {
+          const visibleRecentGames = isMobile ? recentGames.slice(0, 3) : recentGames;
 
-        {/* 1. Resume Last Session Banner (If available) */}
-        {lastSession && (
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-amber-950/60 via-slate-900 to-slate-900 border border-amber-500/40 p-5 sm:p-6 shadow-2xl shadow-amber-950/20 transition hover:border-amber-500/60 group">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative z-10">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 relative">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                  </span>
-                  <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                    {t('home.resume_card_title')}
-                  </span>
-                  <span className="text-[11px] text-slate-400 font-mono">
-                    ({getRelativeTime(lastSession.updatedAt)})
-                  </span>
-                </div>
-                <h3 className="text-lg font-bold text-slate-100 group-hover:text-amber-200 transition">
-                  {lastSession.gameTitle}
-                </h3>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-                  <span className="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-mono font-semibold border border-slate-700">
-                    {t('home.ply_count', { ply: lastSession.currentPly })} / {lastSession.totalPlies}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                    {t(`home.mode_label.${lastSession.activeMode}`)}
-                  </span>
-                  {lastSession.senteName && lastSession.goteName && (
-                    <span className="text-slate-400">
-                      ☗ {lastSession.senteName} vs ☖ {lastSession.goteName}
+          const resumeBanner = lastSession ? (
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-amber-950/60 via-slate-900 to-slate-900 border border-amber-500/40 p-4 sm:p-5 shadow-xl shadow-amber-950/20 transition hover:border-amber-500/60 group">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 relative z-10">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-2 w-2 relative">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
                     </span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                      {t('home.resume_card_title')}
+                    </span>
+                    <span className="text-[11px] text-slate-400 font-mono">
+                      ({getRelativeTime(lastSession.updatedAt)})
+                    </span>
+                  </div>
+                  <h3 className="text-base sm:text-lg font-bold text-slate-100 group-hover:text-amber-200 transition">
+                    {lastSession.gameTitle}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                    <span className="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-mono font-semibold border border-slate-700">
+                      {t('home.ply_count', { ply: lastSession.currentPly })} / {lastSession.totalPlies}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      {t(`home.mode_label.${lastSession.activeMode}`)}
+                    </span>
+                    {lastSession.senteName && lastSession.goteName && (
+                      <span className="text-slate-400">
+                        ☗ {lastSession.senteName} vs ☖ {lastSession.goteName}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => navigate('/studio?resume=true')}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-900/30 transition active:scale-95 flex items-center justify-center gap-2 shrink-0"
+                >
+                  <span>⚡</span>
+                  <span>{t('home.resume_btn')}</span>
+                  <span>▶</span>
+                </button>
+              </div>
+              <div className="absolute -right-10 -bottom-10 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+            </div>
+          ) : null;
+
+          const onboardingCard =
+            !isOnboardingDismissed &&
+            !lastSession &&
+            allGames.length === 0 &&
+            kifuRecords.length === 0 &&
+            matchRecords.length === 0 ? (
+              <section className="rounded-2xl bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-900 border border-amber-500/40 p-4 sm:p-5 shadow-xl space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      {t('home.onboarding.badge')}
+                    </span>
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-100">
+                      {t('home.onboarding.title')}
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      {t('home.onboarding.subtitle')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDismissOnboarding}
+                    aria-label={t('home.onboarding_dismiss')}
+                    title={t('home.onboarding_dismiss')}
+                    className="px-2 py-1 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-slate-200 text-xs transition shrink-0"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="rounded-xl border border-amber-500/30 bg-slate-950/60 p-3 flex flex-col justify-between gap-2">
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-amber-300">
+                        📥 {t('home.onboarding.step1_title')}
+                      </p>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        {t('home.onboarding.step1_desc')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/studio?modal=import')}
+                      className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
+                    >
+                      {t('home.onboarding.step1_cta')} →
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl border border-emerald-500/30 bg-slate-950/60 p-3 flex flex-col justify-between gap-2">
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-emerald-300">
+                        ♟️ {t('home.onboarding.step2_title')}
+                      </p>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        {t('home.onboarding.step2_desc')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/studio')}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-xs transition"
+                    >
+                      {t('home.onboarding.step2_cta')} →
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl border border-sky-500/30 bg-slate-950/60 p-3 flex flex-col justify-between gap-2">
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-sky-300">
+                        📘 {t('home.onboarding.step3_title')}
+                      </p>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        {t('home.onboarding.step3_desc')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/guide/quickstart')}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-bold text-xs transition"
+                    >
+                      {t('home.onboarding.step3_cta')} →
+                    </button>
+                  </div>
+                </div>
+              </section>
+            ) : null;
+
+          const launcherGrid = (
+            <div
+              className={`grid ${
+                isCockpitTwoCol ? 'grid-cols-4 gap-3' : 'grid-cols-2 gap-2.5 sm:gap-3'
+              }`}
+            >
+              {/* Card 1: Tree Study */}
+              <div className="group rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 p-3 sm:p-4 flex flex-col justify-between gap-2.5 transition-all duration-200 hover:shadow-lg hover:shadow-amber-950/20">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-lg shrink-0">
+                      🌲
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-100 group-hover:text-amber-300 transition truncate">
+                      {t('home.cards.study_title')}
+                    </h3>
+                  </div>
+                  {isCockpitTwoCol && (
+                    <p className="text-[11px] leading-snug text-slate-400 line-clamp-2">
+                      {t('home.cards.study_desc')}
+                    </p>
                   )}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/studio?new=true')}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-amber-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition flex items-center justify-center gap-1.5 border border-slate-700 hover:border-amber-500"
+                >
+                  <span>➕</span>
+                  <span className="truncate">{t('home.cards.study_btn')}</span>
+                </button>
+              </div>
+
+              {/* Card 2: AI Sparring Match */}
+              <div className="group rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-rose-500/50 p-3 sm:p-4 flex flex-col justify-between gap-2.5 transition-all duration-200 hover:shadow-lg hover:shadow-rose-950/20">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-lg shrink-0">
+                      ⚔️
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-100 group-hover:text-rose-300 transition truncate">
+                      {t('home.cards.match_title')}
+                    </h3>
+                  </div>
+                  {isCockpitTwoCol && (
+                    <p className="text-[11px] leading-snug text-slate-400 line-clamp-2">
+                      {t('home.cards.match_desc')}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/studio?mode=match')}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-rose-600 hover:text-white text-slate-200 text-xs font-bold transition flex items-center justify-center gap-1.5 border border-slate-700 hover:border-rose-500"
+                >
+                  <span>⚔️</span>
+                  <span className="truncate">{t('home.cards.match_btn')}</span>
+                </button>
+              </div>
+
+              {/* Card 3: Tactical Quizzes */}
+              <div className="group rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 p-3 sm:p-4 flex flex-col justify-between gap-2.5 transition-all duration-200 hover:shadow-lg hover:shadow-indigo-950/20">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-lg shrink-0">
+                        🎯
+                      </span>
+                      <h3 className="text-sm font-bold text-slate-100 group-hover:text-indigo-300 transition truncate">
+                        {t('home.cards.quiz_title')}
+                      </h3>
+                    </div>
+                    {quizPoolCount > 0 && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold font-mono shrink-0">
+                        {t('home.cards.quiz_count', { count: quizPoolCount })}
+                      </span>
+                    )}
+                  </div>
+                  {isCockpitTwoCol && (
+                    <p className="text-[11px] leading-snug text-slate-400 line-clamp-2">
+                      {t('home.cards.quiz_desc')}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/studio?quiz=true')}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-200 text-xs font-bold transition flex items-center justify-center gap-1.5 border border-slate-700 hover:border-indigo-500"
+                  >
+                    <span>🎯</span>
+                    <span className="truncate">{t('home.cards.quiz_btn')}</span>
+                  </button>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/studio?mode=tsumego')}
+                      className="py-1 px-2 bg-slate-800/80 hover:bg-slate-700 text-amber-300 text-[11px] font-bold rounded-lg border border-amber-500/30 transition flex items-center justify-center gap-1 truncate"
+                    >
+                      <span>👑</span>
+                      <span className="truncate">{t('home.cards.tsumego_btn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/studio?mode=trace')}
+                      className="py-1 px-2 bg-slate-800/80 hover:bg-slate-700 text-indigo-300 text-[11px] font-bold rounded-lg border border-indigo-500/30 transition flex items-center justify-center gap-1 truncate"
+                    >
+                      <span>✍️</span>
+                      <span className="truncate">{t('home.cards.trace_btn')}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 4: Kifu Library & Management */}
+              <div className="group rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 p-3 sm:p-4 flex flex-col justify-between gap-2.5 transition-all duration-200 hover:shadow-lg hover:shadow-amber-950/20">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-lg shrink-0">
+                      📚
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-100 group-hover:text-amber-300 transition truncate">
+                      {t('home.cards.library_title')}
+                    </h3>
+                  </div>
+                  {isCockpitTwoCol && (
+                    <p className="text-[11px] leading-snug text-slate-400 line-clamp-2">
+                      {t('home.cards.library_desc')}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/library')}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-amber-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition flex items-center justify-center gap-1.5 border border-slate-700 hover:border-amber-500"
+                  >
+                    <span>📚</span>
+                    <span className="truncate">{t('library_page.open_page_btn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/players')}
+                    className="w-full py-1 px-2 bg-slate-800/80 hover:bg-slate-700 text-amber-300 text-[11px] font-bold rounded-lg border border-amber-500/30 transition flex items-center justify-center gap-1 truncate"
+                    title={t('players_page.subtitle')}
+                  >
+                    <span>🏯</span>
+                    <span className="truncate">{t('players_page.nav_label')}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+
+          const summaryStrip = (
+            <section
+              className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xl"
+              aria-label={t('stats_page.title')}
+            >
+              <div className="grid grid-cols-3 gap-2 flex-1">
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-2.5 py-2 flex items-center gap-2 min-w-0">
+                  <span className="text-base shrink-0">🔥</span>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-400 truncate flex items-center gap-1">
+                      <span>{t('home.summary_streak')}</span>
+                      {activityStats.activeToday && (
+                        <span
+                          className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                    <div className="text-sm font-extrabold text-amber-300 font-mono truncate">
+                      {t('home.summary_streak_days', { days: activityStats.currentStreakDays })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-2.5 py-2 flex items-center gap-2 min-w-0">
+                  <span className="text-base shrink-0">📈</span>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-400 truncate">
+                      {t('home.summary_weekly')}
+                    </div>
+                    <div className="text-sm font-extrabold text-sky-300 font-mono truncate">
+                      {t('home.summary_weekly_count', { count: activityStats.weeklyTotalActions })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-2.5 py-2 flex items-center gap-2 min-w-0">
+                  <span className="text-base shrink-0">🧹</span>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-400 truncate">
+                      {t('home.summary_maintenance')}
+                    </div>
+                    <div
+                      className={`text-sm font-extrabold font-mono truncate ${
+                        maintenanceSummary.pendingTasks.length > 0
+                          ? 'text-emerald-300'
+                          : 'text-slate-300'
+                      }`}
+                    >
+                      {t('home.summary_maintenance_count', {
+                        count: maintenanceSummary.pendingTasks.length,
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => navigate('/studio?resume=true')}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-sm shadow-lg shadow-amber-600/30 transition active:scale-95 flex items-center justify-center gap-2 shrink-0"
+                onClick={() => navigate('/stats')}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-amber-500/50 text-xs font-bold text-amber-300 transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
               >
-                <span>⚡</span>
-                <span>{t('home.resume_btn')}</span>
-                <span>▶</span>
+                <span>📊</span>
+                <span>{t('home.open_stats_btn')}</span>
+                <span>→</span>
               </button>
-            </div>
-            {/* Subtle glow effect background */}
-            <div className="absolute -right-10 -bottom-10 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-          </div>
-        )}
+            </section>
+          );
 
-        {/* 1.2 First-Time Onboarding Card (shown only on initial empty state unless dismissed) */}
-        {!isOnboardingDismissed &&
-          !lastSession &&
-          allGames.length === 0 &&
-          kifuRecords.length === 0 &&
-          matchRecords.length === 0 && (
-          <section className="rounded-2xl bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-900 border border-amber-500/40 p-5 sm:p-6 shadow-xl space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  {t('home.onboarding.badge')}
-                </span>
-                <h3 className="text-base sm:text-lg font-extrabold text-slate-100">
-                  {t('home.onboarding.title')}
+          const recentGamesCard = (
+            <section className="rounded-2xl bg-slate-900/70 border border-slate-800 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
+                  <span>🕒</span>
+                  <span>{t('home.recent_games_title')}</span>
                 </h3>
-                <p className="text-xs text-slate-400">
-                  {t('home.onboarding.subtitle')}
-                </p>
+                {recentGames.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/library')}
+                    className="text-xs text-amber-400 hover:text-amber-300 transition shrink-0"
+                  >
+                    {t('library_page.open_page_btn')}
+                  </button>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={handleDismissOnboarding}
-                aria-label={t('home.onboarding_dismiss')}
-                title={t('home.onboarding_dismiss')}
-                className="px-2 py-1 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-slate-200 text-xs transition shrink-0"
-              >
-                ✕
-              </button>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-xl border border-amber-500/30 bg-slate-950/60 p-3.5 flex flex-col justify-between gap-2.5">
-                <div className="space-y-1">
-                  <p className="text-xs font-bold text-amber-300">
-                    📥 {t('home.onboarding.step1_title')}
-                  </p>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
-                    {t('home.onboarding.step1_desc')}
-                  </p>
+              {visibleRecentGames.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-500">
+                  {t('home.no_recent_games')}
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-800/80">
+                  {visibleRecentGames.map((game) => (
+                    <div
+                      key={game.id}
+                      className="py-2.5 flex items-center justify-between gap-3 hover:bg-slate-800/40 px-2 rounded-lg transition"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-xs text-slate-200 truncate">
+                            {game.title}
+                          </span>
+                          {game.tags && game.tags.length > 0 && (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-amber-300 border border-slate-700 shrink-0">
+                              {game.tags[0]}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2.5 text-[11px] text-slate-400 font-mono truncate">
+                          <span>
+                            {t('library_page.plies_count', {
+                              count: game.totalPlies,
+                              defaultValue: `${game.totalPlies}手`,
+                            })}
+                          </span>
+                          <span>•</span>
+                          <span className="truncate">
+                            {game.openingName || t('kifu.hirate', '平手')}
+                          </span>
+                          <span>•</span>
+                          <span>
+                            {getRelativeTime(openedAtById.get(game.id) ?? game.updatedAt)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/studio?gameId=${encodeURIComponent(game.id)}`)
+                        }
+                        className="px-3 py-1 rounded bg-slate-800 hover:bg-amber-600 hover:text-slate-950 text-slate-300 text-xs font-semibold border border-slate-700 transition shrink-0"
+                      >
+                        {t('home.open_game')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+
+          const treePreviewCard = (
+            <section className="rounded-2xl bg-gradient-to-br from-slate-900/95 via-slate-900/90 to-emerald-950/30 border border-emerald-500/30 p-4 sm:p-5 shadow-xl space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold shrink-0">
+                    <span>🌳</span>
+                    <span>{t('home.tree_preview.badge')}</span>
+                  </span>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-100 truncate">
+                    {t('home.tree_preview.title')}
+                  </h3>
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate('/studio?modal=import')}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
+                  onClick={() => navigate('/tree')}
+                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-xs shadow transition active:scale-95 inline-flex items-center gap-1.5 shrink-0"
                 >
-                  {t('home.onboarding.step1_cta')} →
+                  <span>🌳</span>
+                  <span>{t('home.tree_preview.open_btn')}</span>
                 </button>
               </div>
 
-              <div className="rounded-xl border border-emerald-500/30 bg-slate-950/60 p-3.5 flex flex-col justify-between gap-2.5">
-                <div className="space-y-1">
-                  <p className="text-xs font-bold text-emerald-300">
-                    ♟️ {t('home.onboarding.step2_title')}
-                  </p>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
-                    {t('home.onboarding.step2_desc')}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('/studio')}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-xs transition"
-                >
-                  {t('home.onboarding.step2_cta')} →
-                </button>
-              </div>
-
-              <div className="rounded-xl border border-sky-500/30 bg-slate-950/60 p-3.5 flex flex-col justify-between gap-2.5">
-                <div className="space-y-1">
-                  <p className="text-xs font-bold text-sky-300">
-                    📘 {t('home.onboarding.step3_title')}
-                  </p>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
-                    {t('home.onboarding.step3_desc')}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('/guide/quickstart')}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-bold text-xs transition"
-                >
-                  {t('home.onboarding.step3_cta')} →
-                </button>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* 1.5 Core Joseki Tree Growth Showcase */}
-        <section className="rounded-2xl bg-gradient-to-br from-slate-900/95 via-slate-900/90 to-emerald-950/30 border border-emerald-500/30 p-5 sm:p-6 shadow-xl">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-            <div className="lg:col-span-5 space-y-3">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold">
-                <span>🌳</span>
-                <span>{t('home.tree_preview.badge')}</span>
-              </div>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-100">
-                {t('home.tree_preview.title')}
-              </h3>
-              <p className="text-xs leading-relaxed text-slate-400">
-                {t('home.tree_preview.desc')}
-              </p>
-
-              <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-                <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-2 py-2">
-                  <div className="text-base font-extrabold font-mono text-amber-300">
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-2 py-1.5">
+                  <div className="text-sm font-extrabold font-mono text-amber-300">
                     {allGames.length}
                   </div>
                   <div className="text-[10px] text-slate-400">
                     {t('home.tree_preview.stat_games')}
                   </div>
                 </div>
-                <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-2 py-2">
-                  <div className="text-base font-extrabold font-mono text-emerald-300">
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-2 py-1.5">
+                  <div className="text-sm font-extrabold font-mono text-emerald-300">
                     {treePreview.branchCount}
                   </div>
                   <div className="text-[10px] text-slate-400">
                     {t('home.tree_preview.stat_branches')}
                   </div>
                 </div>
-                <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-2 py-2">
-                  <div className="text-base font-extrabold font-mono text-sky-300">
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-2 py-1.5">
+                  <div className="text-sm font-extrabold font-mono text-sky-300">
                     {treePreview.maxPly}
                   </div>
                   <div className="text-[10px] text-slate-400">
@@ -600,377 +903,130 @@ export const HomePage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-sky-400" />
-                  {t('library_page.game_kind_pro')}: {treePreview.proCount}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  {t('library_page.game_kind_self')}: {treePreview.selfCount}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                  {t('home.tree_preview.legend_shared')}
-                </span>
-              </div>
-
-              <button
-                type="button"
+              <div
                 onClick={() => navigate('/tree')}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-900/30 transition active:scale-95 inline-flex items-center justify-center gap-2"
+                className="rounded-xl bg-slate-950/80 border border-slate-800/90 p-2 cursor-pointer hover:border-emerald-500/40 transition overflow-hidden"
+                title={t('home.tree_preview.open_btn')}
               >
-                <span>🌳</span>
-                <span>{t('home.tree_preview.open_btn')}</span>
-              </button>
-            </div>
-
-            <div
-              onClick={() => navigate('/tree')}
-              className="lg:col-span-7 rounded-xl bg-slate-950/80 border border-slate-800/90 p-2 cursor-pointer hover:border-emerald-500/40 transition overflow-hidden"
-              title={t('home.tree_preview.open_btn')}
-            >
-              <svg
-                viewBox={treePreview.viewBox}
-                preserveAspectRatio="xMidYMid meet"
-                className="w-full h-56 sm:h-64 block"
-              >
-                {treePreview.links.map((link, idx) => {
-                  const sx = link.source.x ?? 0;
-                  const sy = link.source.y ?? 0;
-                  const tx = link.target.x ?? 0;
-                  const ty = link.target.y ?? 0;
-                  const midY = (sy + ty) / 2;
-                  const d = `M ${sx} ${sy} C ${sx} ${midY}, ${tx} ${midY}, ${tx} ${ty}`;
-                  const hasPro = link.target.proCount > 0;
-                  const hasSelf = link.target.selfCount > 0;
-                  const stroke =
-                    hasPro && hasSelf
-                      ? '#10b981'
-                      : hasPro
-                        ? '#38bdf8'
-                        : hasSelf
-                          ? '#f59e0b'
-                          : '#475569';
-                  return (
-                    <path
-                      key={`mini-link-${idx}`}
-                      d={d}
-                      fill="none"
-                      stroke={stroke}
-                      strokeWidth={Math.max(1.5, Math.min(6, (link.target.gameCount / Math.max(1, allGames.length)) * 10))}
-                      strokeLinecap="round"
-                      opacity={0.85}
-                    />
-                  );
-                })}
-                {treePreview.nodes.map((node) => {
-                  const nx = node.x ?? 0;
-                  const ny = node.y ?? 0;
-                  const isRoot = node.ply === 0;
-                  const ratio = node.gameCount / Math.max(1, allGames.length);
-                  const pct = Math.round(ratio * 100);
-                  const hasPro = node.proCount > 0;
-                  const hasSelf = node.selfCount > 0;
-                  const fill = isRoot
-                    ? '#d97706'
-                    : hasPro && hasSelf
-                      ? '#10b981'
-                      : hasPro
-                        ? '#38bdf8'
-                        : hasSelf
-                          ? '#f59e0b'
-                          : '#64748b';
-                  const r = isRoot ? 10.5 : Math.max(5.5, Math.min(13, 5 + ratio * 12));
-                  const showLabel =
-                    isRoot ||
-                    (node.ply === 1 && ratio >= 0.1) ||
-                    (node.ply === 2 && ratio >= 0.1);
-                  return (
-                    <g key={`mini-node-${node.id}`} transform={`translate(${nx}, ${ny})`}>
-                      <circle r={r} fill={fill} stroke="#0f172a" strokeWidth={1.5} />
-                      {showLabel && (
-                        <text
-                          y={isRoot ? 22 : -r - 6}
-                          textAnchor="middle"
-                          className="text-[13px] font-bold fill-slate-100 select-none"
-                        >
-                          {isRoot ? '◇ 平手' : `${node.japaneseMove} (${pct}%)`}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-          </div>
-        </section>
-
-        {/* 1.8 Compact Activity & Maintenance Summary Strip (full analytics live in /stats) */}
-        <section
-          className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xl"
-          aria-label={t('stats_page.title')}
-        >
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 flex-1">
-            <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 flex items-center gap-2 min-w-0">
-              <span className="text-base sm:text-lg shrink-0">🔥</span>
-              <div className="min-w-0">
-                <div className="text-[10px] text-slate-400 truncate flex items-center gap-1">
-                  <span>{t('home.summary_streak')}</span>
-                  {activityStats.activeToday && (
-                    <span
-                      className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
-                </div>
-                <div className="text-sm sm:text-base font-extrabold text-amber-300 font-mono truncate">
-                  {t('home.summary_streak_days', { days: activityStats.currentStreakDays })}
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 flex items-center gap-2 min-w-0">
-              <span className="text-base sm:text-lg shrink-0">📈</span>
-              <div className="min-w-0">
-                <div className="text-[10px] text-slate-400 truncate">
-                  {t('home.summary_weekly')}
-                </div>
-                <div className="text-sm sm:text-base font-extrabold text-sky-300 font-mono truncate">
-                  {t('home.summary_weekly_count', { count: activityStats.weeklyTotalActions })}
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 flex items-center gap-2 min-w-0">
-              <span className="text-base sm:text-lg shrink-0">🧹</span>
-              <div className="min-w-0">
-                <div className="text-[10px] text-slate-400 truncate">
-                  {t('home.summary_maintenance')}
-                </div>
-                <div
-                  className={`text-sm sm:text-base font-extrabold font-mono truncate ${
-                    maintenanceSummary.pendingTasks.length > 0
-                      ? 'text-emerald-300'
-                      : 'text-slate-300'
-                  }`}
+                <svg
+                  viewBox={treePreview.viewBox}
+                  preserveAspectRatio="xMidYMid meet"
+                  className="w-full h-40 sm:h-44 block"
                 >
-                  {t('home.summary_maintenance_count', {
-                    count: maintenanceSummary.pendingTasks.length,
+                  {treePreview.links.map((link, idx) => {
+                    const sx = link.source.x ?? 0;
+                    const sy = link.source.y ?? 0;
+                    const tx = link.target.x ?? 0;
+                    const ty = link.target.y ?? 0;
+                    const midY = (sy + ty) / 2;
+                    const d = `M ${sx} ${sy} C ${sx} ${midY}, ${tx} ${midY}, ${tx} ${ty}`;
+                    const hasPro = link.target.proCount > 0;
+                    const hasSelf = link.target.selfCount > 0;
+                    const stroke =
+                      hasPro && hasSelf
+                        ? '#10b981'
+                        : hasPro
+                          ? '#38bdf8'
+                          : hasSelf
+                            ? '#f59e0b'
+                            : '#475569';
+                    return (
+                      <path
+                        key={`mini-link-${idx}`}
+                        d={d}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={Math.max(
+                          1.5,
+                          Math.min(6, (link.target.gameCount / Math.max(1, allGames.length)) * 10)
+                        )}
+                        strokeLinecap="round"
+                        opacity={0.85}
+                      />
+                    );
                   })}
-                </div>
+                  {treePreview.nodes.map((node) => {
+                    const nx = node.x ?? 0;
+                    const ny = node.y ?? 0;
+                    const isRoot = node.ply === 0;
+                    const ratio = node.gameCount / Math.max(1, allGames.length);
+                    const pct = Math.round(ratio * 100);
+                    const hasPro = node.proCount > 0;
+                    const hasSelf = node.selfCount > 0;
+                    const fill = isRoot
+                      ? '#d97706'
+                      : hasPro && hasSelf
+                        ? '#10b981'
+                        : hasPro
+                          ? '#38bdf8'
+                          : hasSelf
+                            ? '#f59e0b'
+                            : '#64748b';
+                    const r = isRoot ? 10.5 : Math.max(5.5, Math.min(13, 5 + ratio * 12));
+                    const showLabel =
+                      isRoot ||
+                      (node.ply === 1 && ratio >= 0.1) ||
+                      (node.ply === 2 && ratio >= 0.1);
+                    return (
+                      <g key={`mini-node-${node.id}`} transform={`translate(${nx}, ${ny})`}>
+                        <circle r={r} fill={fill} stroke="#0f172a" strokeWidth={1.5} />
+                        {showLabel && (
+                          <text
+                            y={isRoot ? 22 : -r - 6}
+                            textAnchor="middle"
+                            className="text-[13px] font-bold fill-slate-100 select-none"
+                          >
+                            {isRoot ? '◇ 平手' : `${node.japaneseMove} (${pct}%)`}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
               </div>
-            </div>
-          </div>
+            </section>
+          );
 
-          <button
-            type="button"
-            onClick={() => navigate('/stats')}
-            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-amber-500/50 text-xs sm:text-sm font-bold text-amber-300 transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
-          >
-            <span>📊</span>
-            <span>{t('home.open_stats_btn')}</span>
-            <span>→</span>
-          </button>
-        </section>
-
-        {/* 2. Primary 4 Action Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-          {/* Card 1: Tree Study */}
-          <div className="group relative rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 p-6 flex flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-amber-950/20">
-            <div className="space-y-3">
-              <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform">
-                🌲
-              </div>
-              <h3 className="text-lg font-bold text-slate-100 group-hover:text-amber-300 transition">
-                {t('home.cards.study_title')}
-              </h3>
-              <p className="text-xs leading-relaxed text-slate-400">
-                {t('home.cards.study_desc')}
-              </p>
-            </div>
-            <div className="pt-6">
-              <button
-                type="button"
-                onClick={() => navigate('/studio?new=true')}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-amber-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700 hover:border-amber-500 shadow"
-              >
-                <span>➕</span>
-                <span>{t('home.cards.study_btn')}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Card 2: AI Sparring Match */}
-          <div className="group relative rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-rose-500/50 p-6 flex flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-rose-950/20">
-            <div className="space-y-3">
-              <div className="w-12 h-12 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform">
-                ⚔️
-              </div>
-              <h3 className="text-lg font-bold text-slate-100 group-hover:text-rose-300 transition">
-                {t('home.cards.match_title')}
-              </h3>
-              <p className="text-xs leading-relaxed text-slate-400">
-                {t('home.cards.match_desc')}
-              </p>
-            </div>
-            <div className="pt-6">
-              <button
-                type="button"
-                onClick={() => navigate('/studio?mode=match')}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-rose-600 hover:text-white text-slate-200 text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700 hover:border-rose-500 shadow"
-              >
-                <span>⚔️</span>
-                <span>{t('home.cards.match_btn')}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Card 3: Tactical Quizzes */}
-          <div className="group relative rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 p-6 flex flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-indigo-950/20">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="w-12 h-12 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform">
-                  🎯
-                </div>
-                {quizPoolCount > 0 && (
-                  <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold font-mono">
-                    {t('home.cards.quiz_count', { count: quizPoolCount })}
-                  </span>
-                )}
-              </div>
-              <h3 className="text-lg font-bold text-slate-100 group-hover:text-indigo-300 transition">
-                {t('home.cards.quiz_title')}
-              </h3>
-              <p className="text-xs leading-relaxed text-slate-400">
-                {t('home.cards.quiz_desc')}
-              </p>
-            </div>
-            <div className="pt-6 space-y-2">
-              <button
-                type="button"
-                onClick={() => navigate('/studio?quiz=true')}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-200 text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700 hover:border-indigo-500 shadow"
-              >
-                <span>🎯</span>
-                <span>{t('home.cards.quiz_btn')}</span>
-              </button>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate('/studio?mode=tsumego')}
-                  className="py-2 px-3 bg-slate-800/80 hover:bg-slate-700 text-amber-300 text-xs font-bold rounded-xl border border-amber-500/30 transition flex items-center justify-center gap-1"
-                >
-                  <span>👑</span>
-                  <span>{t('home.cards.tsumego_btn')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/studio?mode=trace')}
-                  className="py-2 px-3 bg-slate-800/80 hover:bg-slate-700 text-indigo-300 text-xs font-bold rounded-xl border border-indigo-500/30 transition flex items-center justify-center gap-1"
-                >
-                  <span>✍️</span>
-                  <span>{t('home.cards.trace_btn')}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 4: Kifu Library & Management */}
-          <div className="group relative rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 p-6 flex flex-col justify-between transition-all duration-200 hover:shadow-xl hover:shadow-amber-950/20">
-            <div className="space-y-3">
-              <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform">
-                📚
-              </div>
-              <h3 className="text-lg font-bold text-slate-100 group-hover:text-amber-300 transition">
-                {t('home.cards.library_title')}
-              </h3>
-              <p className="text-xs leading-relaxed text-slate-400">
-                {t('home.cards.library_desc')}
-              </p>
-            </div>
-            <div className="pt-6 space-y-2">
-              <button
-                type="button"
-                onClick={() => navigate('/library')}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-amber-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700 hover:border-amber-500 shadow"
-              >
-                <span>📚</span>
-                <span>{t('library_page.open_page_btn')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('/players')}
-                className="w-full py-2 px-3 bg-slate-800/80 hover:bg-slate-700 text-amber-300 text-xs font-bold rounded-xl border border-amber-500/30 transition-all cursor-pointer flex items-center justify-center gap-1"
-                title={t('players_page.subtitle')}
-              >
-                🏯 {t('players_page.nav_label')}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Recent Games List */}
-        <section className="rounded-2xl bg-slate-900/70 border border-slate-800 p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-              <span>🕒</span>
-              <span>{t('home.recent_games_title')}</span>
-            </h3>
-            {recentGames.length > 0 && (
-              <button
-                type="button"
-                onClick={() => navigate('/library')}
-                className="text-xs text-amber-400 hover:text-amber-300 transition"
-              >
-                {t('library_page.open_page_btn')}
-              </button>
-            )}
-          </div>
-
-          {recentGames.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500">
-              {t('home.no_recent_games')}
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-800/80">
-              {recentGames.map((game) => (
-                <div
-                  key={game.id}
-                  className="py-3 flex items-center justify-between gap-4 hover:bg-slate-800/40 px-3 rounded-lg transition"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-xs text-slate-200 truncate">
-                        {game.title}
-                      </span>
-                      {game.tags && game.tags.length > 0 && (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-amber-300 border border-slate-700 shrink-0">
-                          {game.tags[0]}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-400 font-mono">
-                      <span>{t('library_page.plies_count', { count: game.totalPlies, defaultValue: `${game.totalPlies}手` })}</span>
-                      <span>•</span>
-                      <span>{game.openingName || t('kifu.hirate', '平手')}</span>
-                      <span>•</span>
-                      <span>{getRelativeTime(openedAtById.get(game.id) ?? game.updatedAt)}</span>
-                    </div>
+          if (isCockpitTwoCol) {
+            return (
+              <>
+                {onboardingCard}
+                {resumeBanner}
+                {launcherGrid}
+                <div className="grid grid-cols-12 gap-4 items-start">
+                  <div className="col-span-6">{recentGamesCard}</div>
+                  <div className="col-span-6 space-y-4">
+                    {treePreviewCard}
+                    {summaryStrip}
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/studio?gameId=${encodeURIComponent(game.id)}`)}
-                    className="px-3 py-1 rounded bg-slate-800 hover:bg-amber-600 hover:text-slate-950 text-slate-300 text-xs font-semibold border border-slate-700 transition shrink-0"
-                  >
-                    {t('home.open_game')}
-                  </button>
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
+              </>
+            );
+          }
+
+          if (isMobile) {
+            return (
+              <>
+                {onboardingCard}
+                {resumeBanner}
+                {launcherGrid}
+                {summaryStrip}
+                {recentGamesCard}
+              </>
+            );
+          }
+
+          return (
+            <>
+              {onboardingCard}
+              {resumeBanner}
+              {launcherGrid}
+              {summaryStrip}
+              {recentGamesCard}
+              {treePreviewCard}
+            </>
+          );
+        })()}
       </main>
 
       {/* Footer */}
