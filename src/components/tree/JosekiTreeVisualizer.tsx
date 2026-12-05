@@ -8,6 +8,7 @@
 
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDeviceLayout } from '../../hooks/useDeviceLayout';
 import { auth } from '../../services/firebase';
 import { ensureKifuRecordPayload } from '../../services/firestoreKifuSync';
 import { loadAppSettings } from '../../utils/appSettingsStorage';
@@ -46,6 +47,7 @@ export interface VisualTreeNode {
   // Node categorization
   isBranchPoint?: boolean;
   isLeaf?: boolean;
+  hiddenChildCount?: number;
 }
 
 export type TreeGameKindScope = 'pro' | 'self' | 'all';
@@ -126,7 +128,10 @@ export function buildMainlineTreeFromGames(
  * 3. Terminal leaf nodes (when a branch ends or reaches depth limit)
  * are kept as visible nodes. All intermediate single-child steps are compressed into the edge/path.
  */
-export function compressTreeToBranchPoints(fullRoot: VisualTreeNode): VisualTreeNode {
+export function compressTreeToBranchPoints(
+  fullRoot: VisualTreeNode,
+  minBranchGames: number = 2
+): VisualTreeNode {
   function buildCompressedNode(
     rawNode: VisualTreeNode,
     accumulatedSegmentMoves: string[]
@@ -165,9 +170,9 @@ export function compressTreeToBranchPoints(fullRoot: VisualTreeNode): VisualTree
       children: [],
     };
 
-    // Recursively compress children with at least 2 games (omit 1-game leaves to keep tree clean)
+    // Recursively compress children meeting minBranchGames (2 for pro/all, 1 for personal study)
     compressed.children = rawNode.children
-      .filter((child) => child.gameCount >= 2)
+      .filter((child) => child.gameCount >= minBranchGames)
       .map((child) => buildCompressedNode(child, []));
     compressed.isBranchPoint = compressed.children.length > 1;
     compressed.isLeaf = compressed.children.length === 0;
@@ -176,6 +181,41 @@ export function compressTreeToBranchPoints(fullRoot: VisualTreeNode): VisualTree
   }
 
   return buildCompressedNode(fullRoot, []);
+}
+
+/**
+ * Prunes a compressed tree for progressive drill-down expansion.
+ * Limits initial visible depth and expands only branches whose ancestor IDs are in expandedNodeIds.
+ */
+export function pruneTreeForProgressiveExpansion(
+  root: VisualTreeNode,
+  expandedNodeIds: ReadonlySet<string>,
+  initialDepth: number,
+  expandStep: number,
+  expandAll: boolean
+): VisualTreeNode {
+  const clonePruned = (node: VisualTreeNode, remainingDepth: number): VisualTreeNode => {
+    const isExpandedHere = expandedNodeIds.has(node.id);
+    const effectiveDepth = isExpandedHere
+      ? Math.max(remainingDepth, expandStep)
+      : remainingDepth;
+
+    if (!expandAll && effectiveDepth <= 0 && node.children.length > 0) {
+      return {
+        ...node,
+        children: [],
+        hiddenChildCount: node.children.length,
+      };
+    }
+
+    return {
+      ...node,
+      hiddenChildCount: 0,
+      children: node.children.map((child) => clonePruned(child, effectiveDepth - 1)),
+    };
+  };
+
+  return clonePruned(root, initialDepth);
 }
 
 /**
@@ -330,15 +370,39 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
   );
 
   // Pan and Zoom transform state
+  const { device } = useDeviceLayout();
+  const isMobile = device === 'mobile';
+  const initialExpandDepth = isMobile ? 2 : 3;
+  const expandStep = isMobile ? 2 : 3;
+  const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(() => new Set());
+  const [expandAll, setExpandAll] = useState<boolean>(false);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState<number>(1);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  const treeRoot = useMemo(() => {
+  useEffect(() => {
+    setExpandedNodeIds(new Set());
+    setExpandAll(false);
+  }, [scope, depthLimit]);
+
+  const compressedTreeRoot = useMemo(() => {
     const fullTree = buildMainlineTreeFromGames(scopedGames, depthLimit);
-    return compressTreeToBranchPoints(fullTree);
-  }, [scopedGames, depthLimit]);
+    const minBranchGames = scope === 'self' ? 1 : 2;
+    return compressTreeToBranchPoints(fullTree, minBranchGames);
+  }, [scopedGames, depthLimit, scope]);
+
+  const treeRoot = useMemo(
+    () =>
+      pruneTreeForProgressiveExpansion(
+        compressedTreeRoot,
+        expandedNodeIds,
+        initialExpandDepth,
+        expandStep,
+        expandAll
+      ),
+    [compressedTreeRoot, expandedNodeIds, initialExpandDepth, expandStep, expandAll]
+  );
 
   const viewWidth = 1200;
   const viewHeight = 750;
@@ -555,6 +619,22 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
               title={t('tree.visualizer.reset_view_title', '表示位置リセット')}
             >
               {t('tree.visualizer.reset_btn', 'リセット')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setExpandAll((prev) => !prev);
+                setExpandedNodeIds(new Set());
+              }}
+              className={`px-2 py-0.5 rounded text-xs font-semibold transition ${
+                expandAll
+                  ? 'bg-emerald-600/30 border border-emerald-400/60 text-emerald-200'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+              }`}
+            >
+              {expandAll
+                ? t('tree_page.collapse_btn')
+                : t('tree_page.expand_all_btn')}
             </button>
           </div>
 
@@ -779,6 +859,45 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
                     >
                       {node.gameCount > 1 ? node.gameCount : isBranch ? '★' : ''}
                     </text>
+                  )}
+
+                  {/* Progressive drill-down +N branch badge */}
+                  {(node.hiddenChildCount ?? 0) > 0 && (
+                    <g
+                      transform={`translate(${radius + 18}, 0)`}
+                      className="cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedNodeIds((prev) => {
+                          const next = new Set(prev);
+                          next.add(node.id);
+                          return next;
+                        });
+                      }}
+                    >
+                      <title>
+                        {t('tree_page.expand_branch_tooltip', {
+                          count: node.hiddenChildCount ?? 0,
+                        })}
+                      </title>
+                      <rect
+                        x={-13}
+                        y={-10}
+                        width={26}
+                        height={20}
+                        rx={10}
+                        fill="#065f46"
+                        stroke="#34d399"
+                        strokeWidth={1.5}
+                      />
+                      <text
+                        y={3.5}
+                        textAnchor="middle"
+                        className="text-[10px] font-mono font-extrabold fill-emerald-200 select-none pointer-events-none"
+                      >
+                        +{node.hiddenChildCount}
+                      </text>
+                    </g>
                   )}
                 </g>
               );

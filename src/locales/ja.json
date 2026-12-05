@@ -2773,7 +2773,10 @@
   },
   "tree_page": {
     "title": "棋樹（定跡大樹）",
-    "subtitle": "登録されたプロ棋譜と自分の研究・対局を1本の巨大な樹形図に統合表示"
+    "subtitle": "登録されたプロ棋譜と自分の研究・対局を1本の巨大な樹形図に統合表示",
+    "expand_all_btn": "全展開",
+    "collapse_btn": "折りたたむ",
+    "expand_branch_tooltip": "+{{count}}分岐を展開"
   },
   "guide": {
     "title": "棋樹 使い方ガイド",
