@@ -7,18 +7,90 @@
     <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png" />
     <meta name="theme-color" content="#0f172a" />
     <meta name="google-site-verification" content="DLoygUG0atUSU_ns2eW2k2vSeSiaMsws5jJZYbxykiE" />
-    <title>棋樹 (Kiju) — Shogi Game Tree &amp; Study Studio | アプリ紹介・使い方</title>
+    <title>棋樹 (Kiju)｜無料・ブラウザ完結の将棋棋譜管理・定跡ツリー・AI検討アプリ</title>
     <meta
       name="description"
-      content="将棋の棋譜大樹（ゲームツリー）可視化・AI検討・棋譜ライブラリ・詰将棋・次の一手クイズを一貫して行えるオープンソースの将棋研究アプリ「棋樹 (Kiju)」の紹介と使い方ガイド。"
+      content="ログイン不要・完全無料で使える将棋研究アプリ「棋樹 (Kiju)」。棋譜の取り込み管理から定跡ツリー可視化、Fairy-StockfishによるAI検討、詰将棋・次の一手クイズまでブラウザひとつで完結します。"
     />
+    <link rel="canonical" href="https://nonamini.github.io/kiju/about/" />
+    <meta name="robots" content="index, follow" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="棋樹 (Kiju) — Shogi Game Tree &amp; Study Studio" />
+    <meta property="og:site_name" content="棋樹 (Kiju)" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:url" content="https://nonamini.github.io/kiju/about/" />
+    <meta property="og:title" content="棋樹 (Kiju)｜無料・ブラウザ完結の将棋棋譜管理・定跡ツリー・AI検討アプリ" />
     <meta
       property="og:description"
-      content="ログイン不要・ブラウザ完結で将棋の棋譜ツリー可視化、AI検討、実戦トレーニング、自前クラウド連携まで行える無料オープンソースアプリ。"
+      content="ログイン不要・ブラウザ完結で将棋の棋譜ツリー可視化、AI検討、実戦トレーニング、クラウド同期まで行える無料将棋研究アプリ。"
     />
-    <meta property="og:image" content="../pwa-512x512.png" />
+    <meta property="og:image" content="https://nonamini.github.io/kiju/pwa-512x512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="棋樹 (Kiju)｜無料・ブラウザ完結の将棋棋譜管理・定跡ツリー・AI検討アプリ" />
+    <meta
+      name="twitter:description"
+      content="ログイン不要・ブラウザ完結で将棋の棋譜ツリー可視化、AI検討、詰将棋・次の一手クイズまで行える無料将棋研究アプリ。"
+    />
+    <meta name="twitter:image" content="https://nonamini.github.io/kiju/pwa-512x512.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "棋樹 (Kiju)",
+            "alternateName": "Kiju - Shogi Game Tree & Study Studio",
+            "url": "https://nonamini.github.io/kiju/",
+            "applicationCategory": "GameApplication",
+            "operatingSystem": "Web, Windows, iOS, Android",
+            "inLanguage": "ja",
+            "softwareVersion": "1.6.0",
+            "description": "取り込んだ将棋の棋譜や自分の研究手順を樹形図に統合し、AI検討・変化分岐・詰将棋・次の一手クイズ・棋譜ライブラリ管理までブラウザひとつで完結できる将棋研究アプリ。",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "JPY"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "アカウント登録や課金は必要ですか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "不要です。完全無料で公開しており、アクセスした瞬間からすべての基本機能（棋譜取込・棋樹・AI検討・詰将棋・クイズ）をログインなしでご利用いただけます。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "スマホやPCにアプリとしてインストールできますか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "はい。iPhone/Android はブラウザの「ホーム画面に追加」、PC の Chrome / Edge はアドレスバー右端の「インストール」アイコンから、オフライン対応のスタンドアロンアプリとして導入できます。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "棋譜データやプライバシーの扱いはどうなっていますか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "棋譜・ノート・設定はすべてお使いのブラウザ内に保存されます。Web公開版ではアプリ改善のため Cookie 不使用の匿名利用統計（Umami Cloud）を計測していますが、棋譜の内容・対局者名・ファイル名・個人情報は一切送信されません。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "ライセンスと第三者クレジットについて",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "本アプリのソースコードは GNU GPL-3.0 で公開されています。内蔵のブラウザAIには Fairy-Stockfish (GPL-3.0)、デフォルト盤面・駒 SVG には sunfish-shogi / shogi-images（CC0 1.0）の二次加工画像を使用しています。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
     <script
       defer
       src="https://cloud.umami.is/script.js"
@@ -481,7 +553,7 @@
       <!-- Hero -->
       <section class="hero">
         <div class="container">
-          <span class="pill">完全無料 · オープンソース (GPL-3.0) · ログイン不要 · オフライン対応</span>
+          <span class="pill">完全無料 · ログイン不要 · ブラウザ完結 · オフライン対応</span>
           <h1>
             棋樹 (Kiju)
             <span class="hero-eng">Shogi Game Tree &amp; Study Studio</span>
@@ -493,9 +565,6 @@
             <a href="../" class="btn btn-primary">♟️ Web版アプリを開く</a>
             <a href="../tree" class="btn btn-emerald">🌳 棋樹（大樹）を見る</a>
             <a href="../guide" class="btn btn-secondary">📘 詳細ガイドを開く</a>
-            <a href="https://github.com/nonamini/kiju" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
-              GitHub リポジトリ
-            </a>
           </div>
         </div>
       </section>
@@ -756,8 +825,8 @@
           <div class="card">
             <div class="card-top-row">
               <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <span class="badge badge-amber">Latest · v1.3.0</span>
-                <h3 style="margin: 0;">棋樹 (Kiju) v1.3.0 リリース</h3>
+                <span class="badge badge-amber">Latest · v1.6.0</span>
+                <h3 style="margin: 0;">棋樹 (Kiju) v1.6.0 リリース</h3>
               </div>
               <div style="display: flex; flex-wrap: wrap; gap: 8px;">
                 <a
@@ -780,10 +849,10 @@
             </div>
 
             <ul class="clean-list">
-              <li><strong>仮想フォルダツリー ＆ フォルダ一括移動・ZIP出力 (KIF/CSA)</strong>：ライブラリにツリー型の仮想フォルダを実装し、フォルダ取り込み時の階層保持・自動分類、選択棋譜の一括フォルダ移動・対局者名表記統一、フィルタ単位の一括 ZIP（KIF/CSA）書き出しに対応</li>
-              <li><strong>同一局面の棋譜逆引き検索 ＆ 定跡ノート自動紐づけ</strong>：検討盤の任意局面（合流・手数違い含む）からライブラリ内の該当棋譜を高速検索可能に。定跡ノートの階層グループ整理と一致実戦棋譜の自動リストアップも追加</li>
-              <li><strong>BOD形式入出力 ＆ 問題集パック・盤面スニペット</strong>：BODテキスト盤面図の貼り付け読込／クリップボード出力、詰将棋・クイズの問題集パック共有（JSON入出力）、部分盤面図の囲いプリセット＆スニペット再利用に対応</li>
-              <li><strong>動画解説つき分割研究 ＆ モバイル/PWA・Tauri 強化</strong>：YouTube埋め込み／Tauriネイティブ分割ブラウザ、iPad Safari や Android Chrome での PWA・AI エンジン・Google 認証互換性を改善</li>
+              <li><strong>棋樹（定跡大樹）の刷新（横型レイアウト・段階展開・ノード命名）</strong>：左→右の横型ツリー（スマホ縦画面向け <code>viewBox</code> 最適化含む）へ刷新し、<code>+N</code> バッジによる段階的ドリルダウン展開と「全展開 / 折りたたむ」切替、任意ノードへの名前・メモ（ブックマーク）＆ジャンプ機能を追加</li>
+              <li><strong>ホーム画面のコックピット化 ＆ 統計ページ分離</strong>：PC / iPad / スマホ別のコックピットレイアウトを導入し、詳細統計を専用の <code>/stats</code> ページへ分離して視認性を向上</li>
+              <li><strong>共通ヘッダー ＆ デバイス別クイックアクセスメニュー</strong>：全 8 画面のヘッダーを統一し、PC / タブレット / スマホごとにピン留め設定を保存できるクイックアクセスメニュー（<code>☰</code>）を搭載</li>
+              <li><strong>棋譜ライブラリの操作性向上</strong>：<code>📥 取込</code> CTA の最優先配置とスマホでの複数選択モードに対応</li>
               <li><strong>PCデスクトップ版限定機能</strong>：PC内の USI 対応将棋エンジン（<code>.exe</code>）をそのまま呼び出して高速検討・対局が可能</li>
             </ul>
 
