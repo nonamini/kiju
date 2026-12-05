@@ -2770,7 +2770,10 @@
   },
   "tree_page": {
     "title": "Joseki Tree",
-    "subtitle": "Unified opening tree merging pro games with your own studies and sparring matches"
+    "subtitle": "Unified opening tree merging pro games with your own studies and sparring matches",
+    "expand_all_btn": "Expand All",
+    "collapse_btn": "Collapse",
+    "expand_branch_tooltip": "Expand +{{count}} branch(es)"
   },
   "guide": {
     "title": "User Guide",

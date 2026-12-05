@@ -4,6 +4,7 @@ import {
   buildMainlineTreeFromGames,
   filterGamesByKindScope,
   layoutOrganicTree,
+  pruneTreeForProgressiveExpansion,
 } from './JosekiTreeVisualizer';
 
 function makeGame(
@@ -69,6 +70,7 @@ describe('JosekiTreeVisualizer gameKind scope & overlay counts (Issue #73)', () 
     const proNode = node1?.children.find((c) => c.usi === '8c8d');
     expect(proNode?.proCount).toBe(1);
     expect(proNode?.selfCount).toBe(0);
+    expect(proNode?.moveHistory).toEqual(['▲７六歩', '△８四歩']);
 
     const selfNode = node1?.children.find((c) => c.usi === '3c3d');
     expect(selfNode?.proCount).toBe(0);
@@ -89,5 +91,30 @@ describe('JosekiTreeVisualizer gameKind scope & overlay counts (Issue #73)', () 
     expect((ply0?.x ?? 0) < (ply1?.x ?? 0)).toBe(true);
     expect((ply1?.x ?? 0) < (proLeaf?.x ?? 0)).toBe(true);
     expect(Math.abs((proLeaf?.y ?? 0) - (selfLeaf?.y ?? 0))).toBeGreaterThanOrEqual(46);
+  });
+
+  it('prunes tree for progressive drill-down and expands targeted branches (#94)', () => {
+    const root = buildMainlineTreeFromGames(games, 30);
+    const collapsed = pruneTreeForProgressiveExpansion(root, new Set(), 1, 2, false);
+    const ply1 = collapsed.children.find((c) => c.usi === '7g7f');
+    expect(ply1).toBeDefined();
+    expect(ply1?.children.length).toBe(0);
+    expect(ply1?.hiddenChildCount).toBe(2);
+
+    const expanded = pruneTreeForProgressiveExpansion(
+      root,
+      new Set(ply1 ? [ply1.id] : []),
+      1,
+      2,
+      false
+    );
+    const expandedPly1 = expanded.children.find((c) => c.usi === '7g7f');
+    expect(expandedPly1?.children.length).toBe(2);
+    expect(expandedPly1?.hiddenChildCount).toBe(0);
+
+    const all = pruneTreeForProgressiveExpansion(root, new Set(), 1, 2, true);
+    const allPly1 = all.children.find((c) => c.usi === '7g7f');
+    expect(allPly1?.children.length).toBe(2);
+    expect(allPly1?.hiddenChildCount).toBe(0);
   });
 });
