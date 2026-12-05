@@ -2152,6 +2152,8 @@
     "tag_group_study": "Study / Purpose",
     "tag_group_custom": "Custom",
     "bulk_selected": "{{count}} selected",
+    "select_mode_btn": "Select",
+    "select_mode_done_btn": "Done",
     "bulk_select_all_filtered": "Select all filtered ({{count}})",
     "bulk_clear_selection": "Clear selection",
     "bulk_tag_placeholder": "Select tag...",
