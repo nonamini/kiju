@@ -189,10 +189,10 @@ export const HomePage: React.FC = () => {
     const branchCount = statsLayout.nodes.filter((n) => n.isBranchPoint).length;
     const maxPly = statsLayout.nodes.reduce((m, n) => Math.max(m, n.ply), 0);
 
-    // Zoomed-in 5-ply opening tree for the HomePage preview (aspect matched to container)
-    const miniTree = buildMainlineTreeFromGames(allGames, 5);
+    // Zoomed-in 3-ply opening tree for the HomePage preview (aspect matched to container)
+    const miniTree = buildMainlineTreeFromGames(allGames, 3);
     const miniCompressed = compressTreeToBranchPoints(miniTree);
-    const miniLayout = layoutOrganicTree(miniCompressed, 720, 420);
+    const miniLayout = layoutOrganicTree(miniCompressed, 960, 260);
 
     let minX = Infinity;
     let maxX = -Infinity;
