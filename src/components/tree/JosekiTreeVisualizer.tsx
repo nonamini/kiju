@@ -88,7 +88,7 @@ export function buildMainlineTreeFromGames(
       const g = gamesMap.get(gid);
       if (g) scopedGames.push(g);
     }
-    const nextHistory = idxNode.ply === 0 ? history : [...history, idxNode.usi];
+    const nextHistory = idxNode.ply === 0 ? history : [...history, idxNode.japaneseMove || idxNode.usi];
     const children =
       idxNode.ply >= maxPly
         ? []

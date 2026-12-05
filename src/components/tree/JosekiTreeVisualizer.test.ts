@@ -70,6 +70,7 @@ describe('JosekiTreeVisualizer gameKind scope & overlay counts (Issue #73)', () 
     const proNode = node1?.children.find((c) => c.usi === '8c8d');
     expect(proNode?.proCount).toBe(1);
     expect(proNode?.selfCount).toBe(0);
+    expect(proNode?.moveHistory).toEqual(['▲７六歩', '△８四歩']);
 
     const selfNode = node1?.children.find((c) => c.usi === '3c3d');
     expect(selfNode?.proCount).toBe(0);
