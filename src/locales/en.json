@@ -2773,7 +2773,14 @@
     "subtitle": "Unified opening tree merging pro games with your own studies and sparring matches",
     "expand_all_btn": "Expand All",
     "collapse_btn": "Collapse",
-    "expand_branch_tooltip": "Expand +{{count}} branch(es)"
+    "expand_branch_tooltip": "Expand +{{count}} branch(es)",
+    "bookmarks_label": "Bookmarks",
+    "ply_suffix": " ply",
+    "bookmark_add_btn": "Name / bookmark this node",
+    "bookmark_edit_btn": "Edit",
+    "bookmark_delete_btn": "Delete",
+    "bookmark_name_placeholder": "Node name (e.g. Kakugawari key branch)",
+    "bookmark_memo_placeholder": "Memo (optional)"
   },
   "guide": {
     "title": "User Guide",
