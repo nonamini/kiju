@@ -2776,7 +2776,14 @@
     "subtitle": "登録されたプロ棋譜と自分の研究・対局を1本の巨大な樹形図に統合表示",
     "expand_all_btn": "全展開",
     "collapse_btn": "折りたたむ",
-    "expand_branch_tooltip": "+{{count}}分岐を展開"
+    "expand_branch_tooltip": "+{{count}}分岐を展開",
+    "bookmarks_label": "ブックマーク",
+    "ply_suffix": "手目",
+    "bookmark_add_btn": "この局面に名前・メモを付ける",
+    "bookmark_edit_btn": "編集",
+    "bookmark_delete_btn": "削除",
+    "bookmark_name_placeholder": "局面名（例: 角換わり腰掛け銀の分岐）",
+    "bookmark_memo_placeholder": "メモ（任意）"
   },
   "guide": {
     "title": "棋樹 使い方ガイド",

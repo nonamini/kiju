@@ -3,6 +3,7 @@ import type { SavedStudioGame } from '../../utils/studioKifuStorage';
 import {
   buildMainlineTreeFromGames,
   filterGamesByKindScope,
+  findAncestorIdsInTree,
   layoutOrganicTree,
   pruneTreeForProgressiveExpansion,
 } from './JosekiTreeVisualizer';
@@ -116,5 +117,16 @@ describe('JosekiTreeVisualizer gameKind scope & overlay counts (Issue #73)', () 
     const allPly1 = all.children.find((c) => c.usi === '7g7f');
     expect(allPly1?.children.length).toBe(2);
     expect(allPly1?.hiddenChildCount).toBe(0);
+  });
+
+  it('finds ancestor path to target node for bookmark jump (#95)', () => {
+    const root = buildMainlineTreeFromGames(games, 30);
+    const ply1 = root.children.find((c) => c.usi === '7g7f');
+    const proLeaf = ply1?.children.find((c) => c.usi === '8c8d');
+    expect(proLeaf).toBeDefined();
+
+    const path = proLeaf ? findAncestorIdsInTree(root, proLeaf.id) : null;
+    expect(path).toEqual([root.id, ply1?.id, proLeaf?.id]);
+    expect(findAncestorIdsInTree(root, 'non-existent-node')).toBeNull();
   });
 });
