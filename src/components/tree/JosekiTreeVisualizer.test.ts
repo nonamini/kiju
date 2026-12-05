@@ -3,6 +3,7 @@ import type { SavedStudioGame } from '../../utils/studioKifuStorage';
 import {
   buildMainlineTreeFromGames,
   filterGamesByKindScope,
+  layoutOrganicTree,
 } from './JosekiTreeVisualizer';
 
 function makeGame(
@@ -72,5 +73,21 @@ describe('JosekiTreeVisualizer gameKind scope & overlay counts (Issue #73)', () 
     const selfNode = node1?.children.find((c) => c.usi === '3c3d');
     expect(selfNode?.proCount).toBe(0);
     expect(selfNode?.selfCount).toBe(1);
+  });
+
+  it('lays out nodes left-to-right by ply without vertical sibling overlap (#93)', () => {
+    const root = buildMainlineTreeFromGames(games, 30);
+    const { nodes } = layoutOrganicTree(root, 1000, 700);
+    const ply0 = nodes.find((n) => n.ply === 0);
+    const ply1 = nodes.find((n) => n.usi === '7g7f');
+    const proLeaf = nodes.find((n) => n.usi === '8c8d');
+    const selfLeaf = nodes.find((n) => n.usi === '3c3d');
+
+    expect(ply0?.x).toBeDefined();
+    expect(ply1?.x).toBeDefined();
+    expect(proLeaf?.x).toBeDefined();
+    expect((ply0?.x ?? 0) < (ply1?.x ?? 0)).toBe(true);
+    expect((ply1?.x ?? 0) < (proLeaf?.x ?? 0)).toBe(true);
+    expect(Math.abs((proLeaf?.y ?? 0) - (selfLeaf?.y ?? 0))).toBeGreaterThanOrEqual(46);
   });
 });

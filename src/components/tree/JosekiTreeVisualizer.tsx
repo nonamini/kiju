@@ -179,8 +179,8 @@ export function compressTreeToBranchPoints(fullRoot: VisualTreeNode): VisualTree
 }
 
 /**
- * Computes 2D organic tree coordinates (Root at bottom-center, branches growing upwards)
- * specifically designed for branch-point compressed trees.
+ * Computes 2D horizontal tree coordinates (Root on the left, branches growing right)
+ * with collision-free leaf spacing for branch-point compressed trees.
  */
 export function layoutOrganicTree(
   root: VisualTreeNode,
@@ -190,51 +190,62 @@ export function layoutOrganicTree(
   const allNodes: VisualTreeNode[] = [];
   const allLinks: Array<{ source: VisualTreeNode; target: VisualTreeNode }> = [];
 
-  // Bottom root position
-  const bottomMargin = 90;
-  const topMargin = 70;
-  const usableHeight = viewHeight - bottomMargin - topMargin;
+  const leftMargin = 80;
+  const rightMargin = 100;
+  const topMargin = 56;
+  const bottomMargin = 56;
+  const usableWidth = Math.max(120, viewWidth - leftMargin - rightMargin);
+  const usableHeight = Math.max(120, viewHeight - topMargin - bottomMargin);
 
-  // Max ply actually in compressed tree
-  let maxPlyFound = 1;
-  const findMaxPly = (n: VisualTreeNode) => {
-    if (n.ply > maxPlyFound) maxPlyFound = n.ply;
-    n.children.forEach(findMaxPly);
+  let maxPlyFound = 0;
+  const countLeaves = (node: VisualTreeNode): number => {
+    if (node.ply > maxPlyFound) maxPlyFound = node.ply;
+    if (node.children.length === 0) return 1;
+    return node.children.reduce((sum, child) => sum + countLeaves(child), 0);
   };
-  findMaxPly(root);
+  const leafCount = Math.max(1, countLeaves(root));
 
-  // Assign Y coordinate strictly proportional to ply (bottom = 0, top = maxPly)
-  const getY = (ply: number) => {
-    if (maxPlyFound === 0) return viewHeight - bottomMargin;
-    const progress = ply / Math.max(1, maxPlyFound);
-    return viewHeight - bottomMargin - progress * usableHeight;
+  const getX = (ply: number): number => {
+    if (maxPlyFound === 0) return leftMargin;
+    return leftMargin + (ply / maxPlyFound) * usableWidth;
   };
 
-  // Assign X coordinate using recursive fan-out subtree widths
-  const assignX = (node: VisualTreeNode, left: number, right: number) => {
-    const x = (left + right) / 2;
-    node.x = x;
-    node.y = getY(node.ply);
+  const minNodeGapY = 46;
+  const stepY =
+    leafCount > 1 ? Math.max(minNodeGapY, usableHeight / (leafCount - 1)) : 0;
+
+  let leafIndex = 0;
+  const assignCoords = (node: VisualTreeNode) => {
+    node.x = getX(node.ply);
     allNodes.push(node);
 
-    if (node.children.length === 0) return;
-
-    // Distribute children horizontally proportional to their gameCount
-    const totalChildGames = node.children.reduce((acc, c) => acc + c.gameCount, 0);
-    let currentLeft = left;
+    if (node.children.length === 0) {
+      node.y = leafIndex * stepY;
+      leafIndex += 1;
+      return;
+    }
 
     node.children.forEach((child) => {
-      const share = totalChildGames > 0 ? child.gameCount / totalChildGames : 1 / node.children.length;
-      const childWidth = (right - left) * share;
-      const childRight = currentLeft + childWidth;
-
       allLinks.push({ source: node, target: child });
-      assignX(child, currentLeft, childRight);
-      currentLeft = childRight;
+      assignCoords(child);
     });
+
+    const firstChild = node.children[0];
+    const lastChild = node.children[node.children.length - 1];
+    if (firstChild?.y !== undefined && lastChild?.y !== undefined) {
+      node.y = (firstChild.y + lastChild.y) / 2;
+    } else {
+      node.y = 0;
+    }
   };
 
-  assignX(root, 70, viewWidth - 70);
+  assignCoords(root);
+
+  const totalSpanY = (leafCount - 1) * stepY;
+  const yOffset = viewHeight / 2 - totalSpanY / 2;
+  allNodes.forEach((node) => {
+    node.y = (node.y ?? 0) + yOffset;
+  });
 
   return { nodes: allNodes, links: allLinks };
 }
@@ -581,11 +592,11 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
         >
           <defs>
             {/* Linear gradients for tree branch links */}
-            <linearGradient id="trunkGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+            <linearGradient id="trunkGrad" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#d97706" stopOpacity="0.8" />
               <stop offset="100%" stopColor="#fbbf24" stopOpacity="0.9" />
             </linearGradient>
-            <linearGradient id="branchGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+            <linearGradient id="branchGrad" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#475569" stopOpacity="0.5" />
               <stop offset="100%" stopColor="#64748b" stopOpacity="0.7" />
             </linearGradient>
@@ -605,9 +616,9 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
               const ty = link.target.y ?? 0;
               const isMain = link.target.isMainline;
 
-              // Cubic bezier upward curve
-              const midY = (sy + ty) / 2;
-              const d = `M ${sx} ${sy} C ${sx} ${midY}, ${tx} ${midY}, ${tx} ${ty}`;
+              // Cubic bezier left-to-right curve
+              const midX = (sx + tx) / 2;
+              const d = `M ${sx} ${sy} C ${midX} ${sy}, ${midX} ${ty}, ${tx} ${ty}`;
 
               // Stroke width proportional to gameCount
               const strokeWidth = Math.max(
@@ -627,7 +638,7 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
                         ? '#f59e0b'
                         : '#475569'
                   : isMain
-                    ? Math.abs(sx - tx) < 1
+                    ? Math.abs(sy - ty) < 1
                       ? '#f59e0b'
                       : 'url(#trunkGrad)'
                     : '#64748b';
