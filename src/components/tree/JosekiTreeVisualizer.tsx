@@ -250,8 +250,8 @@ export function layoutOrganicTree(
   const allNodes: VisualTreeNode[] = [];
   const allLinks: Array<{ source: VisualTreeNode; target: VisualTreeNode }> = [];
 
-  const leftMargin = 80;
-  const rightMargin = 100;
+  const leftMargin = viewWidth < 700 ? 48 : 80;
+  const rightMargin = viewWidth < 700 ? 64 : 100;
   const topMargin = 56;
   const bottomMargin = 56;
   const usableWidth = Math.max(120, viewWidth - leftMargin - rightMargin);
@@ -433,8 +433,8 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
     [compressedTreeRoot, expandedNodeIds, initialExpandDepth, expandStep, expandAll]
   );
 
-  const viewWidth = 1200;
-  const viewHeight = 750;
+  const viewWidth = isMobile ? 560 : 1200;
+  const viewHeight = isMobile ? 820 : 750;
 
   const { nodes, links } = useMemo(() => {
     return layoutOrganicTree(treeRoot, viewWidth, viewHeight);
