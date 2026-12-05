@@ -19,6 +19,12 @@ import {
   buildOrSyncOpeningTreeIndex,
   OpeningTreeIndexNode,
 } from '../../utils/openingTreeIndex';
+import {
+  deleteTreeNodeBookmark,
+  loadTreeNodeBookmarks,
+  saveTreeNodeBookmark,
+  TreeNodeBookmark,
+} from '../../utils/treeBookmarkStorage';
 
 export interface VisualTreeNode {
   id: string;
@@ -222,6 +228,20 @@ export function pruneTreeForProgressiveExpansion(
  * Computes 2D horizontal tree coordinates (Root on the left, branches growing right)
  * with collision-free leaf spacing for branch-point compressed trees.
  */
+export function findAncestorIdsInTree(
+  root: VisualTreeNode,
+  targetId: string
+): string[] | null {
+  if (root.id === targetId) return [root.id];
+  for (const child of root.children) {
+    const subPath = findAncestorIdsInTree(child, targetId);
+    if (subPath) {
+      return [root.id, ...subPath];
+    }
+  }
+  return null;
+}
+
 export function layoutOrganicTree(
   root: VisualTreeNode,
   viewWidth: number = 1000,
@@ -230,8 +250,8 @@ export function layoutOrganicTree(
   const allNodes: VisualTreeNode[] = [];
   const allLinks: Array<{ source: VisualTreeNode; target: VisualTreeNode }> = [];
 
-  const leftMargin = 80;
-  const rightMargin = 100;
+  const leftMargin = viewWidth < 700 ? 48 : 80;
+  const rightMargin = viewWidth < 700 ? 64 : 100;
   const topMargin = 56;
   const bottomMargin = 56;
   const usableWidth = Math.max(120, viewWidth - leftMargin - rightMargin);
@@ -376,6 +396,15 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
   const expandStep = isMobile ? 2 : 3;
   const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(() => new Set());
   const [expandAll, setExpandAll] = useState<boolean>(false);
+  const [bookmarks, setBookmarks] = useState<TreeNodeBookmark[]>(() => loadTreeNodeBookmarks());
+  const bookmarksById = useMemo(
+    () => new Map(bookmarks.map((b) => [b.nodeId, b])),
+    [bookmarks]
+  );
+  const [isEditingBookmark, setIsEditingBookmark] = useState<boolean>(false);
+  const [bookmarkNameDraft, setBookmarkNameDraft] = useState<string>('');
+  const [bookmarkMemoDraft, setBookmarkMemoDraft] = useState<string>('');
+  const [pendingJumpNodeId, setPendingJumpNodeId] = useState<string | null>(null);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState<number>(1);
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -404,12 +433,60 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
     [compressedTreeRoot, expandedNodeIds, initialExpandDepth, expandStep, expandAll]
   );
 
-  const viewWidth = 1200;
-  const viewHeight = 750;
+  const viewWidth = isMobile ? 560 : 1200;
+  const viewHeight = isMobile ? 820 : 750;
 
   const { nodes, links } = useMemo(() => {
     return layoutOrganicTree(treeRoot, viewWidth, viewHeight);
   }, [treeRoot, viewWidth, viewHeight]);
+
+  useEffect(() => {
+    setIsEditingBookmark(false);
+  }, [selectedNode?.id]);
+
+  const handleJumpToBookmark = (bookmark: TreeNodeBookmark) => {
+    if (bookmark.ply > depthLimit) {
+      const nextDepth = [15, 25, 35, 50].find((p) => p >= bookmark.ply) ?? 50;
+      setDepthLimit(nextDepth);
+    }
+    const ancestorIds = findAncestorIdsInTree(compressedTreeRoot, bookmark.nodeId);
+    if (ancestorIds) {
+      setExpandedNodeIds((prev) => {
+        const next = new Set(prev);
+        ancestorIds.forEach((id) => next.add(id));
+        return next;
+      });
+    } else if (scope !== 'all') {
+      setScope('all');
+    }
+    setPendingJumpNodeId(bookmark.nodeId);
+  };
+
+  useEffect(() => {
+    if (!pendingJumpNodeId) return;
+    const ancestorIds = findAncestorIdsInTree(compressedTreeRoot, pendingJumpNodeId);
+    if (ancestorIds) {
+      const missing = ancestorIds.some((id) => !expandedNodeIds.has(id));
+      if (missing) {
+        setExpandedNodeIds((prev) => {
+          const next = new Set(prev);
+          ancestorIds.forEach((id) => next.add(id));
+          return next;
+        });
+        return;
+      }
+    }
+    const targetNode = nodes.find((n) => n.id === pendingJumpNodeId);
+    if (targetNode && targetNode.x !== undefined && targetNode.y !== undefined) {
+      setSelectedNode(targetNode);
+      setHoveredNode(null);
+      setPan({
+        x: viewWidth / 2 - targetNode.x * zoom,
+        y: viewHeight / 2 - targetNode.y * zoom,
+      });
+      setPendingJumpNodeId(null);
+    }
+  }, [pendingJumpNodeId, compressedTreeRoot, expandedNodeIds, nodes, zoom, viewWidth, viewHeight]);
 
   // Handle Drag / Pan
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -650,6 +727,34 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
         </div>
       </div>
 
+      {/* Top Bookmark Jump Bar (#95) */}
+      {bookmarks.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto px-3 sm:px-4 py-1.5 bg-slate-900/80 border-b border-slate-800/80 z-20 shrink-0">
+          <span className="text-[11px] font-bold text-amber-300 shrink-0">
+            🏷️ {t('tree_page.bookmarks_label')}
+          </span>
+          {bookmarks.map((bm) => (
+            <button
+              key={bm.nodeId}
+              type="button"
+              onClick={() => handleJumpToBookmark(bm)}
+              title={bm.memo || bm.japaneseMove}
+              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition shrink-0 flex items-center gap-1 ${
+                selectedNode?.id === bm.nodeId
+                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                  : 'bg-slate-950/80 border-slate-700 text-slate-300 hover:border-amber-500/60 hover:text-amber-200'
+              }`}
+            >
+              <span>{bm.name}</span>
+              <span className="text-[10px] font-mono text-slate-400">
+                {bm.ply}
+                {t('tree_page.ply_suffix')}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Main Interactive Canvas / SVG Area */}
       <div
         className="flex-1 relative cursor-grab active:cursor-grabbing overflow-hidden bg-radial from-slate-900 to-slate-950 touch-none"
@@ -861,6 +966,17 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
                     </text>
                   )}
 
+                  {/* Bookmark tag icon only on node (#95) */}
+                  {bookmarksById.has(node.id) && (
+                    <g transform={`translate(${-radius - 4}, ${-radius - 4})`} className="pointer-events-none">
+                      <title>{bookmarksById.get(node.id)?.name}</title>
+                      <circle cx={0} cy={0} r={8} fill="#78350f" stroke="#fbbf24" strokeWidth={1.2} />
+                      <text y={3} textAnchor="middle" className="text-[9px] select-none">
+                        🏷️
+                      </text>
+                    </g>
+                  )}
+
                   {/* Progressive drill-down +N branch badge */}
                   {(node.hiddenChildCount ?? 0) > 0 && (
                     <g
@@ -944,6 +1060,124 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Node Bookmark / Naming Section (#95) */}
+            {(() => {
+              const activeNode = isEditingBookmark && selectedNode ? selectedNode : (hoveredNode || selectedNode);
+              if (!activeNode) return null;
+              const existingBookmark = bookmarksById.get(activeNode.id);
+
+              if (isEditingBookmark && selectedNode) {
+                return (
+                  <div className="space-y-1.5 bg-slate-950/80 p-2.5 rounded-xl border border-amber-500/40">
+                    <input
+                      type="text"
+                      value={bookmarkNameDraft}
+                      onChange={(e) => setBookmarkNameDraft(e.target.value)}
+                      placeholder={t('tree_page.bookmark_name_placeholder')}
+                      maxLength={40}
+                      className="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-400"
+                    />
+                    <input
+                      type="text"
+                      value={bookmarkMemoDraft}
+                      onChange={(e) => setBookmarkMemoDraft(e.target.value)}
+                      placeholder={t('tree_page.bookmark_memo_placeholder')}
+                      maxLength={160}
+                      className="w-full px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-[11px] focus:outline-none focus:border-amber-400"
+                    />
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingBookmark(false)}
+                        className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
+                      >
+                        {t('common.cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!bookmarkNameDraft.trim()}
+                        onClick={() => {
+                          const updated = saveTreeNodeBookmark({
+                            nodeId: selectedNode.id,
+                            name: bookmarkNameDraft,
+                            memo: bookmarkMemoDraft,
+                            ply: selectedNode.ply,
+                            japaneseMove: selectedNode.japaneseMove,
+                            sfen: selectedNode.sfen,
+                          });
+                          setBookmarks(updated);
+                          setIsEditingBookmark(false);
+                        }}
+                        className="px-2.5 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-[11px]"
+                      >
+                        {t('common.save')}
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (existingBookmark) {
+                return (
+                  <div className="bg-amber-950/30 border border-amber-500/40 rounded-xl p-2 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-amber-200 truncate">
+                        🏷️ {existingBookmark.name}
+                      </div>
+                      {existingBookmark.memo && (
+                        <div className="text-[11px] text-slate-300 mt-0.5 break-words">
+                          {existingBookmark.memo}
+                        </div>
+                      )}
+                    </div>
+                    {selectedNode?.id === activeNode.id && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBookmarkNameDraft(existingBookmark.name);
+                            setBookmarkMemoDraft(existingBookmark.memo);
+                            setIsEditingBookmark(true);
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px]"
+                        >
+                          {t('tree_page.bookmark_edit_btn')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBookmarks(deleteTreeNodeBookmark(existingBookmark.nodeId));
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-rose-900/60 text-rose-300 text-[10px]"
+                        >
+                          {t('tree_page.bookmark_delete_btn')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              if (selectedNode?.id === activeNode.id) {
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBookmarkNameDraft('');
+                      setBookmarkMemoDraft('');
+                      setIsEditingBookmark(true);
+                    }}
+                    className="w-full py-1.5 px-2.5 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 hover:border-amber-500/40 text-amber-300 text-[11px] font-semibold flex items-center justify-center gap-1 transition"
+                  >
+                    <span>🏷️</span>
+                    <span>{t('tree_page.bookmark_add_btn')}</span>
+                  </button>
+                );
+              }
+
+              return null;
+            })()}
 
             {/* Move trajectory leading up to this point (そこに至る棋譜の流れ) */}
             {(() => {
