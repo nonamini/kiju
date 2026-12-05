@@ -1808,6 +1808,14 @@
       "step3_desc": "スパーリング・詰将棋・カスタム駒・データ同期などを目的別に確認できます。",
       "step3_cta": "3分クイックスタート"
     },
+    "summary_streak": "連続学習",
+    "summary_streak_days": "{{days}}日",
+    "summary_weekly": "今週の活動",
+    "summary_weekly_count": "{{count}}件",
+    "summary_maintenance": "未整理メンテ",
+    "summary_maintenance_count": "{{count}}件",
+    "open_stats_btn": "詳細分析へ",
+    "onboarding_dismiss": "閉じる",
     "legacy_portal": "旧画面ポータル (MainStudyView)"
   },
   "duplicate": {
@@ -3069,6 +3077,18 @@
     "cat_actions": "操作",
     "cat_nav": "移動・ガイド",
     "toggle_lang": "言語切替 (JA/EN)"
+  },
+  "stats_page": {
+    "nav_label": "戦績・分析",
+    "title": "戦績・分析",
+    "subtitle": "学習ストリーク・勝率推移・戦型別成績・データ整理タスク",
+    "maintenance_title": "今日のメンテタスク",
+    "maintenance_desc": "未整理の棋士リンク・タグ・通し確認を少しずつ片付けましょう",
+    "maintenance_shuffle": "別のを引く",
+    "maintenance_player_links": "棋士リンク",
+    "maintenance_kifu_tags": "タグ・戦型",
+    "maintenance_kifu_review": "通し確認",
+    "maintenance_empty": "未整理のメンテタスクはありません"
   },
   "kifu": {
     "bulk_folder_preserve": "元フォルダの階層構造を仮想フォルダとして維持",

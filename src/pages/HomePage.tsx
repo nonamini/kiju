@@ -27,17 +27,13 @@ import {
   compressTreeToBranchPoints,
   layoutOrganicTree,
 } from '../components/tree/JosekiTreeVisualizer';
-import { MotivationDashboardSection } from '../components/dashboard/MotivationDashboardSection';
 import { aggregateMotivationActivity } from '../utils/activityAggregator';
-import {
-  buildMaintenanceSummary,
-  pickRandomMaintenanceTasks,
-} from '../utils/maintenanceTasks';
+import { buildMaintenanceSummary } from '../utils/maintenanceTasks';
 import {
   initKifuRecordStorage,
   loadKifuRecords,
 } from '../utils/kifuRecordStorage';
-import { loadMatchRecords } from '../utils/matchHistoryStorage';
+import { getSafeStorage, loadMatchRecords } from '../utils/matchHistoryStorage';
 import { loadSrsCards } from '../utils/srsStorage';
 import { loadPlayerProfiles } from '../utils/playerStorage';
 import type { KifuRecord } from '../types/kifuRecord';
@@ -51,6 +47,8 @@ import {
 } from '../components/studio/StudioQuickAccessMenu';
 import { usePageQuickPins } from '../hooks/usePageQuickPins';
 import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
+
+const HOME_ONBOARDING_DISMISSED_KEY = 'joseki_tree_home_onboarding_dismissed';
 
 const HOME_DEFAULT_QUICK_PINS: StudioQuickPinsByDevice = {
   mobile: ['act:guide', 'act:lang', 'act:settings'],
@@ -91,7 +89,22 @@ export const HomePage: React.FC = () => {
     loadPlayerProfiles()
   );
   const [isRulebookOpen, setIsRulebookOpen] = useState(false);
-  const [maintenanceSeed, setMaintenanceSeed] = useState(0);
+  const [isOnboardingDismissed, setIsOnboardingDismissed] = useState<boolean>(() => {
+    try {
+      return getSafeStorage().getItem(HOME_ONBOARDING_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleDismissOnboarding = () => {
+    setIsOnboardingDismissed(true);
+    try {
+      getSafeStorage().setItem(HOME_ONBOARDING_DISMISSED_KEY, '1');
+    } catch {
+      // ignore storage failure
+    }
+  };
 
   useEffect(() => {
     const refreshFromLocal = () => {
@@ -160,12 +173,6 @@ export const HomePage: React.FC = () => {
   const maintenanceSummary = useMemo(
     () => buildMaintenanceSummary(kifuRecords, playerProfiles),
     [kifuRecords, playerProfiles]
-  );
-
-  const dailyTasks = useMemo(
-    () => pickRandomMaintenanceTasks(maintenanceSummary.pendingTasks, 3),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [maintenanceSummary.pendingTasks, maintenanceSeed]
   );
 
   const treePreview = useMemo(() => {
@@ -343,6 +350,12 @@ export const HomePage: React.FC = () => {
                       onClick: () => navigate('/players'),
                     },
                     {
+                      id: 'stats',
+                      icon: '📊',
+                      label: t('stats_page.nav_label'),
+                      onClick: () => navigate('/stats'),
+                    },
+                    {
                       id: 'guide',
                       icon: '❓',
                       label: t('guide.title'),
@@ -457,19 +470,34 @@ export const HomePage: React.FC = () => {
           </div>
         )}
 
-        {/* 1.2 First-Time Onboarding Card (shown when no session or games exist yet) */}
-        {!lastSession && allGames.length === 0 && (
+        {/* 1.2 First-Time Onboarding Card (shown only on initial empty state unless dismissed) */}
+        {!isOnboardingDismissed &&
+          !lastSession &&
+          allGames.length === 0 &&
+          kifuRecords.length === 0 &&
+          matchRecords.length === 0 && (
           <section className="rounded-2xl bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-900 border border-amber-500/40 p-5 sm:p-6 shadow-xl space-y-4">
-            <div className="space-y-1">
-              <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                {t('home.onboarding.badge')}
-              </span>
-              <h3 className="text-base sm:text-lg font-extrabold text-slate-100">
-                {t('home.onboarding.title')}
-              </h3>
-              <p className="text-xs text-slate-400">
-                {t('home.onboarding.subtitle')}
-              </p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  {t('home.onboarding.badge')}
+                </span>
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-100">
+                  {t('home.onboarding.title')}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {t('home.onboarding.subtitle')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDismissOnboarding}
+                aria-label={t('home.onboarding_dismiss')}
+                title={t('home.onboarding_dismiss')}
+                className="px-2 py-1 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-slate-200 text-xs transition shrink-0"
+              >
+                ✕
+              </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -678,72 +706,73 @@ export const HomePage: React.FC = () => {
           </div>
         </section>
 
-        {/* 1.8 Motivation & Match Analytics Dashboard (Epic 13) */}
-        <MotivationDashboardSection stats={activityStats} />
-
-        {/* 1.9 Daily Maintenance Tasks */}
-        {maintenanceSummary.pendingTasks.length > 0 && (
-          <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-0.5">
-                <h3 className="text-sm font-bold text-amber-300 flex items-center gap-2">
-                  <span>🧹</span>
-                  <span>{t('home.daily_maintenance_tasks_title', '今日のメンテタスク')}</span>
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  {t('home.daily_maintenance_tasks_desc', '未整理の棋士リンク・タグ・通し確認を少しずつ片付けましょう')}
-                </p>
+        {/* 1.8 Compact Activity & Maintenance Summary Strip (full analytics live in /stats) */}
+        <section
+          className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xl"
+          aria-label={t('stats_page.title')}
+        >
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 flex-1">
+            <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 flex items-center gap-2 min-w-0">
+              <span className="text-base sm:text-lg shrink-0">🔥</span>
+              <div className="min-w-0">
+                <div className="text-[10px] text-slate-400 truncate flex items-center gap-1">
+                  <span>{t('home.summary_streak')}</span>
+                  {activityStats.activeToday && (
+                    <span
+                      className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+                <div className="text-sm sm:text-base font-extrabold text-amber-300 font-mono truncate">
+                  {t('home.summary_streak_days', { days: activityStats.currentStreakDays })}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setMaintenanceSeed((s) => s + 1)}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition"
-              >
-                🎲 別のを引く
-              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-mono">
-              {[
-                { label: '🏯 棋士リンク', p: maintenanceSummary.playerLinks },
-                { label: '🏷️ タグ・戦型', p: maintenanceSummary.kifuTags },
-                { label: '👀 通し確認', p: maintenanceSummary.kifuReview },
-              ].map((stat) => {
-                const pct = stat.p.total > 0 ? Math.round((stat.p.done / stat.p.total) * 100) : 100;
-                return (
-                  <div key={stat.label} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1">
-                    <div className="flex items-center justify-between text-slate-300">
-                      <span>{stat.label}</span>
-                      <span>
-                        {stat.p.done}/{stat.p.total} ({pct}%)
-                      </span>
-                    </div>
-                    <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                      <div className="h-full bg-amber-500 transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 flex items-center gap-2 min-w-0">
+              <span className="text-base sm:text-lg shrink-0">📈</span>
+              <div className="min-w-0">
+                <div className="text-[10px] text-slate-400 truncate">
+                  {t('home.summary_weekly')}
+                </div>
+                <div className="text-sm sm:text-base font-extrabold text-sky-300 font-mono truncate">
+                  {t('home.summary_weekly_count', { count: activityStats.weeklyTotalActions })}
+                </div>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              {dailyTasks.map((task) => (
-                <button
-                  key={task.id}
-                  type="button"
-                  onClick={() => navigate(task.route)}
-                  className="text-left p-3 rounded-xl bg-slate-950/70 hover:bg-slate-800/80 border border-slate-800 hover:border-amber-500/50 transition space-y-1"
+            <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 flex items-center gap-2 min-w-0">
+              <span className="text-base sm:text-lg shrink-0">🧹</span>
+              <div className="min-w-0">
+                <div className="text-[10px] text-slate-400 truncate">
+                  {t('home.summary_maintenance')}
+                </div>
+                <div
+                  className={`text-sm sm:text-base font-extrabold font-mono truncate ${
+                    maintenanceSummary.pendingTasks.length > 0
+                      ? 'text-emerald-300'
+                      : 'text-slate-300'
+                  }`}
                 >
-                  <div className="text-xs font-bold text-slate-100 truncate">
-                    {task.kind === 'player_link' ? '🏯 ' : task.kind === 'kifu_tag' ? '🏷️ ' : '👀 '}
-                    {task.title}
-                  </div>
-                  <div className="text-[11px] text-slate-400 truncate">{task.subtitle}</div>
-                </button>
-              ))}
+                  {t('home.summary_maintenance_count', {
+                    count: maintenanceSummary.pendingTasks.length,
+                  })}
+                </div>
+              </div>
             </div>
-          </section>
-        )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => navigate('/stats')}
+            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-amber-500/50 text-xs sm:text-sm font-bold text-amber-300 transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+          >
+            <span>📊</span>
+            <span>{t('home.open_stats_btn')}</span>
+            <span>→</span>
+          </button>
+        </section>
 
         {/* 2. Primary 4 Action Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">

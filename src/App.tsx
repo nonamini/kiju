@@ -54,6 +54,11 @@ const JosekiTreePage = lazy(() =>
     default: m.JosekiTreePage,
   }))
 );
+const StatsPage = lazy(() =>
+  import('./pages/StatsPage').then((m) => ({
+    default: m.StatsPage,
+  }))
+);
 const SettingsModal = lazy(() =>
   import('./components/settings/SettingsModal').then((m) => ({
     default: m.SettingsModal,
@@ -116,6 +121,7 @@ const AppShell: React.FC = () => {
               <Route path="/guide" element={<GuidePage />} />
               <Route path="/guide/:topic" element={<GuidePage />} />
               <Route path="/tree" element={<JosekiTreePage />} />
+              <Route path="/stats" element={<StatsPage />} />
               <Route path="*" element={<HomePage />} />
             </Routes>
           </Suspense>
