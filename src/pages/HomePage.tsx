@@ -918,8 +918,8 @@ export const HomePage: React.FC = () => {
                     const sy = link.source.y ?? 0;
                     const tx = link.target.x ?? 0;
                     const ty = link.target.y ?? 0;
-                    const midY = (sy + ty) / 2;
-                    const d = `M ${sx} ${sy} C ${sx} ${midY}, ${tx} ${midY}, ${tx} ${ty}`;
+                    const midX = (sx + tx) / 2;
+                    const d = `M ${sx} ${sy} C ${midX} ${sy}, ${midX} ${ty}, ${tx} ${ty}`;
                     const hasPro = link.target.proCount > 0;
                     const hasSelf = link.target.selfCount > 0;
                     const stroke =
