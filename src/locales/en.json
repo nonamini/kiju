@@ -1807,6 +1807,14 @@
       "step3_desc": "Explore sparring, tsumego, custom SVG/sound, and sync options by topic.",
       "step3_cta": "3-Min Quickstart"
     },
+    "summary_streak": "Streak",
+    "summary_streak_days": "{{days}}d",
+    "summary_weekly": "This Week",
+    "summary_weekly_count": "{{count}}",
+    "summary_maintenance": "Maintenance",
+    "summary_maintenance_count": "{{count}}",
+    "open_stats_btn": "Full Analytics",
+    "onboarding_dismiss": "Dismiss",
     "legacy_portal": "Legacy Portal (MainStudyView)"
   },
   "duplicate": {
@@ -3066,6 +3074,18 @@
     "cat_actions": "Actions",
     "cat_nav": "Navigate & Guide",
     "toggle_lang": "Language (JA/EN)"
+  },
+  "stats_page": {
+    "nav_label": "Stats & Analytics",
+    "title": "Stats & Analytics",
+    "subtitle": "Streaks, win-rate trends, opening breakdowns, and data maintenance tasks",
+    "maintenance_title": "Daily Maintenance Tasks",
+    "maintenance_desc": "Work through unlinked players, missing opening tags, and full-game reviews step by step.",
+    "maintenance_shuffle": "Shuffle Tasks",
+    "maintenance_player_links": "Player Links",
+    "maintenance_kifu_tags": "Tags & Openings",
+    "maintenance_kifu_review": "Full Review",
+    "maintenance_empty": "No pending maintenance tasks"
   },
   "kifu": {
     "bulk_folder_preserve": "Preserve source directory structure as virtual folders",
