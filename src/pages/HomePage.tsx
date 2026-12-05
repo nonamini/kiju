@@ -26,6 +26,7 @@ import {
   buildMainlineTreeFromGames,
   compressTreeToBranchPoints,
   layoutOrganicTree,
+  VisualTreeNode,
 } from '../components/tree/JosekiTreeVisualizer';
 import { aggregateMotivationActivity } from '../utils/activityAggregator';
 import { buildMaintenanceSummary } from '../utils/maintenanceTasks';
@@ -56,6 +57,64 @@ const HOME_DEFAULT_QUICK_PINS: StudioQuickPinsByDevice = {
   tablet: ['act:tactics', 'act:rulebook', 'act:guide', 'act:lang', 'act:settings'],
   desktop: ['act:tactics', 'act:rulebook', 'act:guide', 'act:lang', 'act:settings'],
 };
+
+function layoutMiniVerticalTree(
+  root: VisualTreeNode,
+  viewWidth: number,
+  viewHeight: number
+): { nodes: VisualTreeNode[]; links: Array<{ source: VisualTreeNode; target: VisualTreeNode }> } {
+  const allNodes: VisualTreeNode[] = [];
+  const allLinks: Array<{ source: VisualTreeNode; target: VisualTreeNode }> = [];
+  const leftMargin = 36;
+  const rightMargin = 36;
+  const topMargin = 26;
+  const bottomMargin = 28;
+  const usableWidth = Math.max(120, viewWidth - leftMargin - rightMargin);
+  const usableHeight = Math.max(80, viewHeight - topMargin - bottomMargin);
+
+  let maxPlyFound = 0;
+  const countLeaves = (node: VisualTreeNode): number => {
+    if (node.ply > maxPlyFound) maxPlyFound = node.ply;
+    if (node.children.length === 0) return 1;
+    return node.children.reduce((sum, child) => sum + countLeaves(child), 0);
+  };
+  const leafCount = Math.max(1, countLeaves(root));
+
+  const getY = (ply: number): number => {
+    if (maxPlyFound === 0) return viewHeight - bottomMargin;
+    return viewHeight - bottomMargin - (ply / maxPlyFound) * usableHeight;
+  };
+
+  const stepX = leafCount > 1 ? usableWidth / (leafCount - 1) : 0;
+  let leafIndex = 0;
+
+  const assignCoords = (node: VisualTreeNode) => {
+    node.y = getY(node.ply);
+    allNodes.push(node);
+
+    if (node.children.length === 0) {
+      node.x = leafCount === 1 ? viewWidth / 2 : leftMargin + leafIndex * stepX;
+      leafIndex += 1;
+      return;
+    }
+
+    node.children.forEach((child) => {
+      allLinks.push({ source: node, target: child });
+      assignCoords(child);
+    });
+
+    const firstChild = node.children[0];
+    const lastChild = node.children[node.children.length - 1];
+    if (firstChild?.x !== undefined && lastChild?.x !== undefined) {
+      node.x = (firstChild.x + lastChild.x) / 2;
+    } else {
+      node.x = viewWidth / 2;
+    }
+  };
+
+  assignCoords(root);
+  return { nodes: allNodes, links: allLinks };
+}
 
 export const HomePage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -189,10 +248,10 @@ export const HomePage: React.FC = () => {
     const branchCount = statsLayout.nodes.filter((n) => n.isBranchPoint).length;
     const maxPly = statsLayout.nodes.reduce((m, n) => Math.max(m, n.ply), 0);
 
-    // Zoomed-in 3-ply opening tree for the HomePage preview (aspect matched to container)
-    const miniTree = buildMainlineTreeFromGames(allGames, 3);
+    // Zoomed-in 5-ply opening tree for the HomePage preview (bottom-to-top vertical layout)
+    const miniTree = buildMainlineTreeFromGames(allGames, 5);
     const miniCompressed = compressTreeToBranchPoints(miniTree);
-    const miniLayout = layoutOrganicTree(miniCompressed, 960, 260);
+    const miniLayout = layoutMiniVerticalTree(miniCompressed, 720, 260);
 
     let minX = Infinity;
     let maxX = -Infinity;
@@ -918,8 +977,8 @@ export const HomePage: React.FC = () => {
                     const sy = link.source.y ?? 0;
                     const tx = link.target.x ?? 0;
                     const ty = link.target.y ?? 0;
-                    const midX = (sx + tx) / 2;
-                    const d = `M ${sx} ${sy} C ${midX} ${sy}, ${midX} ${ty}, ${tx} ${ty}`;
+                    const midY = (sy + ty) / 2;
+                    const d = `M ${sx} ${sy} C ${sx} ${midY}, ${tx} ${midY}, ${tx} ${ty}`;
                     const hasPro = link.target.proCount > 0;
                     const hasSelf = link.target.selfCount > 0;
                     const stroke =
