@@ -209,8 +209,8 @@ export const P2pMatchModal: React.FC<P2pMatchModalProps> = ({
     }
     try {
       const dataUrl = await QRCode.toDataURL(token, {
-        width: 196,
-        margin: 2,
+        width: 280,
+        margin: 3,
         errorCorrectionLevel: 'L',
         color: { dark: '#0f172a', light: '#ffffff' },
       });

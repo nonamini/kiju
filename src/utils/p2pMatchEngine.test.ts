@@ -3,6 +3,8 @@ import {
   decodeP2pSignal,
   DEFAULT_P2P_LOBBY_RULES,
   encodeP2pSignal,
+  expandDataChannelSdp,
+  minifyDataChannelSdp,
   P2pLobbyRules,
   P2pSignalPayload,
   parseP2pMessage,
@@ -32,6 +34,57 @@ describe('p2pMatchEngine', () => {
     };
     const encodedAnswer = await encodeP2pSignal(answer, true);
     expect(await decodeP2pSignal(encodedAnswer)).toEqual(answer);
+  });
+
+  it('minifies and expands realistic WebRTC DataChannel SDP into compact p2p2z tokens', async () => {
+    const realisticSdp = [
+      'v=0',
+      'o=- 8123456789012345 2 IN IP4 127.0.0.1',
+      's=-',
+      't=0 0',
+      'a=group:BUNDLE 0',
+      'a=extmap-allow-mixed',
+      'a=msid-semantic: WMS',
+      'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
+      'c=IN IP4 0.0.0.0',
+      'a=ice-ufrag:AbCdEfGh',
+      'a=ice-pwd:1234567890abcdefghijklmn',
+      'a=ice-options:trickle',
+      'a=fingerprint:sha-256 AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99',
+      'a=setup:actpass',
+      'a=mid:0',
+      'a=sctp-port:5000',
+      'a=max-message-size:262144',
+      'a=candidate:111 1 tcp 1518280447 192.168.1.10 9 typ host tcptype active generation 0',
+      'a=candidate:222 1 udp 2113937151 192.168.1.10 54321 typ host generation 0 network-id 1',
+      'a=candidate:333 1 udp 1677729535 203.0.113.5 60000 typ srflx raddr 192.168.1.10 rport 54321 generation 0',
+      '',
+    ].join('\r\n');
+
+    const minified = minifyDataChannelSdp(realisticSdp);
+    expect(minified).not.toBeNull();
+    expect(minified?.c.length).toBe(2); // TCP candidate dropped, 2 UDP candidates kept
+    expect(minified?.c[0]).toContain('typ srflx'); // srflx prioritized first
+
+    const expanded = minified ? expandDataChannelSdp(minified) : '';
+    expect(expanded).toContain('a=ice-ufrag:AbCdEfGh');
+    expect(expanded).toContain('a=ice-pwd:1234567890abcdefghijklmn');
+    expect(expanded).toContain('a=fingerprint:sha-256 AA:BB:CC:DD:');
+
+    const token = await encodeP2pSignal({
+      v: 1,
+      type: 'offer',
+      sdp: realisticSdp,
+      hostName: 'Host',
+    });
+    expect(token.startsWith('p2p2z:')).toBe(true);
+    expect(token.length).toBeLessThan(350);
+
+    const decoded = await decodeP2pSignal(token);
+    expect(decoded?.type).toBe('offer');
+    expect(decoded?.hostName).toBe('Host');
+    expect(decoded?.sdp).toContain('a=ice-ufrag:AbCdEfGh');
+    expect(decoded?.sdp).toContain('typ srflx');
   });
 
   it('rejects malformed or wrong-prefix signal tokens', async () => {
