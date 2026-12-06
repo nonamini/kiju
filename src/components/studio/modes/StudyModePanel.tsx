@@ -24,6 +24,7 @@ export interface StudyAutoReplyInfo {
 }
 
 export interface StudyModePanelProps {
+  assistSummaryNode?: React.ReactNode;
   aiEvalPanelProps: StudioAiEvalPanelProps;
   hasUserUid: boolean;
   activeSpotPosition: SpotAnalysisRecord | null;
@@ -46,6 +47,7 @@ export interface StudyModePanelProps {
 
 /** Right-pane evaluation, cloud spot check, comment editor, and auto-reply panel for Study mode. */
 export const StudyModePanel: React.FC<StudyModePanelProps> = ({
+  assistSummaryNode,
   aiEvalPanelProps,
   hasUserUid,
   activeSpotPosition,
@@ -69,6 +71,8 @@ export const StudyModePanel: React.FC<StudyModePanelProps> = ({
 
   return (
     <div className="space-y-4">
+      {assistSummaryNode}
+
       {/* Wasm AI Live Evaluation Panel */}
       <StudioAiEvalPanel {...aiEvalPanelProps} />
 
