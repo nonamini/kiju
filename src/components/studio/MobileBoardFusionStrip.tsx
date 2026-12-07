@@ -1,7 +1,8 @@
 /**
  * Mobile Board-Bottom 3-Way Fusion Strip & Half-Sheet (Issue #99).
- * Keeps the board and move navigation visible while giving 1-tap access
- * to Kifu moves, AI analysis, and single-position analysis, linked to studioViewTier.
+ * Unifies Kifu navigation (|< < [current move] > >|) in Row 1,
+ * full-width AI analysis summary in Row 2, and expandable Kifu/Analysis half-sheets
+ * with matching candidate badges (最/次/3) and PV lines.
  * Strictly English code, comments, and identifiers (Rule 1).
  * Strictly TypeScript strict typed without any (Rule 2).
  */
@@ -14,6 +15,7 @@ export interface MobileBoardFusionCandidate {
   usi: string;
   japaneseMove: string;
   scoreLabel: string;
+  pvText?: string;
 }
 
 export interface MobileBoardFusionStripProps {
@@ -22,17 +24,21 @@ export interface MobileBoardFusionStripProps {
   totalPlies: number;
   lastMoveText: string;
   hasForks: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
   kifuSteps: Array<{ kifu: string; hasForks?: boolean }>;
   bestMoveLabel: string | null;
   evalScoreLabel: string | null;
   hasThreatAlert: boolean;
   hasBlunderAlert: boolean;
   hasEndgameAlert: boolean;
-  isSearching: boolean;
   candidates: MobileBoardFusionCandidate[];
   assistSummaryNode?: React.ReactNode;
+  onGoStart: () => void;
+  onGoPrev: () => void;
+  onGoNext: () => void;
+  onGoEnd: () => void;
   onSelectPly: (ply: number) => void;
-  onAnalyzePosition: () => void;
   onPlayCandidate: (usi: string) => void;
 }
 
@@ -42,17 +48,21 @@ export const MobileBoardFusionStrip: React.FC<MobileBoardFusionStripProps> = ({
   totalPlies,
   lastMoveText,
   hasForks,
+  canGoBack,
+  canGoForward,
   kifuSteps,
   bestMoveLabel,
   evalScoreLabel,
   hasThreatAlert,
   hasBlunderAlert,
   hasEndgameAlert,
-  isSearching,
   candidates,
   assistSummaryNode,
+  onGoStart,
+  onGoPrev,
+  onGoNext,
+  onGoEnd,
   onSelectPly,
-  onAnalyzePosition,
   onPlayCandidate,
 }) => {
   const { t } = useTranslation();
@@ -77,14 +87,11 @@ export const MobileBoardFusionStrip: React.FC<MobileBoardFusionStripProps> = ({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            disabled={isSearching}
-            onClick={onAnalyzePosition}
-            className="px-2 py-1 rounded bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 font-bold text-[10px] shrink-0 disabled:opacity-50"
-          >
-            {isSearching ? '⏳' : `🔍 ${t('studio.fusion.analyze_now')}`}
-          </button>
+          <span className="flex items-center gap-0.5 shrink-0 text-[10px]">
+            {hasThreatAlert && <span>🎯</span>}
+            {hasBlunderAlert && <span>⚠️</span>}
+            {hasEndgameAlert && <span>🚨</span>}
+          </span>
         </div>
       </div>
     );
@@ -92,58 +99,85 @@ export const MobileBoardFusionStrip: React.FC<MobileBoardFusionStripProps> = ({
 
   return (
     <div className="lg:hidden w-full max-w-sm px-1.5 pt-1 space-y-1.5 shrink-0">
-      {/* Compact 2-column strip + 1-tap Analyze button */}
-      <div className="flex items-center gap-1.5">
-        <div className="grid grid-cols-2 flex-1 gap-1.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => setOpenSheet((prev) => (prev === 'kifu' ? null : 'kifu'))}
-            className={`flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold truncate transition ${
-              openSheet === 'kifu'
-                ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                : 'bg-slate-900/90 border-slate-800 text-slate-200 hover:border-slate-700'
-            }`}
-          >
-            <span className="truncate">
-              📜 {currentPly}/{totalPlies} {lastMoveText}
-            </span>
-            {hasForks && <span className="text-[10px] text-amber-400 shrink-0">🔀</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOpenSheet((prev) => (prev === 'analysis' ? null : 'analysis'))}
-            className={`flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold truncate transition ${
-              openSheet === 'analysis'
-                ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                : 'bg-slate-900/90 border-slate-800 text-slate-200 hover:border-slate-700'
-            }`}
-          >
-            <span className="truncate">
-              🤖 {bestMoveLabel ?? t('studio.fusion.no_eval_yet')}
-              {evalScoreLabel ? ` (${evalScoreLabel})` : ''}
-            </span>
-            <span className="flex items-center gap-0.5 shrink-0 text-[10px]">
-              {hasThreatAlert && <span>🎯</span>}
-              {hasBlunderAlert && <span>⚠️</span>}
-              {hasEndgameAlert && <span>🚨</span>}
-            </span>
-          </button>
-        </div>
+      {/* Row 1: Unified Kifu Navigation (|< < [current move] > >|) */}
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          disabled={!canGoBack}
+          onClick={onGoStart}
+          className="px-2 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[11px] font-mono font-bold disabled:opacity-35 shrink-0"
+          aria-label="|<"
+        >
+          |&lt;
+        </button>
+        <button
+          type="button"
+          disabled={!canGoBack}
+          onClick={onGoPrev}
+          className="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-slate-200 text-[11px] font-mono font-bold disabled:opacity-35 shrink-0"
+          aria-label="<"
+        >
+          &lt;
+        </button>
 
         <button
           type="button"
-          disabled={isSearching}
-          onClick={onAnalyzePosition}
-          title={t('studio.fusion.analyze_now')}
-          aria-label={t('studio.fusion.analyze_now')}
-          className="px-2.5 py-1.5 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 font-bold text-xs shrink-0 disabled:opacity-50"
+          onClick={() => setOpenSheet((prev) => (prev === 'kifu' ? null : 'kifu'))}
+          className={`flex-1 min-w-0 flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold truncate transition ${
+            openSheet === 'kifu'
+              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+              : 'bg-slate-900/90 border-slate-800 text-slate-200 hover:border-slate-700'
+          }`}
         >
-          {isSearching ? '⏳' : '🔍'}
+          <span className="truncate">
+            📜 {currentPly}/{totalPlies} {lastMoveText}
+          </span>
+          {hasForks && <span className="text-[10px] text-amber-400 shrink-0">🔀</span>}
+        </button>
+
+        <button
+          type="button"
+          disabled={!canGoForward}
+          onClick={onGoNext}
+          className="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-slate-200 text-[11px] font-mono font-bold disabled:opacity-35 shrink-0"
+          aria-label=">"
+        >
+          &gt;
+        </button>
+        <button
+          type="button"
+          disabled={!canGoForward}
+          onClick={onGoEnd}
+          className="px-2 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[11px] font-mono font-bold disabled:opacity-35 shrink-0"
+          aria-label=">|"
+        >
+          &gt;|
         </button>
       </div>
 
-      {/* Expandable Half-Sheet (keeps board & move buttons visible above) */}
+      {/* Row 2: Full-width Analysis Summary Chip */}
+      <button
+        type="button"
+        onClick={() => setOpenSheet((prev) => (prev === 'analysis' ? null : 'analysis'))}
+        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold truncate transition ${
+          openSheet === 'analysis'
+            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+            : 'bg-slate-900/90 border-slate-800 text-slate-200 hover:border-slate-700'
+        }`}
+      >
+        <span className="truncate">
+          🤖 {bestMoveLabel ?? t('studio.fusion.no_eval_yet')}
+          {evalScoreLabel ? ` (${evalScoreLabel})` : ''}
+        </span>
+        <span className="flex items-center gap-1 shrink-0 text-[10px]">
+          {hasThreatAlert && <span>🎯</span>}
+          {hasBlunderAlert && <span>⚠️</span>}
+          {hasEndgameAlert && <span>🚨</span>}
+          <span className="text-slate-500">{openSheet === 'analysis' ? '▲' : '▼'}</span>
+        </span>
+      </button>
+
+      {/* Expandable Half-Sheet */}
       {openSheet !== null && (
         <div className="rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-xl overflow-hidden">
           <div className="flex items-center justify-between px-2 py-1 bg-slate-950/90 border-b border-slate-800 text-[11px] font-bold">
@@ -204,25 +238,47 @@ export const MobileBoardFusionStrip: React.FC<MobileBoardFusionStripProps> = ({
           )}
 
           {openSheet === 'analysis' && (
-            <div className="max-h-44 overflow-y-auto p-2 space-y-2 text-xs">
+            <div className="max-h-48 overflow-y-auto p-2 space-y-2 text-xs">
               {assistSummaryNode}
               {candidates.length > 0 && (
                 <div className="space-y-1">
-                  {candidates.slice(0, 3).map((cand) => (
-                    <button
-                      key={`fusion-cand-${cand.rank}-${cand.usi}`}
-                      type="button"
-                      onClick={() => onPlayCandidate(cand.usi)}
-                      className="w-full text-left px-2 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-800 border border-slate-800 flex items-center justify-between text-[11px]"
-                    >
-                      <span className="font-bold text-slate-200 truncate">
-                        #{cand.rank} {cand.japaneseMove}
-                      </span>
-                      <span className="font-mono text-amber-300 shrink-0">
-                        {cand.scoreLabel}
-                      </span>
-                    </button>
-                  ))}
+                  {candidates.slice(0, 3).map((cand) => {
+                    const rankBadge =
+                      cand.rank === 1
+                        ? { label: '最', cls: 'bg-rose-500/20 border-rose-500/50 text-rose-300' }
+                        : cand.rank === 2
+                          ? { label: '次', cls: 'bg-amber-500/20 border-amber-500/50 text-amber-300' }
+                          : { label: String(cand.rank), cls: 'bg-indigo-500/20 border-indigo-500/50 text-indigo-300' };
+                    return (
+                      <button
+                        key={`fusion-cand-${cand.rank}-${cand.usi}`}
+                        type="button"
+                        onClick={() => onPlayCandidate(cand.usi)}
+                        className="w-full text-left px-2 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 border border-slate-800 space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`px-1.5 py-0.2 rounded border text-[10px] font-bold shrink-0 ${rankBadge.cls}`}
+                            >
+                              {rankBadge.label}
+                            </span>
+                            <span className="font-bold text-slate-200 truncate">
+                              {cand.japaneseMove}
+                            </span>
+                          </div>
+                          <span className="font-mono text-amber-300 shrink-0">
+                            {cand.scoreLabel}
+                          </span>
+                        </div>
+                        {cand.pvText && (
+                          <div className="text-[10px] text-slate-400 truncate pl-6">
+                            {cand.pvText}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>

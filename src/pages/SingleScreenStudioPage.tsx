@@ -6781,6 +6781,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                         : '') || t('studio.position_summary.start_pos')
                     }
                     hasForks={(player.forkPointers?.length ?? 0) > 0}
+                    canGoBack={currentPly > 0}
+                    canGoForward={currentPly < totalPlies}
                     kifuSteps={kifuSteps.map((s) => ({
                       kifu: s.kifu,
                       hasForks: (s.forks?.length ?? 0) > 0,
@@ -6792,14 +6794,18 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                     )}
                     hasBlunderAlert={Boolean(activeBlunderWarning)}
                     hasEndgameAlert={activeEndgameAlerts.length > 0}
-                    isSearching={engine.isSearching}
                     candidates={activeCands.slice(0, 3).map((c, idx) => {
                       const usi = c.pv?.[0] ?? '';
+                      const pvText =
+                        c.pv && c.pv.length > 0
+                          ? formatThreatPvMoves(c.pv, currentSfen, 5).join(' ')
+                          : undefined;
                       return {
                         rank: idx + 1,
                         usi,
                         japaneseMove: usi ? formatUsiToJapanese(usi, displayShogi.turn as 0 | 1, displayShogi) : '',
                         scoreLabel: c.scoreCp > 0 ? `+${c.scoreCp}` : `${c.scoreCp}`,
+                        pvText,
                       };
                     })}
                     assistSummaryNode={
@@ -6807,12 +6813,11 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                         <MaterialImpasseStrip shogi={displayShogi} className="w-full shrink-0" />
                       ) : null
                     }
+                    onGoStart={() => goToPly(0)}
+                    onGoPrev={() => goToPly(currentPly - 1)}
+                    onGoNext={() => goToPly(currentPly + 1)}
+                    onGoEnd={() => goToPly(totalPlies)}
                     onSelectPly={(ply) => goToPly(ply)}
-                    onAnalyzePosition={() => {
-                      if (engine.isReady) {
-                        engine.searchPosition(currentSfen, []);
-                      }
-                    }}
                     onPlayCandidate={handlePlayRecommendedMove}
                   />
                 );
