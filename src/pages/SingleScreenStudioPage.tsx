@@ -483,6 +483,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [kifuSheetViewerSide, setKifuSheetViewerSide] = useState<0 | 1>(0); // 0: Sente, 1: Gote
   const [isReviewModalOpen, setIsReviewModalOpen] = useState<boolean>(false);
   const [isFiveMinReviewOpen, setIsFiveMinReviewOpen] = useState<boolean>(false);
+  const [isFiveMinReviewMinimized, setIsFiveMinReviewMinimized] = useState<boolean>(false);
+  const studyVisibilityBeforeBlindRef = useRef<{
+    eval: boolean;
+    bestMove: boolean;
+    candidates: boolean;
+  } | null>(null);
   const [isShareKifuModalOpen, setIsShareKifuModalOpen] = useState<boolean>(false);
   const [isRulebookModalOpen, setIsRulebookModalOpen] = useState<boolean>(false);
   const [rulebookInitialTab] = useState<'sanyata' | 'impasse' | 'fouls' | 'promotion'>('sanyata');
@@ -9114,7 +9120,27 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       {/* Five-Minute Post-Game Review Guide Modal (#31) */}
       <FiveMinReviewModal
         isOpen={isFiveMinReviewOpen}
-        onClose={() => setIsFiveMinReviewOpen(false)}
+        isMinimized={isFiveMinReviewMinimized}
+        onMinimize={() => setIsFiveMinReviewMinimized(true)}
+        onRestore={() => {
+          setIsFiveMinReviewMinimized(false);
+          if (studyVisibilityBeforeBlindRef.current) {
+            setShowStudyEval(studyVisibilityBeforeBlindRef.current.eval);
+            setShowStudyBestMove(studyVisibilityBeforeBlindRef.current.bestMove);
+            setShowStudyCandidates(studyVisibilityBeforeBlindRef.current.candidates);
+            studyVisibilityBeforeBlindRef.current = null;
+          }
+        }}
+        onClose={() => {
+          setIsFiveMinReviewOpen(false);
+          setIsFiveMinReviewMinimized(false);
+          if (studyVisibilityBeforeBlindRef.current) {
+            setShowStudyEval(studyVisibilityBeforeBlindRef.current.eval);
+            setShowStudyBestMove(studyVisibilityBeforeBlindRef.current.bestMove);
+            setShowStudyCandidates(studyVisibilityBeforeBlindRef.current.candidates);
+            studyVisibilityBeforeBlindRef.current = null;
+          }
+        }}
         evalHistory={evalHistory}
         totalPlies={player.getMaxTesuu()}
         senteName={senteName}
@@ -9147,8 +9173,25 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             return null;
           }
         }}
-        onJumpToPly={(targetPly) => {
-          setIsFiveMinReviewOpen(false);
+        onJumpToPly={(targetPly, options) => {
+          setIsFiveMinReviewMinimized(true);
+          if (options?.blindMode) {
+            if (!studyVisibilityBeforeBlindRef.current) {
+              studyVisibilityBeforeBlindRef.current = {
+                eval: showStudyEval,
+                bestMove: showStudyBestMove,
+                candidates: showStudyCandidates,
+              };
+            }
+            setShowStudyEval(false);
+            setShowStudyBestMove(false);
+            setShowStudyCandidates(false);
+          } else if (studyVisibilityBeforeBlindRef.current) {
+            setShowStudyEval(studyVisibilityBeforeBlindRef.current.eval);
+            setShowStudyBestMove(studyVisibilityBeforeBlindRef.current.bestMove);
+            setShowStudyCandidates(studyVisibilityBeforeBlindRef.current.candidates);
+            studyVisibilityBeforeBlindRef.current = null;
+          }
           setIsMatchActive(false);
           setIsZenMode(false);
           setActiveMode('STUDY');
