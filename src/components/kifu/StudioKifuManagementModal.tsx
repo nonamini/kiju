@@ -2201,9 +2201,9 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                               className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                             >
                               <option value="unknown">❓ {t('studio.kifu_mgmt.winner_unknown', '勝敗未記録・進行中')}</option>
-                              <option value="sente">{t('studio.kifu_mgmt.winner_sente', '先手勝ち (☗)')}</option>
-                              <option value="gote">{t('studio.kifu_mgmt.winner_gote', '後手勝ち (☖)')}</option>
-                              <option value="draw">{t('studio.kifu_mgmt.winner_draw', '引き分け (千日手/持将棋)')}</option>
+                              <option value="sente">☗ {t('studio.kifu_mgmt.winner_sente', '先手勝ち')}</option>
+                              <option value="gote">☖ {t('studio.kifu_mgmt.winner_gote', '後手勝ち')}</option>
+                              <option value="draw">🤝 {t('studio.kifu_mgmt.winner_draw', '引き分け (千日手/持将棋)')}</option>
                             </select>
                           </div>
 
