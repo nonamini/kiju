@@ -7707,84 +7707,86 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               isPositionEditMode ? 'opacity-10 grayscale pointer-events-none select-none' : ''
             }`}
           >
-          {/* Desktop Mode Tabs (6 modes) */}
-          <div className="hidden lg:grid grid-cols-6 p-1 bg-slate-950 border-b border-slate-800 gap-1 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => setActiveMode('STUDY')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'STUDY' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.study')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('SHOGI_TRACE')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'SHOGI_TRACE' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.trace')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('AI_MATCH')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'AI_MATCH' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.ai_match')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('QUIZ')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'QUIZ' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.quiz')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('TSUMEGO')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'TSUMEGO' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.tsumego')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('RESIGN_MATE')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'RESIGN_MATE' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.resign_mate')}
-            </button>
-          </div>
-
-          {/* Mobile Mode Sub-Tabs: Analysis (STUDY / RESIGN_MATE) */}
-          {mobileActiveTab === 'action' && (
-            <div className="lg:hidden grid grid-cols-2 p-1 bg-slate-950 border-b border-slate-800 gap-1 text-xs font-bold">
+          {/* Desktop Mode Tabs: 3 core tabs + Training Mode header (#98) */}
+          {activeMode === 'QUIZ' || activeMode === 'TSUMEGO' ? (
+            <div className="hidden lg:flex items-center justify-between p-1.5 bg-slate-950 border-b border-amber-500/40 gap-1.5 text-xs font-bold">
               <button
                 type="button"
                 onClick={() => setActiveMode('STUDY')}
-                className={`py-1.5 rounded transition-colors ${
-                  activeMode === 'STUDY' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-                }`}
+                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 transition shrink-0"
               >
-                📊 {t('studio.tabs.study')}
+                ← {t('studio.tabs.study')}
               </button>
+              <div className="grid grid-cols-2 flex-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveMode('QUIZ')}
+                  className={`py-1 rounded transition-colors ${
+                    activeMode === 'QUIZ'
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  🔥 {t('studio.tabs.quiz')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMode('TSUMEGO')}
+                  className={`py-1 rounded transition-colors ${
+                    activeMode === 'TSUMEGO'
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  ♟️ {t('studio.tabs.tsumego')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="hidden lg:flex items-center p-1 bg-slate-950 border-b border-slate-800 gap-1 text-xs font-bold">
+              <div className="grid grid-cols-3 flex-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveMode('STUDY')}
+                  className={`py-1.5 rounded transition-colors ${
+                    activeMode === 'STUDY' || activeMode === 'RESIGN_MATE'
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  📊 {t('studio.tabs.study')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMode('SHOGI_TRACE')}
+                  className={`py-1.5 rounded transition-colors ${
+                    activeMode === 'SHOGI_TRACE'
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  ✍️ {t('studio.tabs.trace')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMode('AI_MATCH')}
+                  className={`py-1.5 rounded transition-colors ${
+                    activeMode === 'AI_MATCH'
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  ⚔️ {t('studio.tabs.ai_match')}
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={() => setActiveMode('RESIGN_MATE')}
-                className={`py-1.5 rounded transition-colors ${
-                  activeMode === 'RESIGN_MATE' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-                }`}
+                onClick={() => setActiveMode('QUIZ')}
+                title={t('studio.mobile.tab_practice', '特訓')}
+                aria-label={t('studio.mobile.tab_practice', '特訓')}
+                className="px-2 py-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-amber-300 transition shrink-0"
               >
-                🔍 {t('studio.tabs.resign_mate')}
+                🔥
               </button>
             </div>
           )}
@@ -7966,6 +7968,22 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               studyContent={
                 activeMode === 'STUDY' ? (
                   <StudyModePanel
+                    resignMateNode={
+                      <ResignMateModePanel
+                        totalPlies={totalPlies}
+                        isResignMateAnalyzing={isResignMateAnalyzing}
+                        hasUserUid={Boolean(user?.uid)}
+                        activeSpotMate={activeSpotMate}
+                        isQueuingSpot={isQueuingSpot}
+                        resignMateResult={resignMateResult}
+                        shogi={player.shogi}
+                        onJumpToFinalPly={() => goToPly(totalPlies)}
+                        onAnalyzeResignMate={handleAnalyzeResignMate}
+                        onQueueSpotMate={() => void handleQueueSpotAnalysis('mate')}
+                        onReplayResignMatePv={handleReplayResignMatePv}
+                        onAdoptResignMateAsStudy={handleAdoptResignMateAsStudy}
+                      />
+                    }
                     assistSummaryNode={
                       !isZenMode && !isPositionEditMode ? (
                         <div className="space-y-2">
