@@ -795,6 +795,13 @@
       "collapse_right": "Collapse right pane (analysis & modes)",
       "expand_right": "Expand right pane (analysis & modes)"
     },
+    "fusion": {
+      "kifu_chip": "Moves",
+      "analysis_chip": "Analysis",
+      "analyze_now": "Analyze",
+      "analyzing": "Analyzing...",
+      "no_eval_yet": "Not analyzed"
+    },
     "komadai": {
       "view_kifu_sheet_title": "View score sheet",
       "view_hint_title": "View hint",

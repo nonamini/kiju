@@ -795,6 +795,13 @@
       "collapse_right": "右ペイン（検討・モード）を折りたたむ",
       "expand_right": "右ペイン（検討・モード）を展開"
     },
+    "fusion": {
+      "kifu_chip": "棋譜",
+      "analysis_chip": "解析",
+      "analyze_now": "現局面解析",
+      "analyzing": "解析中...",
+      "no_eval_yet": "未解析"
+    },
     "komadai": {
       "view_kifu_sheet_title": "棋譜用紙を見る",
       "view_hint_title": "ヒントを見る",
