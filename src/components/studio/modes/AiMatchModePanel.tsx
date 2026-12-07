@@ -73,6 +73,8 @@ export interface AiMatchHudProps {
   p2pPendingUndoPly: number | null;
   currentTesuu: number;
   baseTimeMin: number;
+  byoyomiSec: number;
+  fischerSec: number;
   senteName: string;
   goteName: string;
   senteRemainingSec: number;
@@ -92,6 +94,7 @@ export interface AiMatchHudProps {
   onSuspendMatch: () => void;
   onResignMatch: () => void;
   onExitMatch: () => void;
+  onRequestDiscardMatch?: () => void;
 }
 
 export interface AiMatchModePanelProps {
@@ -744,6 +747,24 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
             </div>
           )}
 
+          {/* Match Time Control Summary (#101) */}
+          <div className="px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 flex items-center justify-between text-[11px] text-slate-300">
+            <span className="text-slate-400 font-semibold">{t('studio.match.time_control_label')}</span>
+            <span className="font-mono text-amber-300">
+              {hudProps.baseTimeMin === 0
+                ? t('studio.match.time_unlimited')
+                : `${hudProps.baseTimeMin}${t('studio.match.min_unit')}${
+                    hudProps.byoyomiSec > 0
+                      ? ` / ${t('studio.match.byoyomi_label')} ${hudProps.byoyomiSec}${t('studio.match.sec_unit')}`
+                      : ''
+                  }${
+                    hudProps.fischerSec > 0
+                      ? ` / +${hudProps.fischerSec}${t('studio.match.sec_unit')}`
+                      : ''
+                  }`}
+            </span>
+          </div>
+
           {/* Live Match Clock (if not unlimited) */}
           {hudProps.baseTimeMin > 0 && (
             <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-1.5 text-xs">
@@ -808,7 +829,6 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
               }
               className="w-full py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 rounded text-xs font-bold text-amber-300 transition flex items-center justify-center gap-1.5 shadow"
             >
-              <span>💡</span>
               <span>
                 {hudProps.hintLimit < 999 && hudProps.hintsUsedCount >= hudProps.hintLimit
                   ? t('studio.match.hint_exhausted')
@@ -887,10 +907,7 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
             {hudProps.matchResult === null && (
               <button
                 type="button"
-                onClick={() => {
-                  if (!window.confirm(t('studio.match.discard_confirm'))) return;
-                  hudProps.onExitMatch();
-                }}
+                onClick={() => (hudProps.onRequestDiscardMatch ?? hudProps.onExitMatch)()}
                 className="w-full py-1.5 bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/40 rounded text-slate-400 hover:text-rose-300 text-[11px] font-semibold transition"
               >
                 {t('studio.match.discard_and_exit_btn')}

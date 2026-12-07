@@ -454,6 +454,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [isLeftPaneCollapsed, setIsLeftPaneCollapsed] = useState<boolean>(false);
   const [isRightPaneCollapsed, setIsRightPaneCollapsed] = useState<boolean>(false);
   const [isZenMenuOpen, setIsZenMenuOpen] = useState<boolean>(false);
+  const [isDiscardMatchConfirmOpen, setIsDiscardMatchConfirmOpen] = useState<boolean>(false);
   const leftPaneBeforeTrainingRef = useRef<boolean | null>(null);
 
   useEffect(() => {
@@ -6150,10 +6151,11 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        if (matchResult === null && !window.confirm(t('studio.match.discard_confirm'))) {
+                        setIsZenMenuOpen(false);
+                        if (matchResult === null) {
+                          setIsDiscardMatchConfirmOpen(true);
                           return;
                         }
-                        setIsZenMenuOpen(false);
                         setIsZenMode(false);
                         handleExitMatch();
                       }}
@@ -8601,6 +8603,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       p2pPendingUndoPly,
                       currentTesuu: player.tesuu,
                       baseTimeMin,
+                      byoyomiSec,
+                      fischerSec,
                       senteName,
                       goteName,
                       senteRemainingSec,
@@ -8645,6 +8649,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       onSuspendMatch: handleSuspendMatch,
                       onResignMatch: handleResignMatch,
                       onExitMatch: handleExitMatch,
+                      onRequestDiscardMatch: () => setIsDiscardMatchConfirmOpen(true),
                     }}
                   />
                 ) : null
@@ -9290,6 +9295,19 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         }}
       />
 
+      <ConfirmModal
+        isOpen={isDiscardMatchConfirmOpen}
+        title={t('studio.match.discard_and_exit_btn')}
+        message={t('studio.match.discard_confirm')}
+        confirmLabel={t('studio.match.discard_and_exit_btn')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setIsDiscardMatchConfirmOpen(false)}
+        onConfirm={() => {
+          setIsDiscardMatchConfirmOpen(false);
+          setIsZenMode(false);
+          handleExitMatch();
+        }}
+      />
       <ConfirmModal
         isOpen={studioConfirmDialog !== null}
         title={studioConfirmDialog?.title ?? ''}
