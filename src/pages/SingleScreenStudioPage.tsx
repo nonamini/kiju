@@ -453,6 +453,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [isSplitRefOpen, setIsSplitRefOpen] = useState<boolean>(false);
   const [isLeftPaneCollapsed, setIsLeftPaneCollapsed] = useState<boolean>(false);
   const [isRightPaneCollapsed, setIsRightPaneCollapsed] = useState<boolean>(false);
+  const [isZenMenuOpen, setIsZenMenuOpen] = useState<boolean>(false);
+  const [isDiscardMatchConfirmOpen, setIsDiscardMatchConfirmOpen] = useState<boolean>(false);
   const leftPaneBeforeTrainingRef = useRef<boolean | null>(null);
 
   useEffect(() => {
@@ -5940,6 +5942,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (isMatchActive) {
+                setIsTrainingMenuOpen(false);
+                setActiveMode('AI_MATCH');
+                setMobileActiveTab('practice');
+                return;
+              }
               const defaultTrainingMode = settings.mobileTrainingDefaultMode ?? 'menu';
               if (defaultTrainingMode === 'menu') {
                 setIsTrainingMenuOpen(true);
@@ -6109,14 +6117,62 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           }`}
         >
           {isZenMode && (
-            <button
-              type="button"
-              onClick={() => setIsZenMode(false)}
-              className="lg:hidden absolute top-2 right-2 z-30 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold shadow-lg"
-              title={t('studio.match.zen_mode_exit')}
-            >
-              ✕ {t('studio.match.zen_mode_exit')}
-            </button>
+            <div className="absolute top-2.5 right-2.5 z-30">
+              <button
+                type="button"
+                onClick={() => setIsZenMenuOpen((prev) => !prev)}
+                className="px-2.5 py-1 rounded-lg bg-slate-900/75 hover:bg-slate-800/90 backdrop-blur-sm border border-slate-700/80 text-slate-200 hover:text-amber-300 text-xs font-bold shadow-lg transition"
+                title={t('studio.match.zen_menu_btn')}
+                aria-label={t('studio.match.zen_menu_btn')}
+              >
+                ≡ {t('studio.match.zen_menu_btn')}
+              </button>
+              {isZenMenuOpen && (
+                <div className="mt-1.5 w-52 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl p-1.5 space-y-1 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsZenMode(false);
+                      setIsZenMenuOpen(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 flex items-center gap-2 transition"
+                  >
+                    <span>🧘</span>
+                    <span>{t('studio.match.zen_mode_exit')}</span>
+                  </button>
+                  {isMatchActive && matchResult === null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsZenMenuOpen(false);
+                        setIsZenMode(false);
+                        handleSuspendMatch();
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-amber-950/50 text-amber-200 flex items-center gap-2 transition"
+                    >
+                      <span>{t('studio.match.suspend_btn')}</span>
+                    </button>
+                  )}
+                  {isMatchActive && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsZenMenuOpen(false);
+                        if (matchResult === null) {
+                          setIsDiscardMatchConfirmOpen(true);
+                          return;
+                        }
+                        setIsZenMode(false);
+                        handleExitMatch();
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-rose-950/50 text-rose-300 flex items-center gap-2 transition"
+                    >
+                      <span>{t('studio.match.discard_and_exit_btn')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
           {activeMode === 'TSUMEGO' && !isPositionEditMode && activeTsumego ? (
             <div className="w-full h-full flex flex-col items-center justify-center p-2 sm:p-4">
@@ -6157,7 +6213,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           <div
             onClick={handleEditMarginClick}
             className={`flex items-center justify-center w-full ${
-              isZenMode ? 'h-full gap-4 sm:gap-8 px-4 py-2' : 'h-full lg:h-full gap-3 sm:gap-6 max-w-[760px]'
+              isZenMode ? 'h-full gap-4 sm:gap-8 px-2 lg:px-4 py-2' : 'h-full lg:h-full gap-3 sm:gap-6 max-w-[760px]'
             }`}
           >
             {/* Shogi Board Area: In Zen mode, scale up dynamically to fill viewport height/width */}
@@ -6165,7 +6221,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               onClick={handleEditMarginClick}
               className={`flex flex-col items-center ${isCompactLayout ? 'gap-0.5' : 'gap-1 sm:gap-1.5'} ${
                 isZenMode
-                  ? 'h-[96vh] w-[min(calc(100vw-160px),86vh)] max-w-[min(calc(100vw-160px),86vh)] justify-between'
+                  ? 'h-[96vh] w-[min(calc(100vw-16px),86vh)] lg:w-[min(calc(100vw-160px),86vh)] max-w-[min(calc(100vw-16px),86vh)] lg:max-w-[min(calc(100vw-160px),86vh)] justify-center lg:justify-between'
                   : 'w-full md:max-w-[540px] h-full justify-start lg:justify-between'
               }`}
             >
@@ -7657,8 +7713,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       matchResult !== null
                         ? 'bg-slate-950/70 border-slate-800/80 opacity-60'
                         : (clockSwitchMode === 'manual' && isWaitingClockPress
-                        ? (isFlipped ? player.shogi.turn === 0 : player.shogi.turn === 1)
-                        : (isFlipped ? player.shogi.turn === 1 : player.shogi.turn === 0))
+                        ? (isFlipped ? player.shogi.turn === 1 : player.shogi.turn === 0)
+                        : (isFlipped ? player.shogi.turn === 0 : player.shogi.turn === 1))
                         ? 'bg-amber-950/40 border-amber-500/70 shadow-inner'
                         : 'bg-slate-950/70 border-slate-800/80 opacity-60'
                     }`}
@@ -7698,8 +7754,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       matchResult !== null
                         ? 'bg-slate-950/70 border-slate-800/80 opacity-60'
                         : (clockSwitchMode === 'manual' && isWaitingClockPress
-                        ? (isFlipped ? player.shogi.turn === 1 : player.shogi.turn === 0)
-                        : (isFlipped ? player.shogi.turn === 0 : player.shogi.turn === 1))
+                        ? (isFlipped ? player.shogi.turn === 0 : player.shogi.turn === 1)
+                        : (isFlipped ? player.shogi.turn === 1 : player.shogi.turn === 0))
                         ? 'bg-amber-950/40 border-amber-500/70 shadow-inner'
                         : 'bg-slate-950/70 border-slate-800/80 opacity-60'
                     }`}
@@ -7837,7 +7893,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           <aside
             className={`relative w-full lg:w-[320px] bg-slate-900/95 lg:bg-slate-900/80 border-l border-slate-800 flex flex-col shrink-0 ${
               mobileActiveTab === 'action' || mobileActiveTab === 'practice'
-                ? 'flex flex-1 z-20'
+                ? `flex flex-1 z-20 lg:flex-none lg:z-auto ${isRightPaneCollapsed ? 'lg:hidden' : 'lg:flex'}`
                 : isRightPaneCollapsed
                   ? 'hidden'
                   : 'hidden lg:flex'
@@ -7866,7 +7922,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setIsTrainingMenuOpen(true)}
+              onClick={() => {
+                if (isMatchActive) {
+                  setIsTrainingMenuOpen(false);
+                  setActiveMode('AI_MATCH');
+                } else {
+                  setIsTrainingMenuOpen(true);
+                }
+              }}
               className={`py-1.5 rounded transition-colors ${
                 isTrainingMenuOpen || (activeMode !== 'STUDY' && activeMode !== 'RESIGN_MATE')
                   ? 'bg-amber-500 text-slate-950'
@@ -8553,6 +8616,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       p2pPendingUndoPly,
                       currentTesuu: player.tesuu,
                       baseTimeMin,
+                      byoyomiSec,
+                      fischerSec,
                       senteName,
                       goteName,
                       senteRemainingSec,
@@ -8597,6 +8662,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       onSuspendMatch: handleSuspendMatch,
                       onResignMatch: handleResignMatch,
                       onExitMatch: handleExitMatch,
+                      onRequestDiscardMatch: () => setIsDiscardMatchConfirmOpen(true),
                     }}
                   />
                 ) : null
@@ -9242,6 +9308,19 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         }}
       />
 
+      <ConfirmModal
+        isOpen={isDiscardMatchConfirmOpen}
+        title={t('studio.match.discard_and_exit_btn')}
+        message={t('studio.match.discard_confirm')}
+        confirmLabel={t('studio.match.discard_and_exit_btn')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setIsDiscardMatchConfirmOpen(false)}
+        onConfirm={() => {
+          setIsDiscardMatchConfirmOpen(false);
+          setIsZenMode(false);
+          handleExitMatch();
+        }}
+      />
       <ConfirmModal
         isOpen={studioConfirmDialog !== null}
         title={studioConfirmDialog?.title ?? ''}

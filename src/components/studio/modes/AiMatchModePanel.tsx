@@ -73,6 +73,8 @@ export interface AiMatchHudProps {
   p2pPendingUndoPly: number | null;
   currentTesuu: number;
   baseTimeMin: number;
+  byoyomiSec: number;
+  fischerSec: number;
   senteName: string;
   goteName: string;
   senteRemainingSec: number;
@@ -92,6 +94,7 @@ export interface AiMatchHudProps {
   onSuspendMatch: () => void;
   onResignMatch: () => void;
   onExitMatch: () => void;
+  onRequestDiscardMatch?: () => void;
 }
 
 export interface AiMatchModePanelProps {
@@ -744,24 +747,61 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
             </div>
           )}
 
+          {/* Match Time Control Summary (#101) */}
+          <div className="p-2.5 rounded-xl bg-slate-900/90 border border-amber-500/30 space-y-2">
+            <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+              <span>⏱️</span>
+              <span>{t('studio.match.match_rules_title')}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-200 font-bold font-mono">
+                {hudProps.baseTimeMin === 0
+                  ? `${t('studio.match.time_control_label')}: ${t('studio.match.time_unlimited')}`
+                  : `${t('studio.match.time_control_label')} ${hudProps.baseTimeMin}${t('studio.match.min_unit')}`}
+              </span>
+              {hudProps.baseTimeMin > 0 && hudProps.byoyomiSec > 0 && (
+                <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/40 text-sky-200 font-semibold font-mono">
+                  {t('studio.match.byoyomi_label')} {hudProps.byoyomiSec}{t('studio.match.sec_unit')}
+                </span>
+              )}
+              {hudProps.baseTimeMin > 0 && hudProps.fischerSec > 0 && (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 font-semibold font-mono">
+                  {t('studio.match.fischer_short')} +{hudProps.fischerSec}{t('studio.match.sec_unit')}
+                </span>
+              )}
+            </div>
+          </div>
+
           {/* Live Match Clock (if not unlimited) */}
           {hudProps.baseTimeMin > 0 && (
-            <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5 font-mono text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-amber-300 font-semibold">
+            <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-1.5 text-xs">
+              <div
+                className={`flex items-center justify-between px-2 py-1 rounded-lg border ${
+                  hudProps.currentTurn === 0
+                    ? 'border-amber-400/70 bg-amber-950/30'
+                    : 'border-transparent'
+                }`}
+              >
+                <span className="text-[11px] text-amber-300 font-semibold truncate">
                   {hudProps.senteName} (▲)
                 </span>
-                <span className="font-bold text-slate-100">
+                <span className="text-base font-mono font-black tabular-nums text-slate-100">
                   {hudProps.senteRemainingSec > 0
                     ? `${Math.floor(hudProps.senteRemainingSec / 60)}:${(hudProps.senteRemainingSec % 60).toString().padStart(2, '0')}`
                     : `${hudProps.senteByoyomiRemaining}秒`}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-blue-300 font-semibold">
+              <div
+                className={`flex items-center justify-between px-2 py-1 rounded-lg border ${
+                  hudProps.currentTurn === 1
+                    ? 'border-sky-400/70 bg-sky-950/30'
+                    : 'border-transparent'
+                }`}
+              >
+                <span className="text-[11px] text-sky-300 font-semibold truncate">
                   {hudProps.goteName} (△)
                 </span>
-                <span className="font-bold text-slate-100">
+                <span className="text-base font-mono font-black tabular-nums text-slate-100">
                   {hudProps.goteRemainingSec > 0
                     ? `${Math.floor(hudProps.goteRemainingSec / 60)}:${(hudProps.goteRemainingSec % 60).toString().padStart(2, '0')}`
                     : `${hudProps.goteByoyomiRemaining}秒`}
@@ -796,7 +836,6 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
               }
               className="w-full py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 rounded text-xs font-bold text-amber-300 transition flex items-center justify-center gap-1.5 shadow"
             >
-              <span>💡</span>
               <span>
                 {hudProps.hintLimit < 999 && hudProps.hintsUsedCount >= hudProps.hintLimit
                   ? t('studio.match.hint_exhausted')
@@ -872,6 +911,15 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 </button>
               )}
             </div>
+            {hudProps.matchResult === null && (
+              <button
+                type="button"
+                onClick={() => (hudProps.onRequestDiscardMatch ?? hudProps.onExitMatch)()}
+                className="w-full py-1.5 bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/40 rounded text-slate-400 hover:text-rose-300 text-[11px] font-semibold transition"
+              >
+                {t('studio.match.discard_and_exit_btn')}
+              </button>
+            )}
           </div>
         </div>
       )}
