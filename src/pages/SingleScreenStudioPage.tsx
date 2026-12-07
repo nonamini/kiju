@@ -5964,27 +5964,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           />
         )}
 
-        {/* Left Pane Boundary Collapse Toggle (Desktop) (#97) */}
-        {!isZenMode && (
-          <button
-            type="button"
-            onClick={() => setIsLeftPaneCollapsed((prev) => !prev)}
-            title={
-              isLeftPaneCollapsed
-                ? t('studio.panes.expand_left')
-                : t('studio.panes.collapse_left')
-            }
-            aria-label={
-              isLeftPaneCollapsed
-                ? t('studio.panes.expand_left')
-                : t('studio.panes.collapse_left')
-            }
-            className="hidden lg:flex items-center justify-center w-4 shrink-0 bg-slate-900/60 hover:bg-slate-800 border-r border-slate-800 text-slate-400 hover:text-amber-300 text-[10px] transition cursor-pointer"
-          >
-            {isLeftPaneCollapsed ? '▶' : '◀'}
-          </button>
-        )}
-
         {/* Left Pane: Tree & Move List (280px on desktop, full overlay on mobile when tree tab active) */}
         {!isZenMode && (
           <LeftTreePane
