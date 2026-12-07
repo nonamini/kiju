@@ -7707,91 +7707,38 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               isPositionEditMode ? 'opacity-10 grayscale pointer-events-none select-none' : ''
             }`}
           >
-          {/* Desktop Mode Tabs (6 modes) */}
-          <div className="hidden lg:grid grid-cols-6 p-1 bg-slate-950 border-b border-slate-800 gap-1 text-[11px] font-bold">
+          {/* Desktop Mode Tabs: Study / Training Menu (#98) */}
+          <div className="hidden lg:grid grid-cols-2 p-1 bg-slate-950 border-b border-slate-800 gap-1 text-xs font-bold">
             <button
               type="button"
-              onClick={() => setActiveMode('STUDY')}
+              onClick={() => {
+                setIsTrainingMenuOpen(false);
+                setActiveMode('STUDY');
+              }}
               className={`py-1.5 rounded transition-colors ${
-                activeMode === 'STUDY' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
+                !isTrainingMenuOpen && (activeMode === 'STUDY' || activeMode === 'RESIGN_MATE')
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              {t('studio.tabs.study')}
+              📊 {t('studio.tabs.study')}
             </button>
             <button
               type="button"
-              onClick={() => setActiveMode('SHOGI_TRACE')}
+              onClick={() => setIsTrainingMenuOpen(true)}
               className={`py-1.5 rounded transition-colors ${
-                activeMode === 'SHOGI_TRACE' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
+                isTrainingMenuOpen || (activeMode !== 'STUDY' && activeMode !== 'RESIGN_MATE')
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              {t('studio.tabs.trace')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('AI_MATCH')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'AI_MATCH' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.ai_match')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('QUIZ')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'QUIZ' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.quiz')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('TSUMEGO')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'TSUMEGO' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.tsumego')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('RESIGN_MATE')}
-              className={`py-1.5 rounded transition-colors ${
-                activeMode === 'RESIGN_MATE' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t('studio.tabs.resign_mate')}
+              🔥 {t('studio.mobile.tab_practice', '特訓')}
             </button>
           </div>
 
-          {/* Mobile Mode Sub-Tabs: Analysis (STUDY / RESIGN_MATE) */}
-          {mobileActiveTab === 'action' && (
-            <div className="lg:hidden grid grid-cols-2 p-1 bg-slate-950 border-b border-slate-800 gap-1 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setActiveMode('STUDY')}
-                className={`py-1.5 rounded transition-colors ${
-                  activeMode === 'STUDY' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                📊 {t('studio.tabs.study')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMode('RESIGN_MATE')}
-                className={`py-1.5 rounded transition-colors ${
-                  activeMode === 'RESIGN_MATE' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                🔍 {t('studio.tabs.resign_mate')}
-              </button>
-            </div>
-          )}
-
-          {/* Mobile Mode Sub-Tabs: Training (Menu button + 4 modes) */}
-          {mobileActiveTab === 'practice' && !isTrainingMenuOpen && (
-            <div className="lg:hidden flex items-center p-1 bg-slate-950 border-b border-slate-800 gap-1 text-[11px] font-bold">
+          {/* Training Mode Sub-Bar: Back to Menu + 4 modes (Desktop & Mobile) */}
+          {!isTrainingMenuOpen && activeMode !== 'STUDY' && activeMode !== 'RESIGN_MATE' && (
+            <div className="flex items-center p-1 bg-slate-950 border-b border-slate-800 gap-1 text-[11px] font-bold">
               <button
                 type="button"
                 onClick={() => setIsTrainingMenuOpen(true)}
@@ -7846,9 +7793,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
           {/* Mode Body Panel */}
           <div className="flex-1 p-4 overflow-y-auto space-y-4">
-            {/* Mobile Training Menu Screen */}
-            {mobileActiveTab === 'practice' && isTrainingMenuOpen ? (
-              <div className="lg:hidden space-y-3">
+            {/* Training Menu Screen (Desktop & Mobile) */}
+            {isTrainingMenuOpen ? (
+              <div className="space-y-3">
                 <div className="space-y-1">
                   <h2 className="text-base font-bold text-amber-300 flex items-center gap-2">
                     <span>🔥</span>
@@ -7966,6 +7913,22 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               studyContent={
                 activeMode === 'STUDY' ? (
                   <StudyModePanel
+                    resignMateNode={
+                      <ResignMateModePanel
+                        totalPlies={totalPlies}
+                        isResignMateAnalyzing={isResignMateAnalyzing}
+                        hasUserUid={Boolean(user?.uid)}
+                        activeSpotMate={activeSpotMate}
+                        isQueuingSpot={isQueuingSpot}
+                        resignMateResult={resignMateResult}
+                        shogi={player.shogi}
+                        onJumpToFinalPly={() => goToPly(totalPlies)}
+                        onAnalyzeResignMate={handleAnalyzeResignMate}
+                        onQueueSpotMate={() => void handleQueueSpotAnalysis('mate')}
+                        onReplayResignMatePv={handleReplayResignMatePv}
+                        onAdoptResignMateAsStudy={handleAdoptResignMateAsStudy}
+                      />
+                    }
                     assistSummaryNode={
                       !isZenMode && !isPositionEditMode ? (
                         <div className="space-y-2">

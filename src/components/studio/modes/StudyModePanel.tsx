@@ -25,6 +25,7 @@ export interface StudyAutoReplyInfo {
 
 export interface StudyModePanelProps {
   assistSummaryNode?: React.ReactNode;
+  resignMateNode?: React.ReactNode;
   aiEvalPanelProps: StudioAiEvalPanelProps;
   hasUserUid: boolean;
   activeSpotPosition: SpotAnalysisRecord | null;
@@ -48,6 +49,7 @@ export interface StudyModePanelProps {
 /** Right-pane evaluation, cloud spot check, comment editor, and auto-reply panel for Study mode. */
 export const StudyModePanel: React.FC<StudyModePanelProps> = ({
   assistSummaryNode,
+  resignMateNode,
   aiEvalPanelProps,
   hasUserUid,
   activeSpotPosition,
@@ -286,6 +288,18 @@ export const StudyModePanel: React.FC<StudyModePanelProps> = ({
           {t('studio.study.hint')}
         </div>
       </div>
+
+      {resignMateNode && (
+        <details className="rounded-xl bg-slate-950/70 border border-slate-800 p-3 text-xs">
+          <summary className="cursor-pointer font-bold text-slate-300 hover:text-amber-300 flex items-center justify-between select-none">
+            <span>⚡ {t('studio.resign_mate.title')}</span>
+            <span className="text-[10px] text-slate-500">▼</span>
+          </summary>
+          <div className="mt-3 pt-2 border-t border-slate-800/80">
+            {resignMateNode}
+          </div>
+        </details>
+      )}
     </div>
   );
 };
