@@ -107,6 +107,7 @@ import {
   pickNextTsumegoProblem,
 } from '../utils/tsumegoSelection';
 import { LeftTreePane } from '../components/studio/LeftTreePane';
+import { MobileBoardFusionStrip } from '../components/studio/MobileBoardFusionStrip';
 import { RightModePanel } from '../components/studio/RightModePanel';
 import { StudyModePanel } from '../components/studio/modes/StudyModePanel';
 import { ShogiTraceModePanel } from '../components/studio/modes/ShogiTraceModePanel';
@@ -6746,6 +6747,84 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 })()}
               />
 
+              {/* Mobile Board-Bottom 3-Way Fusion Strip & Half-Sheet (#99) */}
+              {!isZenMode && !isPositionEditMode && activeMode === 'STUDY' && (() => {
+                const activeEval =
+                  evalSourceView === 'local'
+                    ? (getLocalEvalForSfen(currentPly, currentSfen) ??
+                        (engine.candidatesSfen === currentSfen ? engine.evaluation : null))
+                    : (evalHistory.get(currentPly) ??
+                        getLocalEvalForSfen(currentPly, currentSfen) ??
+                        (engine.candidatesSfen === currentSfen ? engine.evaluation : null));
+                const activeCands =
+                  getLocalEvalForSfen(currentPly, currentSfen)?.candidates ??
+                  (engine.candidatesSfen === currentSfen ? engine.candidates : []);
+                const topCand = activeCands[0];
+                const topUsi = topCand?.pv?.[0];
+                const bestMoveLabel = topUsi
+                  ? formatUsiToJapanese(topUsi, displayShogi.turn as 0 | 1, displayShogi)
+                  : null;
+                const evalScoreLabel = activeEval
+                  ? activeEval.scoreCp > 0
+                    ? `+${activeEval.scoreCp}`
+                    : `${activeEval.scoreCp}`
+                  : null;
+
+                return (
+                  <MobileBoardFusionStrip
+                    studioViewTier={studioViewTier}
+                    currentPly={currentPly}
+                    totalPlies={totalPlies}
+                    lastMoveText={
+                      (currentPly <= player.getMaxTesuu()
+                        ? player.getReadableKifu(currentPly)
+                        : '') || t('studio.position_summary.start_pos')
+                    }
+                    hasForks={(player.forkPointers?.length ?? 0) > 0}
+                    canGoBack={currentPly > 0}
+                    canGoForward={currentPly < totalPlies}
+                    kifuSteps={kifuSteps.map((s) => ({
+                      kifu: s.kifu,
+                      hasForks: (s.forks?.length ?? 0) > 0,
+                    }))}
+                    bestMoveLabel={bestMoveLabel}
+                    evalScoreLabel={evalScoreLabel}
+                    hasThreatAlert={Boolean(
+                      assistConfig.enabled && assistConfig.showOpponentThreat && activeThreat
+                    )}
+                    hasBlunderAlert={Boolean(activeBlunderWarning)}
+                    hasEndgameAlert={activeEndgameAlerts.length > 0}
+                    canUndo={canUndoLastMove}
+                    candidates={activeCands.slice(0, 3).map((c, idx) => {
+                      const usi = c.pv?.[0] ?? '';
+                      const pvText =
+                        c.pv && c.pv.length > 0
+                          ? formatThreatPvMoves(c.pv, currentSfen, 5).join(' ')
+                          : undefined;
+                      return {
+                        rank: idx + 1,
+                        usi,
+                        japaneseMove: usi ? formatUsiToJapanese(usi, displayShogi.turn as 0 | 1, displayShogi) : '',
+                        scoreLabel: c.scoreCp > 0 ? `+${c.scoreCp}` : `${c.scoreCp}`,
+                        pvText,
+                      };
+                    })}
+                    assistSummaryNode={
+                      assistConfig.enabled && assistConfig.showMaterialImpasse ? (
+                        <MaterialImpasseStrip shogi={displayShogi} className="w-full shrink-0" />
+                      ) : null
+                    }
+                    onGoStart={() => goToPly(0)}
+                    onGoPrev={() => goToPly(currentPly - 1)}
+                    onGoNext={() => goToPly(currentPly + 1)}
+                    onGoEnd={() => goToPly(totalPlies)}
+                    onUndo={handleUndoLastMove}
+                    onSelectPly={(ply) => goToPly(ply)}
+                    onPlayCandidate={handlePlayRecommendedMove}
+                  />
+                );
+              })()}
+
               {/* Mobile Embedded Shogi Trace Bar (Directly visible beneath the board on smartphone screens) */}
               {!isZenMode && activeMode === 'SHOGI_TRACE' && (
                 <div className="lg:hidden w-full max-w-sm px-1.5 py-1 space-y-1.5 shrink-0">
@@ -7407,7 +7486,13 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   )}
                 </div>
               ) : !isZenMode ? (
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div
+                  className={`${
+                    activeMode === 'STUDY' && studioViewTier === 3 && !isPositionEditMode
+                      ? 'hidden lg:flex'
+                      : 'flex'
+                  } items-center gap-1.5 shrink-0`}
+                >
                   <button
                     type="button"
                     onClick={() => goToPly(0)}
