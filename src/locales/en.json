@@ -428,7 +428,7 @@
     "unknown_result": "Unknown"
   },
   "sparring": {
-    "title": "AI Sparring Match",
+    "title": "Live Match (AI / Local / P2P)",
     "subtitle": "Opening Repertoire Following × Out-of-Book Seamless AI Transition",
     "status_idle": "Idle",
     "status_player_turn": "Your turn",
@@ -1368,6 +1368,8 @@
       "resign_btn": "🏳️ Resign",
       "resign_confirm": "Are you sure you want to resign?",
       "suspend_btn": "⏸️ Suspend Game",
+      "discard_and_exit_btn": "🗑️ Discard & Exit Match",
+      "zen_menu_btn": "Match Menu",
       "suspend_toast": "Match suspended and saved to Kifu Library. You can resume at any time.",
       "game_over_win": "🎉 Congratulations! You won!",
       "game_over_lose": "AI won the game",

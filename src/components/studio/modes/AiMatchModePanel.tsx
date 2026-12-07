@@ -746,22 +746,34 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
 
           {/* Live Match Clock (if not unlimited) */}
           {hudProps.baseTimeMin > 0 && (
-            <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5 font-mono text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-amber-300 font-semibold">
+            <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-1.5 text-xs">
+              <div
+                className={`flex items-center justify-between px-2 py-1 rounded-lg border ${
+                  hudProps.currentTurn === 0
+                    ? 'border-amber-400/70 bg-amber-950/30'
+                    : 'border-transparent'
+                }`}
+              >
+                <span className="text-[11px] text-amber-300 font-semibold truncate">
                   {hudProps.senteName} (▲)
                 </span>
-                <span className="font-bold text-slate-100">
+                <span className="text-base font-mono font-black tabular-nums text-slate-100">
                   {hudProps.senteRemainingSec > 0
                     ? `${Math.floor(hudProps.senteRemainingSec / 60)}:${(hudProps.senteRemainingSec % 60).toString().padStart(2, '0')}`
                     : `${hudProps.senteByoyomiRemaining}秒`}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-blue-300 font-semibold">
+              <div
+                className={`flex items-center justify-between px-2 py-1 rounded-lg border ${
+                  hudProps.currentTurn === 1
+                    ? 'border-sky-400/70 bg-sky-950/30'
+                    : 'border-transparent'
+                }`}
+              >
+                <span className="text-[11px] text-sky-300 font-semibold truncate">
                   {hudProps.goteName} (△)
                 </span>
-                <span className="font-bold text-slate-100">
+                <span className="text-base font-mono font-black tabular-nums text-slate-100">
                   {hudProps.goteRemainingSec > 0
                     ? `${Math.floor(hudProps.goteRemainingSec / 60)}:${(hudProps.goteRemainingSec % 60).toString().padStart(2, '0')}`
                     : `${hudProps.goteByoyomiRemaining}秒`}
@@ -872,6 +884,15 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 </button>
               )}
             </div>
+            {hudProps.matchResult === null && (
+              <button
+                type="button"
+                onClick={hudProps.onExitMatch}
+                className="w-full py-1.5 bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/40 rounded text-slate-400 hover:text-rose-300 text-[11px] font-semibold transition"
+              >
+                {t('studio.match.discard_and_exit_btn')}
+              </button>
+            )}
           </div>
         </div>
       )}

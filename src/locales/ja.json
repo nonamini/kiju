@@ -428,7 +428,7 @@
     "unknown_result": "不明"
   },
   "sparring": {
-    "title": "AI実戦スパーリング",
+    "title": "実戦対局（AI・対面・P2P）",
     "subtitle": "定跡ツリー追従 × 定跡離脱シームレスAI対局",
     "status_idle": "対局待機中",
     "status_player_turn": "あなたの手番です",
@@ -1368,6 +1368,8 @@
       "resign_btn": "🏳️ 投了する",
       "resign_confirm": "本当に投了しますか？",
       "suspend_btn": "⏸️ 対局を中断",
+      "discard_and_exit_btn": "🗑️ 対局を破棄して終了",
+      "zen_menu_btn": "対局メニュー",
       "suspend_toast": "対局を中断して棋譜ライブラリに保存しました。検討や対局画面からいつでも再開できます。",
       "game_over_win": "🎉 おめでとうございます！あなたの勝ちです！",
       "game_over_lose": "惜敗！AIの勝ちです",

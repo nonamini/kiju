@@ -453,6 +453,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [isSplitRefOpen, setIsSplitRefOpen] = useState<boolean>(false);
   const [isLeftPaneCollapsed, setIsLeftPaneCollapsed] = useState<boolean>(false);
   const [isRightPaneCollapsed, setIsRightPaneCollapsed] = useState<boolean>(false);
+  const [isZenMenuOpen, setIsZenMenuOpen] = useState<boolean>(false);
   const leftPaneBeforeTrainingRef = useRef<boolean | null>(null);
 
   useEffect(() => {
@@ -6109,14 +6110,56 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           }`}
         >
           {isZenMode && (
-            <button
-              type="button"
-              onClick={() => setIsZenMode(false)}
-              className="lg:hidden absolute top-2 right-2 z-30 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold shadow-lg"
-              title={t('studio.match.zen_mode_exit')}
-            >
-              ✕ {t('studio.match.zen_mode_exit')}
-            </button>
+            <div className="absolute top-2.5 right-2.5 z-30">
+              <button
+                type="button"
+                onClick={() => setIsZenMenuOpen((prev) => !prev)}
+                className="px-2.5 py-1 rounded-lg bg-slate-900/75 hover:bg-slate-800/90 backdrop-blur-sm border border-slate-700/80 text-slate-200 hover:text-amber-300 text-xs font-bold shadow-lg transition"
+                title={t('studio.match.zen_menu_btn')}
+                aria-label={t('studio.match.zen_menu_btn')}
+              >
+                ≡ {t('studio.match.zen_menu_btn')}
+              </button>
+              {isZenMenuOpen && (
+                <div className="mt-1.5 w-52 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl p-1.5 space-y-1 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsZenMode(false);
+                      setIsZenMenuOpen(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 flex items-center gap-2 transition"
+                  >
+                    <span>🧘</span>
+                    <span>{t('studio.match.zen_mode_exit')}</span>
+                  </button>
+                  {isMatchActive && matchResult === null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsZenMenuOpen(false);
+                        handleSuspendMatch();
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-amber-950/50 text-amber-200 flex items-center gap-2 transition"
+                    >
+                      <span>{t('studio.match.suspend_btn')}</span>
+                    </button>
+                  )}
+                  {isMatchActive && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsZenMenuOpen(false);
+                        handleExitMatch();
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-rose-950/50 text-rose-300 flex items-center gap-2 transition"
+                    >
+                      <span>{t('studio.match.discard_and_exit_btn')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
           {activeMode === 'TSUMEGO' && !isPositionEditMode && activeTsumego ? (
             <div className="w-full h-full flex flex-col items-center justify-center p-2 sm:p-4">
