@@ -88,6 +88,12 @@ import {
   resolveStudioQuickPinsForDevice,
 } from '../utils/appSettingsStorage';
 import { useDeviceLayout } from '../hooks/useDeviceLayout';
+import {
+  clearMatchRecoverySnapshot,
+  loadMatchRecoverySnapshot,
+  MatchRecoverySnapshot,
+  saveMatchRecoverySnapshot,
+} from '../utils/matchSessionRecoveryStorage';
 import { useStudioKeyboardShortcuts } from '../hooks/useStudioKeyboardShortcuts';
 import { TacticalQuizCard, TacticalQuizType } from '../types/quiz';
 import { TsumegoProblem } from '../types/tsumego';
@@ -455,6 +461,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [isRightPaneCollapsed, setIsRightPaneCollapsed] = useState<boolean>(false);
   const [isZenMenuOpen, setIsZenMenuOpen] = useState<boolean>(false);
   const [isDiscardMatchConfirmOpen, setIsDiscardMatchConfirmOpen] = useState<boolean>(false);
+  const [pendingMatchRecovery, setPendingMatchRecovery] = useState<MatchRecoverySnapshot | null>(
+    () => loadMatchRecoverySnapshot()
+  );
   const leftPaneBeforeTrainingRef = useRef<boolean | null>(null);
 
   useEffect(() => {
@@ -3138,6 +3147,102 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       window.removeEventListener('keydown', handleSaveShortcut);
     };
   }, [isRouteActive, isPositionEditMode, isSaveKifuModalOpen]);
+
+  useEffect(() => {
+    if (!isMatchActive) return;
+    if (matchResult !== null) {
+      clearMatchRecoverySnapshot();
+      return;
+    }
+
+    const buildSnapshot = (): MatchRecoverySnapshot => ({
+      version: 1,
+      savedAt: new Date().toISOString(),
+      jkfJson: JSON.stringify(player.kifu),
+      currentPly,
+      wasP2pMatch: Boolean(p2pSession),
+      senteRemainingSec,
+      senteByoyomiRemaining,
+      goteRemainingSec,
+      goteByoyomiRemaining,
+      matchSentePlayer,
+      matchGotePlayer,
+      customSenteName,
+      customGoteName,
+      matchPlayerSide,
+      matchAiThinkTime,
+      baseTimeMin,
+      byoyomiSec,
+      fischerSec,
+      isHandicapTime,
+      goteBaseTimeMin,
+      goteByoyomiSec,
+      goteFischerSec,
+      clockSwitchMode,
+      hintLimit,
+      hintsUsedCount,
+      matchMovesList,
+      matchSfenHistory,
+    });
+
+    saveMatchRecoverySnapshot(buildSnapshot());
+
+    const handleBeforeUnload = () => {
+      saveMatchRecoverySnapshot(buildSnapshot());
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMatchActive, matchResult, currentPly, matchMovesList.length]);
+
+  const handleResumeMatchRecovery = () => {
+    if (!pendingMatchRecovery) return;
+    const snap = pendingMatchRecovery;
+    try {
+      const parsed = JSON.parse(snap.jkfJson);
+      setPlayer(new JKFPlayer(parsed));
+      goToPly(snap.currentPly);
+    } catch {
+      // Ignore corrupt JKF
+    }
+    matchSession.dispatch({
+      type: 'PATCH_STATE',
+      patch: {
+      isMatchActive: !snap.wasP2pMatch,
+      senteRemainingSec: snap.senteRemainingSec,
+      senteByoyomiRemaining: snap.senteByoyomiRemaining,
+      goteRemainingSec: snap.goteRemainingSec,
+      goteByoyomiRemaining: snap.goteByoyomiRemaining,
+      matchSentePlayer: snap.matchSentePlayer,
+      matchGotePlayer: snap.matchGotePlayer,
+      customSenteName: snap.customSenteName,
+      customGoteName: snap.customGoteName,
+      matchPlayerSide: snap.matchPlayerSide,
+      matchAiThinkTime: snap.matchAiThinkTime,
+      baseTimeMin: snap.baseTimeMin,
+      byoyomiSec: snap.byoyomiSec,
+      fischerSec: snap.fischerSec,
+      isHandicapTime: snap.isHandicapTime,
+      goteBaseTimeMin: snap.goteBaseTimeMin,
+      goteByoyomiSec: snap.goteByoyomiSec,
+      goteFischerSec: snap.goteFischerSec,
+      clockSwitchMode: snap.clockSwitchMode,
+      hintLimit: snap.hintLimit,
+      hintsUsedCount: snap.hintsUsedCount,
+      matchMovesList: snap.matchMovesList,
+      matchSfenHistory: snap.matchSfenHistory,
+      matchResult: null,
+      },
+    });
+    setActiveMode(snap.wasP2pMatch ? 'STUDY' : 'AI_MATCH');
+    setIsTrainingMenuOpen(false);
+    setPendingMatchRecovery(null);
+    if (snap.wasP2pMatch) {
+      clearMatchRecoverySnapshot();
+    }
+  };
 
   useStudioKeyboardShortcuts({
     isMatchActive,
@@ -9308,6 +9413,26 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         }}
       />
 
+      <ConfirmModal
+        isOpen={pendingMatchRecovery !== null}
+        title={t('studio.match.recovery_title')}
+        message={
+          pendingMatchRecovery
+            ? `${t('studio.match.recovery_message', { ply: pendingMatchRecovery.currentPly })}${
+                pendingMatchRecovery.wasP2pMatch
+                  ? `\n\n${t('studio.match.recovery_p2p_note')}`
+                  : ''
+              }`
+            : ''
+        }
+        confirmLabel={t('studio.match.recovery_resume_btn')}
+        cancelLabel={t('studio.match.recovery_discard_btn')}
+        onCancel={() => {
+          clearMatchRecoverySnapshot();
+          setPendingMatchRecovery(null);
+        }}
+        onConfirm={handleResumeMatchRecovery}
+      />
       <ConfirmModal
         isOpen={isDiscardMatchConfirmOpen}
         title={t('studio.match.discard_and_exit_btn')}
