@@ -21,7 +21,13 @@
     "save": "保存",
     "cancel": "キャンセル",
     "back": "戻る",
-    "home": "ホーム"
+    "home": "ホーム",
+    "confirm_delete_title": "削除の確認",
+    "confirm_overwrite_title": "上書き保存の確認",
+    "delete": "削除",
+    "yes": "はい",
+    "no": "いいえ",
+    "delete_single_confirm": "「{{title}}」を削除してもよろしいですか？"
   },
   "engine": {
     "title": "思考エンジン",

@@ -12,6 +12,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { ConfirmModal } from '../common/ConfirmModal';
 import { auth } from '../../services/firebase';
 import {
   deleteQuizCardFromFirestore,
@@ -227,12 +228,16 @@ export const LibraryQuizTab: React.FC<LibraryQuizTabProps> = ({
     }
   };
 
-  const handleDelete = async (card: TacticalQuizCard) => {
-    const label =
-      card.title || gameTitlesById.get(card.sourceGameId) || card.id;
-    if (!window.confirm(t('position_editor.confirm_delete', { title: label }))) {
-      return;
-    }
+  const [pendingDeleteCard, setPendingDeleteCard] = useState<TacticalQuizCard | null>(null);
+
+  const handleDelete = (card: TacticalQuizCard) => {
+    setPendingDeleteCard(card);
+  };
+
+  const confirmDelete = async () => {
+    const card = pendingDeleteCard;
+    if (!card) return;
+    setPendingDeleteCard(null);
     deleteQuizCard(card.id);
     onRefresh();
     const uid = auth?.currentUser?.uid;
@@ -740,6 +745,25 @@ export const LibraryQuizTab: React.FC<LibraryQuizTabProps> = ({
           </button>
         </div>
       )}
+      <ConfirmModal
+        isOpen={pendingDeleteCard !== null}
+        title={t('common.confirm_delete_title')}
+        message={
+          pendingDeleteCard
+            ? t('position_editor.confirm_delete', {
+                title:
+                  pendingDeleteCard.title ||
+                  gameTitlesById.get(pendingDeleteCard.sourceGameId) ||
+                  pendingDeleteCard.id,
+              })
+            : ''
+        }
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        isDestructive
+        onCancel={() => setPendingDeleteCard(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </section>
   );
 };

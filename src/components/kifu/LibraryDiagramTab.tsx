@@ -8,6 +8,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ConfirmModal } from '../common/ConfirmModal';
 import { auth } from '../../services/firebase';
 import {
   deleteFreeBoardDiagramFromFirestore,
@@ -103,12 +104,16 @@ export const LibraryDiagramTab: React.FC<LibraryDiagramTabProps> = ({
     onNotice(t('library_page.diagram_tab_duplicated'));
   };
 
-  const handleDelete = async (diagram: FreeBoardDiagram) => {
-    if (
-      !window.confirm(t('position_editor.confirm_delete', { title: diagram.title }))
-    ) {
-      return;
-    }
+  const [pendingDeleteDiagram, setPendingDeleteDiagram] = useState<FreeBoardDiagram | null>(null);
+
+  const handleDelete = (diagram: FreeBoardDiagram) => {
+    setPendingDeleteDiagram(diagram);
+  };
+
+  const confirmDelete = async () => {
+    const diagram = pendingDeleteDiagram;
+    if (!diagram) return;
+    setPendingDeleteDiagram(null);
     deleteFreeBoardDiagram(diagram.id);
     onRefresh();
     const uid = auth?.currentUser?.uid;
@@ -370,6 +375,20 @@ export const LibraryDiagramTab: React.FC<LibraryDiagramTabProps> = ({
           onRefresh();
           onNotice(t('library_page.diagram_tab_saved'));
         }}
+      />
+      <ConfirmModal
+        isOpen={pendingDeleteDiagram !== null}
+        title={t('common.confirm_delete_title')}
+        message={
+          pendingDeleteDiagram
+            ? t('position_editor.confirm_delete', { title: pendingDeleteDiagram.title })
+            : ''
+        }
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        isDestructive
+        onCancel={() => setPendingDeleteDiagram(null)}
+        onConfirm={() => void confirmDelete()}
       />
     </section>
   );

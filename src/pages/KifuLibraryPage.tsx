@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { ConfirmModal } from '../components/common/ConfirmModal';
 import { useSmartBack } from '../hooks/useSmartBack';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import {
@@ -599,9 +600,13 @@ export const KifuLibraryPage: React.FC = () => {
       refreshRecords();
       return;
     }
-    if (!window.confirm(`「${rec.title}」を完全に削除しますか？この操作は取り消せません。`)) {
-      return;
-    }
+    setPendingDeleteRecord(rec);
+  };
+
+  const confirmDeleteRecord = async () => {
+    const rec = pendingDeleteRecord;
+    if (!rec) return;
+    setPendingDeleteRecord(null);
     deleteKifuRecord(rec.id);
     setSelectedIds((prev) => {
       if (!prev.has(rec.id)) return prev;
@@ -756,15 +761,17 @@ export const KifuLibraryPage: React.FC = () => {
     }
   };
 
-  const handleBulkDelete = async () => {
+  const [pendingDeleteRecord, setPendingDeleteRecord] = useState<KifuRecord | null>(null);
+  const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
+
+  const handleBulkDelete = () => {
     if (selectedIds.size === 0) return;
-    if (
-      !window.confirm(
-        t('library_page.bulk_delete_confirm', { count: selectedIds.size })
-      )
-    ) {
-      return;
-    }
+    setIsBulkDeleteConfirmOpen(true);
+  };
+
+  const confirmBulkDelete = async () => {
+    setIsBulkDeleteConfirmOpen(false);
+    if (selectedIds.size === 0) return;
     const ids = Array.from(selectedIds);
     bulkDeleteRecords(ids);
     setSelectedIds(new Set());
@@ -2538,6 +2545,30 @@ export const KifuLibraryPage: React.FC = () => {
             ? recordToKifString(shareTargetRecord) ?? shareTargetRecord.rawKif
             : undefined
         }
+      />
+      <ConfirmModal
+        isOpen={pendingDeleteRecord !== null}
+        title={t('common.confirm_delete_title')}
+        message={
+          pendingDeleteRecord
+            ? t('common.delete_single_confirm', { title: pendingDeleteRecord.title })
+            : ''
+        }
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        isDestructive
+        onCancel={() => setPendingDeleteRecord(null)}
+        onConfirm={() => void confirmDeleteRecord()}
+      />
+      <ConfirmModal
+        isOpen={isBulkDeleteConfirmOpen}
+        title={t('common.confirm_delete_title')}
+        message={t('library_page.bulk_delete_confirm', { count: selectedIds.size })}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        isDestructive
+        onCancel={() => setIsBulkDeleteConfirmOpen(false)}
+        onConfirm={() => void confirmBulkDelete()}
       />
     </div>
   );
