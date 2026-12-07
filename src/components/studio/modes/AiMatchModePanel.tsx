@@ -748,21 +748,28 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
           )}
 
           {/* Match Time Control Summary (#101) */}
-          <div className="px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 flex items-center justify-between text-[11px] text-slate-300">
-            <span className="text-slate-400 font-semibold">{t('studio.match.time_control_label')}</span>
-            <span className="font-mono text-amber-300">
-              {hudProps.baseTimeMin === 0
-                ? t('studio.match.time_unlimited')
-                : `${hudProps.baseTimeMin}${t('studio.match.min_unit')}${
-                    hudProps.byoyomiSec > 0
-                      ? ` / ${t('studio.match.byoyomi_label')} ${hudProps.byoyomiSec}${t('studio.match.sec_unit')}`
-                      : ''
-                  }${
-                    hudProps.fischerSec > 0
-                      ? ` / +${hudProps.fischerSec}${t('studio.match.sec_unit')}`
-                      : ''
-                  }`}
-            </span>
+          <div className="p-2.5 rounded-xl bg-slate-900/90 border border-amber-500/30 space-y-2">
+            <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+              <span>⏱️</span>
+              <span>{t('studio.match.match_rules_title')}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-200 font-bold font-mono">
+                {hudProps.baseTimeMin === 0
+                  ? `${t('studio.match.time_control_label')}: ${t('studio.match.time_unlimited')}`
+                  : `${t('studio.match.time_control_label')} ${hudProps.baseTimeMin}${t('studio.match.min_unit')}`}
+              </span>
+              {hudProps.baseTimeMin > 0 && hudProps.byoyomiSec > 0 && (
+                <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/40 text-sky-200 font-semibold font-mono">
+                  {t('studio.match.byoyomi_label')} {hudProps.byoyomiSec}{t('studio.match.sec_unit')}
+                </span>
+              )}
+              {hudProps.baseTimeMin > 0 && hudProps.fischerSec > 0 && (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 font-semibold font-mono">
+                  {t('studio.match.fischer_short')} +{hudProps.fischerSec}{t('studio.match.sec_unit')}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Live Match Clock (if not unlimited) */}

@@ -1372,6 +1372,8 @@
       "discard_confirm": "Discard this match without saving and exit?",
       "zen_menu_btn": "Match Menu",
       "time_control_label": "Time Control",
+      "match_rules_title": "Match Rules",
+      "fischer_short": "Fischer",
       "time_unlimited": "Unlimited",
       "min_unit": "m",
       "sec_unit": "s",

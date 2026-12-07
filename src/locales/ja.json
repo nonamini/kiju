@@ -1372,6 +1372,8 @@
       "discard_confirm": "対局を保存せずに破棄して終了しますか？",
       "zen_menu_btn": "対局メニュー",
       "time_control_label": "持ち時間",
+      "match_rules_title": "対局ルール",
+      "fischer_short": "フィッシャー",
       "time_unlimited": "無制限",
       "min_unit": "分",
       "sec_unit": "秒",
