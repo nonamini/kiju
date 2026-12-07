@@ -1376,6 +1376,7 @@
       "recovery_resume_btn": "Resume Match",
       "recovery_discard_btn": "Discard",
       "zen_menu_btn": "Match Menu",
+      "long_press_exit_hint": "Hold 1.5s",
       "time_control_label": "Time Control",
       "match_rules_title": "Match Rules",
       "fischer_short": "Fischer",

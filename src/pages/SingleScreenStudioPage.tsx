@@ -134,6 +134,7 @@ import {
   PositionSaveModal,
 } from '../components/board/PositionSaveModal';
 import { ConfirmModal } from '../components/common/ConfirmModal';
+import { LONG_PRESS_EXIT_ZEN_MS, LongPressButton } from '../components/common/LongPressButton';
 import {
   ALL_TO_BOX_SFEN,
   EditSelection,
@@ -6233,18 +6234,33 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 ≡ {t('studio.match.zen_menu_btn')}
               </button>
               {isZenMenuOpen && (
-                <div className="mt-1.5 w-52 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl p-1.5 space-y-1 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsZenMode(false);
-                      setIsZenMenuOpen(false);
-                    }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 flex items-center gap-2 transition"
-                  >
-                    <span>🧘</span>
-                    <span>{t('studio.match.zen_mode_exit')}</span>
-                  </button>
+                <div className="mt-1.5 w-56 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl p-1.5 space-y-1 text-xs font-semibold">
+                  {isMatchActive && matchSentePlayer === 'human' && matchGotePlayer === 'human' && !p2pSession ? (
+                    <LongPressButton
+                      durationMs={LONG_PRESS_EXIT_ZEN_MS}
+                      hintLabel={t('studio.match.long_press_exit_hint')}
+                      onComplete={() => {
+                        setIsZenMode(false);
+                        setIsZenMenuOpen(false);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 transition"
+                    >
+                      <span>🧘</span>
+                      <span>{t('studio.match.zen_mode_exit')}</span>
+                    </LongPressButton>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsZenMode(false);
+                        setIsZenMenuOpen(false);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 flex items-center gap-2 transition"
+                    >
+                      <span>🧘</span>
+                      <span>{t('studio.match.zen_mode_exit')}</span>
+                    </button>
+                  )}
                   {isMatchActive && matchResult === null && (
                     <button
                       type="button"
@@ -7812,9 +7828,13 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               <div className="hidden lg:flex items-center justify-center h-full max-h-[92vh] gap-3 shrink-0 select-none">
                 {/* Physical Clock Box (Integrated Dual Shogi Clock - Clean, large digits without duplicate names) */}
                 <div className="flex flex-col items-center p-3 bg-slate-900/95 border-2 border-slate-700/80 rounded-2xl shadow-2xl w-28 sm:w-32 gap-3 select-none justify-center">
-                  {/* Top Display: Opponent side (Rotated 90 degrees so text bottom faces the board) */}
+                  {/* Top Display: Opponent side (Rotated -90 in face-to-face mode so opponent reads it right-side up) */}
                   <div
-                    className={`flex items-center justify-center rounded-xl border w-24 h-24 rotate-90 text-center transition-all ${
+                    className={`flex items-center justify-center rounded-xl border w-24 h-24 ${
+                      matchSentePlayer === 'human' && matchGotePlayer === 'human' && !p2pSession
+                        ? '-rotate-90'
+                        : 'rotate-90'
+                    } text-center transition-all ${
                       matchResult !== null
                         ? 'bg-slate-950/70 border-slate-800/80 opacity-60'
                         : (clockSwitchMode === 'manual' && isWaitingClockPress

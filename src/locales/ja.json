@@ -1376,6 +1376,7 @@
       "recovery_resume_btn": "対局を再開する",
       "recovery_discard_btn": "破棄する",
       "zen_menu_btn": "対局メニュー",
+      "long_press_exit_hint": "長押し1.5秒",
       "time_control_label": "持ち時間",
       "match_rules_title": "対局ルール",
       "fischer_short": "フィッシャー",
