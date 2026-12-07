@@ -6138,6 +6138,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       type="button"
                       onClick={() => {
                         setIsZenMenuOpen(false);
+                        setIsZenMode(false);
                         handleSuspendMatch();
                       }}
                       className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-amber-950/50 text-amber-200 flex items-center gap-2 transition"
@@ -6150,6 +6151,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       type="button"
                       onClick={() => {
                         setIsZenMenuOpen(false);
+                        setIsZenMode(false);
                         handleExitMatch();
                       }}
                       className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-rose-950/50 text-rose-300 flex items-center gap-2 transition"
@@ -6200,7 +6202,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           <div
             onClick={handleEditMarginClick}
             className={`flex items-center justify-center w-full ${
-              isZenMode ? 'h-full gap-4 sm:gap-8 px-4 py-2' : 'h-full lg:h-full gap-3 sm:gap-6 max-w-[760px]'
+              isZenMode ? 'h-full gap-4 sm:gap-8 px-2 lg:px-4 py-2' : 'h-full lg:h-full gap-3 sm:gap-6 max-w-[760px]'
             }`}
           >
             {/* Shogi Board Area: In Zen mode, scale up dynamically to fill viewport height/width */}
@@ -6208,7 +6210,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               onClick={handleEditMarginClick}
               className={`flex flex-col items-center ${isCompactLayout ? 'gap-0.5' : 'gap-1 sm:gap-1.5'} ${
                 isZenMode
-                  ? 'h-[96vh] w-[min(calc(100vw-160px),86vh)] max-w-[min(calc(100vw-160px),86vh)] justify-between'
+                  ? 'h-[96vh] w-[min(calc(100vw-16px),86vh)] lg:w-[min(calc(100vw-160px),86vh)] max-w-[min(calc(100vw-16px),86vh)] lg:max-w-[min(calc(100vw-160px),86vh)] justify-center lg:justify-between'
                   : 'w-full md:max-w-[540px] h-full justify-start lg:justify-between'
               }`}
             >
@@ -7700,8 +7702,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       matchResult !== null
                         ? 'bg-slate-950/70 border-slate-800/80 opacity-60'
                         : (clockSwitchMode === 'manual' && isWaitingClockPress
-                        ? (isFlipped ? player.shogi.turn === 0 : player.shogi.turn === 1)
-                        : (isFlipped ? player.shogi.turn === 1 : player.shogi.turn === 0))
+                        ? (isFlipped ? player.shogi.turn === 1 : player.shogi.turn === 0)
+                        : (isFlipped ? player.shogi.turn === 0 : player.shogi.turn === 1))
                         ? 'bg-amber-950/40 border-amber-500/70 shadow-inner'
                         : 'bg-slate-950/70 border-slate-800/80 opacity-60'
                     }`}
@@ -7741,8 +7743,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       matchResult !== null
                         ? 'bg-slate-950/70 border-slate-800/80 opacity-60'
                         : (clockSwitchMode === 'manual' && isWaitingClockPress
-                        ? (isFlipped ? player.shogi.turn === 1 : player.shogi.turn === 0)
-                        : (isFlipped ? player.shogi.turn === 0 : player.shogi.turn === 1))
+                        ? (isFlipped ? player.shogi.turn === 0 : player.shogi.turn === 1)
+                        : (isFlipped ? player.shogi.turn === 1 : player.shogi.turn === 0))
                         ? 'bg-amber-950/40 border-amber-500/70 shadow-inner'
                         : 'bg-slate-950/70 border-slate-800/80 opacity-60'
                     }`}
