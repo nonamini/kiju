@@ -134,6 +134,7 @@ import {
   PositionSaveModal,
 } from '../components/board/PositionSaveModal';
 import { ConfirmModal } from '../components/common/ConfirmModal';
+import { LONG_PRESS_EXIT_ZEN_MS, LongPressButton } from '../components/common/LongPressButton';
 import {
   ALL_TO_BOX_SFEN,
   EditSelection,
@@ -6233,18 +6234,33 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 ≡ {t('studio.match.zen_menu_btn')}
               </button>
               {isZenMenuOpen && (
-                <div className="mt-1.5 w-52 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl p-1.5 space-y-1 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsZenMode(false);
-                      setIsZenMenuOpen(false);
-                    }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 flex items-center gap-2 transition"
-                  >
-                    <span>🧘</span>
-                    <span>{t('studio.match.zen_mode_exit')}</span>
-                  </button>
+                <div className="mt-1.5 w-56 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl p-1.5 space-y-1 text-xs font-semibold">
+                  {isMatchActive && matchSentePlayer === 'human' && matchGotePlayer === 'human' && !p2pSession ? (
+                    <LongPressButton
+                      durationMs={LONG_PRESS_EXIT_ZEN_MS}
+                      hintLabel={t('studio.match.long_press_exit_hint')}
+                      onComplete={() => {
+                        setIsZenMode(false);
+                        setIsZenMenuOpen(false);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 transition"
+                    >
+                      <span>🧘</span>
+                      <span>{t('studio.match.zen_mode_exit')}</span>
+                    </LongPressButton>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsZenMode(false);
+                        setIsZenMenuOpen(false);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 flex items-center gap-2 transition"
+                    >
+                      <span>🧘</span>
+                      <span>{t('studio.match.zen_mode_exit')}</span>
+                    </button>
+                  )}
                   {isMatchActive && matchResult === null && (
                     <button
                       type="button"
@@ -7879,18 +7895,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
                 {/* Right of Clock: Vertical Evaluation Bar aligned to Rank 5 */}
                 <div className="flex flex-col items-center justify-center h-full max-h-[520px] py-1">
-                  {/* Exit Zen Button (Minimal corner icon) */}
-                  {isZenMode && (
-                    <button
-                      type="button"
-                      onClick={() => setIsZenMode(false)}
-                      className="p-1 rounded-lg hover:bg-slate-800 text-slate-500 hover:text-slate-300 transition text-xs mb-auto"
-                      title={t('studio.match.zen_mode_exit')}
-                    >
-                      ✕
-                    </button>
-                  )}
-
                   {/* Vertical Evaluation Bar (Centered directly at 5th rank / 50% midpoint) */}
                   {showLiveEvalBar && (() => {
                     const currentCp = evalHistory.get(currentPly)?.scoreCp ?? 0;
