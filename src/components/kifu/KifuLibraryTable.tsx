@@ -7,6 +7,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ConfirmModal } from '../common/ConfirmModal';
 import { IngestedGame } from '../../types/tree';
 import { OPENING_CATEGORIES } from '../../utils/openingClassifier';
 
@@ -40,6 +41,7 @@ export const KifuLibraryTable: React.FC<KifuLibraryTableProps> = ({
   onCopyKif,
 }) => {
   const { t } = useTranslation();
+  const [isClearAllConfirmOpen, setIsClearAllConfirmOpen] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [selectedFilterCategory, setSelectedFilterCategory] = useState<string>('all');
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
@@ -118,11 +120,7 @@ export const KifuLibraryTable: React.FC<KifuLibraryTableProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm(t('library.delete_confirm'))) {
-                    onClearAll();
-                  }
-                }}
+                onClick={() => setIsClearAllConfirmOpen(true)}
                 className="px-2.5 py-1 text-xs rounded bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 transition-colors"
               >
                 {t('library.clear_all')}
@@ -386,6 +384,19 @@ export const KifuLibraryTable: React.FC<KifuLibraryTableProps> = ({
           </table>
         </div>
       )}
+      <ConfirmModal
+        isOpen={isClearAllConfirmOpen}
+        title={t('common.confirm_delete_title')}
+        message={t('library.delete_confirm')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        isDestructive
+        onCancel={() => setIsClearAllConfirmOpen(false)}
+        onConfirm={() => {
+          setIsClearAllConfirmOpen(false);
+          onClearAll();
+        }}
+      />
     </div>
   );
 };

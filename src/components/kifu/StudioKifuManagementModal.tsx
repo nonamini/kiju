@@ -249,6 +249,8 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
   const [newPlayerTitle, setNewPlayerTitle] = useState('');
   const [newPlayerNote, setNewPlayerNote] = useState('');
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
+  const [confirmingDeletePlayerId, setConfirmingDeletePlayerId] = useState<string | null>(null);
+  const [aiFixResultBanner, setAiFixResultBanner] = useState<string | null>(null);
   const [playerCategoryTab, setPlayerCategoryTab] = useState<'all' | 'user' | 'ai' | 'pro'>('all');
   const playerFormRef = useRef<HTMLDivElement | null>(null);
 
@@ -1359,26 +1361,39 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
           >
             ✏️
           </button>
-          {!isProtectedPlayerProfile(prof.id) && (
-            <button
-              type="button"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    t('studio.kifu_mgmt.confirm_delete_player', '「{{name}}」を削除しますか？', { name: prof.name })
-                  )
-                ) {
-                  deletePlayerProfile(prof.id);
-                  setPlayerProfiles(loadPlayerProfiles());
-                  if (user?.uid) void deletePlayerFromFirestore(user.uid, prof.id);
-                }
-              }}
-              className="p-1 rounded hover:bg-rose-950/50 text-slate-500 hover:text-rose-400 text-xs"
-              title={t('common.delete', '削除')}
-            >
-              🗑️
-            </button>
-          )}
+          {!isProtectedPlayerProfile(prof.id) &&
+            (confirmingDeletePlayerId === prof.id ? (
+              <div className="flex items-center gap-1 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    deletePlayerProfile(prof.id);
+                    setPlayerProfiles(loadPlayerProfiles());
+                    setConfirmingDeletePlayerId(null);
+                    if (user?.uid) void deletePlayerFromFirestore(user.uid, prof.id);
+                  }}
+                  className="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                >
+                  {t('common.yes')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDeletePlayerId(null)}
+                  className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                >
+                  {t('common.no')}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmingDeletePlayerId(prof.id)}
+                className="p-1 rounded hover:bg-rose-950/50 text-slate-500 hover:text-rose-400 text-xs"
+                title={t('common.delete', '削除')}
+              >
+                🗑️
+              </button>
+            ))}
         </div>
       </div>
     );
@@ -3350,7 +3365,7 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                         const res = reclassifyAiPlayersAndSyncRecords();
                         setPlayerProfiles(loadPlayerProfiles());
                         refreshGames();
-                        window.alert(
+                        setAiFixResultBanner(
                           t(
                             'players_page.ai_fix_done',
                             `AI区分を ${res.updatedPlayers} 名修正し、棋譜 ${res.updatedRecords} 件の種別を再判定しました。`,
@@ -3378,6 +3393,19 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                     )}
                   </div>
                 </div>
+                {aiFixResultBanner && (
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-sky-950/70 border border-sky-500/40 text-sky-200 text-[11px]">
+                    <span>{aiFixResultBanner}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAiFixResultBanner(null)}
+                      className="text-sky-300 hover:text-white text-xs shrink-0"
+                      aria-label={t('common.close', '閉じる')}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div className="space-y-1">

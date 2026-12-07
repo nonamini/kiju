@@ -21,7 +21,13 @@
     "save": "Save",
     "cancel": "Cancel",
     "back": "Back",
-    "home": "Home"
+    "home": "Home",
+    "confirm_delete_title": "Confirm Deletion",
+    "confirm_overwrite_title": "Confirm Overwrite",
+    "delete": "Delete",
+    "yes": "Yes",
+    "no": "No",
+    "delete_single_confirm": "Delete \"{{title}}\"?"
   },
   "engine": {
     "title": "Thinking Engine",

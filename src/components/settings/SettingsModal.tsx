@@ -187,9 +187,11 @@ const SettingsGeneralTab: React.FC = () => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const [isLocaleResetConfirming, setIsLocaleResetConfirming] = useState(false);
+
   const handleResetLocale = () => {
-    if (!window.confirm(t('settings.general.locale_reset_confirm', '言語設定をアプリ標準のデフォルトに戻しますか？'))) return;
     clearCustomLocaleOverride(activeLang);
+    setIsLocaleResetConfirming(false);
     setCustomLocaleMsg({ type: 'ok', text: t('settings.general.locale_reset_success', '標準辞書に戻しました') });
     setTimeout(() => setCustomLocaleMsg(null), 2500);
   };
@@ -271,14 +273,35 @@ const SettingsGeneralTab: React.FC = () => {
               />
             </label>
 
-            {hasCustomOverride && (
+            {hasCustomOverride && !isLocaleResetConfirming && (
               <button
                 type="button"
-                onClick={handleResetLocale}
+                onClick={() => setIsLocaleResetConfirming(true)}
                 className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 border border-slate-800 hover:border-rose-800 transition text-[11px]"
               >
                 {t('settings.general.locale_reset_btn', '標準に戻す')}
               </button>
+            )}
+            {hasCustomOverride && isLocaleResetConfirming && (
+              <div className="flex items-center gap-1.5 rounded-lg bg-rose-950/50 border border-rose-500/40 px-2 py-1 text-[11px]">
+                <span className="text-rose-200">
+                  {t('settings.general.locale_reset_confirm', '言語設定をアプリ標準のデフォルトに戻しますか？')}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetLocale}
+                  className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                >
+                  {t('common.yes')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsLocaleResetConfirming(false)}
+                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                >
+                  {t('common.no')}
+                </button>
+              </div>
             )}
           </div>
         </div>

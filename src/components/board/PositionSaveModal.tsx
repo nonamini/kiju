@@ -11,6 +11,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Shogi } from 'shogi.js';
 import { useTranslation } from 'react-i18next';
+import { ConfirmModal } from '../common/ConfirmModal';
 import { auth } from '../../services/firebase';
 import {
   uploadKifuRecordToFirestore,
@@ -288,8 +289,14 @@ export const PositionSaveModal: React.FC<PositionSaveModalProps> = ({
     !isCheckingMate &&
     !isFetchingQuizAi;
 
+  const [isOverwriteConfirmOpen, setIsOverwriteConfirmOpen] = useState(false);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    executeSave(false);
+  };
+
+  const executeSave = (skipOverwriteConfirm: boolean) => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setErrorMsg(t('position_editor.name_required'));
@@ -306,10 +313,9 @@ export const PositionSaveModal: React.FC<PositionSaveModalProps> = ({
       return;
     }
 
-    if (isOverwrite && initialTarget) {
-      if (!window.confirm(t('position_editor.overwrite_confirm', { title: initialTarget.title }))) {
-        return;
-      }
+    if (isOverwrite && initialTarget && !skipOverwriteConfirm) {
+      setIsOverwriteConfirmOpen(true);
+      return;
     }
 
     const nowIso = new Date().toISOString();
@@ -907,6 +913,22 @@ export const PositionSaveModal: React.FC<PositionSaveModalProps> = ({
           </button>
         </div>
       </form>
+      <ConfirmModal
+        isOpen={isOverwriteConfirmOpen}
+        title={t('common.confirm_overwrite_title')}
+        message={
+          initialTarget
+            ? t('position_editor.overwrite_confirm', { title: initialTarget.title })
+            : ''
+        }
+        confirmLabel={t('position_editor.save_submit_btn')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setIsOverwriteConfirmOpen(false)}
+        onConfirm={() => {
+          setIsOverwriteConfirmOpen(false);
+          executeSave(true);
+        }}
+      />
     </div>
   );
 };

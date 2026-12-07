@@ -10,6 +10,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { ConfirmModal } from '../common/ConfirmModal';
 import { auth } from '../../services/firebase';
 import {
   deleteTsumegoFromFirestore,
@@ -180,14 +181,16 @@ export const LibraryTsumegoTab: React.FC<LibraryTsumegoTabProps> = ({
     }
   };
 
-  const handleDelete = async (prob: TsumegoProblem) => {
-    if (
-      !window.confirm(
-        t('position_editor.confirm_delete', { title: prob.title ?? prob.id })
-      )
-    ) {
-      return;
-    }
+  const [pendingDeleteProb, setPendingDeleteProb] = useState<TsumegoProblem | null>(null);
+
+  const handleDelete = (prob: TsumegoProblem) => {
+    setPendingDeleteProb(prob);
+  };
+
+  const confirmDelete = async () => {
+    const prob = pendingDeleteProb;
+    if (!prob) return;
+    setPendingDeleteProb(null);
     deleteTsumegoProblem(prob.id);
     onRefresh();
     const uid = auth?.currentUser?.uid;
@@ -641,6 +644,22 @@ export const LibraryTsumegoTab: React.FC<LibraryTsumegoTabProps> = ({
           </button>
         </div>
       )}
+      <ConfirmModal
+        isOpen={pendingDeleteProb !== null}
+        title={t('common.confirm_delete_title')}
+        message={
+          pendingDeleteProb
+            ? t('position_editor.confirm_delete', {
+                title: pendingDeleteProb.title ?? pendingDeleteProb.id,
+              })
+            : ''
+        }
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        isDestructive
+        onCancel={() => setPendingDeleteProb(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </section>
   );
 };

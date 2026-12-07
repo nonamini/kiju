@@ -1006,15 +1006,21 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       });
   };
 
+  const [isResignConfirmOpen, setIsResignConfirmOpen] = useState<boolean>(false);
+
   // Resign match
   const handleResignMatch = () => {
     if (!isMatchActive) return;
-    if (window.confirm(t('studio.match.resign_confirm'))) {
-      if (p2pSessionRef.current) {
-        p2pSessionRef.current.connection.send({ kind: 'resign' });
-      }
-      handleFinishMatch('resign_lose');
+    setIsResignConfirmOpen(true);
+  };
+
+  const confirmResignMatch = () => {
+    setIsResignConfirmOpen(false);
+    if (!isMatchActive) return;
+    if (p2pSessionRef.current) {
+      p2pSessionRef.current.connection.send({ kind: 'resign' });
     }
+    handleFinishMatch('resign_lose');
   };
 
   // Start P2P 2-device match from connected WebRTC session (#33)
@@ -9479,6 +9485,16 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           setPendingMatchRecovery(null);
         }}
         onConfirm={handleResumeMatchRecovery}
+      />
+      <ConfirmModal
+        isOpen={isResignConfirmOpen}
+        title={t('studio.match.resign_btn')}
+        message={t('studio.match.resign_confirm')}
+        confirmLabel={t('studio.match.resign_btn')}
+        cancelLabel={t('common.cancel')}
+        isDestructive
+        onCancel={() => setIsResignConfirmOpen(false)}
+        onConfirm={confirmResignMatch}
       />
       <ConfirmModal
         isOpen={isDiscardMatchConfirmOpen}
