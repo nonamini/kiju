@@ -292,7 +292,7 @@ export const StudyModePanel: React.FC<StudyModePanelProps> = ({
       {resignMateNode && (
         <details className="rounded-xl bg-slate-950/70 border border-slate-800 p-3 text-xs">
           <summary className="cursor-pointer font-bold text-slate-300 hover:text-amber-300 flex items-center justify-between select-none">
-            <span>⚡ {t('studio.resign_mate.title')}</span>
+            <span>{t('studio.resign_mate.title')}</span>
             <span className="text-[10px] text-slate-500">▼</span>
           </summary>
           <div className="mt-3 pt-2 border-t border-slate-800/80">
