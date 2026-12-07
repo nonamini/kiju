@@ -5942,6 +5942,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (isMatchActive) {
+                setIsTrainingMenuOpen(false);
+                setActiveMode('AI_MATCH');
+                setMobileActiveTab('practice');
+                return;
+              }
               const defaultTrainingMode = settings.mobileTrainingDefaultMode ?? 'menu';
               if (defaultTrainingMode === 'menu') {
                 setIsTrainingMenuOpen(true);
@@ -7887,7 +7893,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           <aside
             className={`relative w-full lg:w-[320px] bg-slate-900/95 lg:bg-slate-900/80 border-l border-slate-800 flex flex-col shrink-0 ${
               mobileActiveTab === 'action' || mobileActiveTab === 'practice'
-                ? 'flex flex-1 z-20'
+                ? `flex flex-1 z-20 lg:flex-none lg:z-auto ${isRightPaneCollapsed ? 'lg:hidden' : 'lg:flex'}`
                 : isRightPaneCollapsed
                   ? 'hidden'
                   : 'hidden lg:flex'
@@ -7916,7 +7922,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setIsTrainingMenuOpen(true)}
+              onClick={() => {
+                if (isMatchActive) {
+                  setIsTrainingMenuOpen(false);
+                  setActiveMode('AI_MATCH');
+                } else {
+                  setIsTrainingMenuOpen(true);
+                }
+              }}
               className={`py-1.5 rounded transition-colors ${
                 isTrainingMenuOpen || (activeMode !== 'STUDY' && activeMode !== 'RESIGN_MATE')
                   ? 'bg-amber-500 text-slate-950'
