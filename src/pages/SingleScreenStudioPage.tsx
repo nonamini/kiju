@@ -6794,6 +6794,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                     )}
                     hasBlunderAlert={Boolean(activeBlunderWarning)}
                     hasEndgameAlert={activeEndgameAlerts.length > 0}
+                    canUndo={canUndoLastMove}
                     candidates={activeCands.slice(0, 3).map((c, idx) => {
                       const usi = c.pv?.[0] ?? '';
                       const pvText =
@@ -6817,6 +6818,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                     onGoPrev={() => goToPly(currentPly - 1)}
                     onGoNext={() => goToPly(currentPly + 1)}
                     onGoEnd={() => goToPly(totalPlies)}
+                    onUndo={handleUndoLastMove}
                     onSelectPly={(ply) => goToPly(ply)}
                     onPlayCandidate={handlePlayRecommendedMove}
                   />
@@ -7484,7 +7486,13 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   )}
                 </div>
               ) : !isZenMode ? (
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div
+                  className={`${
+                    activeMode === 'STUDY' && studioViewTier === 3 && !isPositionEditMode
+                      ? 'hidden lg:flex'
+                      : 'flex'
+                  } items-center gap-1.5 shrink-0`}
+                >
                   <button
                     type="button"
                     onClick={() => goToPly(0)}

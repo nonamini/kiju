@@ -32,12 +32,14 @@ export interface MobileBoardFusionStripProps {
   hasThreatAlert: boolean;
   hasBlunderAlert: boolean;
   hasEndgameAlert: boolean;
+  canUndo?: boolean;
   candidates: MobileBoardFusionCandidate[];
   assistSummaryNode?: React.ReactNode;
   onGoStart: () => void;
   onGoPrev: () => void;
   onGoNext: () => void;
   onGoEnd: () => void;
+  onUndo?: () => void;
   onSelectPly: (ply: number) => void;
   onPlayCandidate: (usi: string) => void;
 }
@@ -56,12 +58,14 @@ export const MobileBoardFusionStrip: React.FC<MobileBoardFusionStripProps> = ({
   hasThreatAlert,
   hasBlunderAlert,
   hasEndgameAlert,
+  canUndo = false,
   candidates,
   assistSummaryNode,
   onGoStart,
   onGoPrev,
   onGoNext,
   onGoEnd,
+  onUndo,
   onSelectPly,
   onPlayCandidate,
 }) => {
@@ -123,7 +127,7 @@ export const MobileBoardFusionStrip: React.FC<MobileBoardFusionStripProps> = ({
         <button
           type="button"
           onClick={() => setOpenSheet((prev) => (prev === 'kifu' ? null : 'kifu'))}
-          className={`flex-1 min-w-0 flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold truncate transition ${
+          className={`flex-1 min-w-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold truncate transition ${
             openSheet === 'kifu'
               ? 'bg-amber-500/20 border-amber-400 text-amber-200'
               : 'bg-slate-900/90 border-slate-800 text-slate-200 hover:border-slate-700'
@@ -153,13 +157,25 @@ export const MobileBoardFusionStrip: React.FC<MobileBoardFusionStripProps> = ({
         >
           &gt;|
         </button>
+        {onUndo && (
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={onUndo}
+            title={t('studio.tree.undo_last_move_title')}
+            aria-label={t('studio.tree.undo_last_move')}
+            className="px-2 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-amber-300 text-[11px] font-bold disabled:opacity-35 shrink-0"
+          >
+            ↩
+          </button>
+        )}
       </div>
 
       {/* Row 2: Full-width Analysis Summary Chip */}
       <button
         type="button"
         onClick={() => setOpenSheet((prev) => (prev === 'analysis' ? null : 'analysis'))}
-        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold truncate transition ${
+        className={`relative w-full flex items-center justify-center gap-2 px-8 py-1.5 rounded-lg border text-[11px] font-semibold truncate transition ${
           openSheet === 'analysis'
             ? 'bg-amber-500/20 border-amber-400 text-amber-200'
             : 'bg-slate-900/90 border-slate-800 text-slate-200 hover:border-slate-700'
@@ -169,7 +185,7 @@ export const MobileBoardFusionStrip: React.FC<MobileBoardFusionStripProps> = ({
           🤖 {bestMoveLabel ?? t('studio.fusion.no_eval_yet')}
           {evalScoreLabel ? ` (${evalScoreLabel})` : ''}
         </span>
-        <span className="flex items-center gap-1 shrink-0 text-[10px]">
+        <span className="absolute right-2.5 flex items-center gap-1 shrink-0 text-[10px]">
           {hasThreatAlert && <span>🎯</span>}
           {hasBlunderAlert && <span>⚠️</span>}
           {hasEndgameAlert && <span>🚨</span>}
