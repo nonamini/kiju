@@ -7828,13 +7828,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               <div className="hidden lg:flex items-center justify-center h-full max-h-[92vh] gap-3 shrink-0 select-none">
                 {/* Physical Clock Box (Integrated Dual Shogi Clock - Clean, large digits without duplicate names) */}
                 <div className="flex flex-col items-center p-3 bg-slate-900/95 border-2 border-slate-700/80 rounded-2xl shadow-2xl w-28 sm:w-32 gap-3 select-none justify-center">
-                  {/* Top Display: Opponent side (Rotated -90 in face-to-face mode so opponent reads it right-side up) */}
+                  {/* Top Display: Opponent side (Rotated 90 degrees so text bottom faces the board) */}
                   <div
-                    className={`flex items-center justify-center rounded-xl border w-24 h-24 ${
-                      matchSentePlayer === 'human' && matchGotePlayer === 'human' && !p2pSession
-                        ? '-rotate-90'
-                        : 'rotate-90'
-                    } text-center transition-all ${
+                    className={`flex items-center justify-center rounded-xl border w-24 h-24 rotate-90 text-center transition-all ${
                       matchResult !== null
                         ? 'bg-slate-950/70 border-slate-800/80 opacity-60'
                         : (clockSwitchMode === 'manual' && isWaitingClockPress
@@ -7899,18 +7895,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
                 {/* Right of Clock: Vertical Evaluation Bar aligned to Rank 5 */}
                 <div className="flex flex-col items-center justify-center h-full max-h-[520px] py-1">
-                  {/* Exit Zen Button (Minimal corner icon) */}
-                  {isZenMode && (
-                    <button
-                      type="button"
-                      onClick={() => setIsZenMode(false)}
-                      className="p-1 rounded-lg hover:bg-slate-800 text-slate-500 hover:text-slate-300 transition text-xs mb-auto"
-                      title={t('studio.match.zen_mode_exit')}
-                    >
-                      ✕
-                    </button>
-                  )}
-
                   {/* Vertical Evaluation Bar (Centered directly at 5th rank / 50% midpoint) */}
                   {showLiveEvalBar && (() => {
                     const currentCp = evalHistory.get(currentPly)?.scoreCp ?? 0;
