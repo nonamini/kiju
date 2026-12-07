@@ -6379,169 +6379,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 </div>
               )}
 
-              {!isZenMode && !isPositionEditMode && assistConfig.enabled && assistConfig.showMaterialImpasse && (
-                <MaterialImpasseStrip shogi={displayShogi} className="w-full shrink-0" />
-              )}
-
-              {!isZenMode && !isPositionEditMode && assistConfig.enabled && assistConfig.showOpponentThreat && (() => {
-                const threatSideColor: 0 | 1 = displayShogi.turn === 1 ? 0 : 1;
-                return (
-                  <div className="w-full h-7 shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-[11px] text-rose-200 overflow-hidden">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-                      <span className="shrink-0">🎯</span>
-                      <span
-                        className={`font-semibold shrink-0 ${
-                          threatSideColor === 0 ? 'text-amber-300' : 'text-sky-300'
-                        }`}
-                      >
-                        {threatSideColor === 0
-                          ? `▲ ${t('opponent_threat.label_sente')}`
-                          : `△ ${t('opponent_threat.label_gote')}`}
-                        ：
-                      </span>
-                      {activeThreat ? (
-                        <div className="flex items-center gap-1.5 min-w-0 truncate">
-                          <span className="font-bold shrink-0">{activeThreat.japaneseMove}</span>
-                          {activeThreat.pvJapanese && activeThreat.pvJapanese.length > 1 && (
-                            <span className="text-[10px] text-rose-200/75 truncate">
-                              → {activeThreat.pvJapanese.slice(1).join(' ')}
-                            </span>
-                          )}
-                        </div>
-                      ) : displayShogi.isCheck(displayShogi.turn === 1 ? 1 : 0) ? (
-                        <span className="font-semibold text-rose-300/80 truncate">{t('opponent_threat.in_check')}</span>
-                      ) : (
-                        <span className="text-slate-400 font-normal truncate">{t('opponent_threat.searching')}</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {!isZenMode && activeBlunderWarning && (
-                <div className="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-orange-500/50 bg-orange-950/50 text-[11px] text-orange-100 overflow-hidden">
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-                    <span className="shrink-0">⚠️</span>
-                    <span className="font-bold text-orange-300 shrink-0">
-                      {t(`blunder_warning.reason_${activeBlunderWarning.reason}`)}
-                    </span>
-                    <span className="font-mono text-[10px] px-1 py-0.2 rounded bg-orange-500/20 text-orange-200 shrink-0">
-                      -{activeBlunderWarning.cpDrop}
-                    </span>
-                    <span className="text-[10px] text-orange-100/90 truncate">
-                      {activeBlunderWarning.refutationPvJapanese.join(' → ')}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => goToPly(currentPly - 1)}
-                      className="px-1.5 py-0.5 rounded bg-orange-500/25 hover:bg-orange-500/40 border border-orange-400/40 text-[10px] font-bold text-orange-100 transition whitespace-nowrap"
-                    >
-                      ↩ {t('blunder_warning.step_back_btn')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDismissedBlunderSfen(currentSfen)}
-                      aria-label={t('blunder_warning.dismiss_btn')}
-                      className="px-1 py-0.5 rounded hover:bg-slate-800/70 text-slate-400 hover:text-slate-200 text-xs leading-none transition"
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {!isZenMode && activeEndgameAlerts.length > 0 && (
-                <div className="w-full shrink-0 flex flex-col gap-1">
-                  {activeEndgameAlerts.map((alert) => {
-                    const isSpoilerRevealed = revealedEndgameSpoilerSfen === currentSfen;
-                    const sideLabel =
-                      alert.turnColor === 0
-                        ? `▲${t('material_impasse.sente')}`
-                        : `△${t('material_impasse.gote')}`;
-                    if (alert.kind === 'enemy_mate') {
-                      const mateLineJp =
-                        isSpoilerRevealed && alert.spoilerPv
-                          ? formatThreatPvMoves(alert.spoilerPv, currentSfen, 5)
-                          : [];
-                      return (
-                        <div
-                          key={`endgame-${alert.kind}`}
-                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg border border-emerald-500/50 bg-emerald-950/50 text-[11px] text-emerald-100 overflow-hidden"
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-                            <span className="shrink-0">✨</span>
-                            <span className="font-bold text-emerald-300 shrink-0">
-                              {t('endgame_alerts.enemy_mate_title', { side: sideLabel })}
-                            </span>
-                            {isSpoilerRevealed && alert.matePly !== undefined && alert.matePly > 0 && (
-                              <span className="text-[10px] text-emerald-200/80 shrink-0">
-                                {t('endgame_alerts.enemy_mate_plies', { count: alert.matePly })}
-                              </span>
-                            )}
-                            {isSpoilerRevealed && mateLineJp.length > 0 && (
-                              <span className="text-[10px] text-emerald-100/90 truncate">
-                                {mateLineJp.join(' → ')}
-                              </span>
-                            )}
-                          </div>
-                          {alert.spoilerPv && alert.spoilerPv.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setRevealedEndgameSpoilerSfen((prev) =>
-                                  prev === currentSfen ? null : currentSfen
-                                )
-                              }
-                              className="px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[10px] font-bold text-emerald-200 shrink-0 transition"
-                            >
-                              {isSpoilerRevealed
-                                ? t('endgame_alerts.hide_btn')
-                                : t('endgame_alerts.reveal_btn')}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    }
-
-                    const styleMap: Record<
-                      Exclude<typeof alert.kind, 'enemy_mate'>,
-                      { icon: string; label: string; box: string; text: string }
-                    > = {
-                      own_hisshi: {
-                        icon: '🚨',
-                        label: t('endgame_alerts.own_hisshi_title', { side: sideLabel }),
-                        box: 'border-rose-500/60 bg-rose-950/60 text-rose-100',
-                        text: 'text-rose-300',
-                      },
-                      own_tsumero: {
-                        icon: '⚠️',
-                        label: t('endgame_alerts.own_tsumero_title', { side: sideLabel }),
-                        box: 'border-amber-500/50 bg-amber-950/50 text-amber-100',
-                        text: 'text-amber-300',
-                      },
-                      enemy_decisive: {
-                        icon: '⚡',
-                        label: t('endgame_alerts.enemy_decisive_title', { side: sideLabel }),
-                        box: 'border-sky-500/50 bg-sky-950/50 text-sky-100',
-                        text: 'text-sky-300',
-                      },
-                    };
-                    const cfg = styleMap[alert.kind];
-                    return (
-                      <div
-                        key={`endgame-${alert.kind}`}
-                        className={`w-full flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] ${cfg.box}`}
-                      >
-                        <span className="shrink-0">{cfg.icon}</span>
-                        <span className={`font-bold ${cfg.text}`}>{cfg.label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
               {/* Board Stage: Top Komadai + Central SVG Board + Promotion Modal + Bottom Komadai */}
               <BoardStage
                 topKomadai={(() => {
@@ -8065,6 +7902,174 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               studyContent={
                 activeMode === 'STUDY' ? (
                   <StudyModePanel
+                    assistSummaryNode={
+                      !isZenMode && !isPositionEditMode ? (
+                        <div className="space-y-2">
+                          {assistConfig.enabled && assistConfig.showMaterialImpasse && (
+                            <MaterialImpasseStrip shogi={displayShogi} className="w-full shrink-0" />
+                          )}
+
+                          {assistConfig.enabled && assistConfig.showOpponentThreat && (() => {
+                            const threatSideColor: 0 | 1 = displayShogi.turn === 1 ? 0 : 1;
+                            return (
+                              <div className="w-full h-7 shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-[11px] text-rose-200 overflow-hidden">
+                                <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                                  <span className="shrink-0">🎯</span>
+                                  <span
+                                    className={`font-semibold shrink-0 ${
+                                      threatSideColor === 0 ? 'text-amber-300' : 'text-sky-300'
+                                    }`}
+                                  >
+                                    {threatSideColor === 0
+                                      ? `▲ ${t('opponent_threat.label_sente')}`
+                                      : `△ ${t('opponent_threat.label_gote')}`}
+                                    ：
+                                  </span>
+                                  {activeThreat ? (
+                                    <div className="flex items-center gap-1.5 min-w-0 truncate">
+                                      <span className="font-bold shrink-0">{activeThreat.japaneseMove}</span>
+                                      {activeThreat.pvJapanese && activeThreat.pvJapanese.length > 1 && (
+                                        <span className="text-[10px] text-rose-200/75 truncate">
+                                          → {activeThreat.pvJapanese.slice(1).join(' ')}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : displayShogi.isCheck(displayShogi.turn === 1 ? 1 : 0) ? (
+                                    <span className="font-semibold text-rose-300/80 truncate">{t('opponent_threat.in_check')}</span>
+                                  ) : (
+                                    <span className="text-slate-400 font-normal truncate">{t('opponent_threat.searching')}</span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })()}
+
+                          {activeBlunderWarning && (
+                            <div className="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-orange-500/50 bg-orange-950/50 text-[11px] text-orange-100 overflow-hidden">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                                <span className="shrink-0">⚠️</span>
+                                <span className="font-bold text-orange-300 shrink-0">
+                                  {t(`blunder_warning.reason_${activeBlunderWarning.reason}`)}
+                                </span>
+                                <span className="font-mono text-[10px] px-1 py-0.2 rounded bg-orange-500/20 text-orange-200 shrink-0">
+                                  -{activeBlunderWarning.cpDrop}
+                                </span>
+                                <span className="text-[10px] text-orange-100/90 truncate">
+                                  {activeBlunderWarning.refutationPvJapanese.join(' → ')}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => goToPly(currentPly - 1)}
+                                  className="px-1.5 py-0.5 rounded bg-orange-500/25 hover:bg-orange-500/40 border border-orange-400/40 text-[10px] font-bold text-orange-100 transition whitespace-nowrap"
+                                >
+                                  ↩ {t('blunder_warning.step_back_btn')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDismissedBlunderSfen(currentSfen)}
+                                  aria-label={t('blunder_warning.dismiss_btn')}
+                                  className="px-1 py-0.5 rounded hover:bg-slate-800/70 text-slate-400 hover:text-slate-200 text-xs leading-none transition"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {activeEndgameAlerts.length > 0 && (
+                            <div className="w-full shrink-0 flex flex-col gap-1">
+                              {activeEndgameAlerts.map((alert) => {
+                                const isSpoilerRevealed = revealedEndgameSpoilerSfen === currentSfen;
+                                const sideLabel =
+                                  alert.turnColor === 0
+                                    ? `▲${t('material_impasse.sente')}`
+                                    : `△${t('material_impasse.gote')}`;
+                                if (alert.kind === 'enemy_mate') {
+                                  const mateLineJp =
+                                    isSpoilerRevealed && alert.spoilerPv
+                                      ? formatThreatPvMoves(alert.spoilerPv, currentSfen, 5)
+                                      : [];
+                                  return (
+                                    <div
+                                      key={`endgame-${alert.kind}`}
+                                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg border border-emerald-500/50 bg-emerald-950/50 text-[11px] text-emerald-100 overflow-hidden"
+                                    >
+                                      <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                                        <span className="shrink-0">✨</span>
+                                        <span className="font-bold text-emerald-300 shrink-0">
+                                          {t('endgame_alerts.enemy_mate_title', { side: sideLabel })}
+                                        </span>
+                                        {isSpoilerRevealed && alert.matePly !== undefined && alert.matePly > 0 && (
+                                          <span className="text-[10px] text-emerald-200/80 shrink-0">
+                                            {t('endgame_alerts.enemy_mate_plies', { count: alert.matePly })}
+                                          </span>
+                                        )}
+                                        {isSpoilerRevealed && mateLineJp.length > 0 && (
+                                          <span className="text-[10px] text-emerald-100/90 truncate">
+                                            {mateLineJp.join(' → ')}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {alert.spoilerPv && alert.spoilerPv.length > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setRevealedEndgameSpoilerSfen((prev) =>
+                                              prev === currentSfen ? null : currentSfen
+                                            )
+                                          }
+                                          className="px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[10px] font-bold text-emerald-200 shrink-0 transition"
+                                        >
+                                          {isSpoilerRevealed
+                                            ? t('endgame_alerts.hide_btn')
+                                            : t('endgame_alerts.reveal_btn')}
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                }
+
+                                const styleMap: Record<
+                                  Exclude<typeof alert.kind, 'enemy_mate'>,
+                                  { icon: string; label: string; box: string; text: string }
+                                > = {
+                                  own_hisshi: {
+                                    icon: '🚨',
+                                    label: t('endgame_alerts.own_hisshi_title', { side: sideLabel }),
+                                    box: 'border-rose-500/60 bg-rose-950/60 text-rose-100',
+                                    text: 'text-rose-300',
+                                  },
+                                  own_tsumero: {
+                                    icon: '⚠️',
+                                    label: t('endgame_alerts.own_tsumero_title', { side: sideLabel }),
+                                    box: 'border-amber-500/50 bg-amber-950/50 text-amber-100',
+                                    text: 'text-amber-300',
+                                  },
+                                  enemy_decisive: {
+                                    icon: '⚡',
+                                    label: t('endgame_alerts.enemy_decisive_title', { side: sideLabel }),
+                                    box: 'border-sky-500/50 bg-sky-950/50 text-sky-100',
+                                    text: 'text-sky-300',
+                                  },
+                                };
+                                const cfg = styleMap[alert.kind];
+                                return (
+                                  <div
+                                    key={`endgame-${alert.kind}`}
+                                    className={`w-full flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] ${cfg.box}`}
+                                  >
+                                    <span className="shrink-0">{cfg.icon}</span>
+                                    <span className={`font-bold ${cfg.text}`}>{cfg.label}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      ) : null
+                    }
                     aiEvalPanelProps={{
                       status: engine.status,
                       isReady: engine.isReady,
