@@ -3277,6 +3277,8 @@
     "settings_section_desc": "AI対局で使用する強さ・棋風・定跡プリセットを作成・保存できます。"
   },
   "five_min_review": {
+    "dock_resume_btn": "📝 5分感想戦に戻る",
+    "dock_blind_badge": "🙈 答え隠し中",
     "open_btn": "5分感想戦",
     "open_title": "急所TOP3を抽出して4ステップで振り返る5分感想戦ガイドを開きます",
     "modal_title": "5分感想戦ガイド",

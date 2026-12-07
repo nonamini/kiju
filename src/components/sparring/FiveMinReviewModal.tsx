@@ -37,7 +37,10 @@ export interface FiveMinReviewModalProps {
   getMoveText?: (ply: number) => string;
   getMoveUsiAtPly?: (ply: number) => string | undefined;
   getSfenAtPly: (ply: number) => string | null;
-  onJumpToPly: (ply: number) => void;
+  onJumpToPly: (ply: number, options?: { blindMode?: boolean }) => void;
+  isMinimized?: boolean;
+  onMinimize?: () => void;
+  onRestore?: () => void;
 }
 
 interface UserReflectionDraft {
@@ -120,6 +123,9 @@ const FiveMinReviewModalContent: React.FC<FiveMinReviewModalProps> = ({
   getMoveUsiAtPly,
   getSfenAtPly,
   onJumpToPly,
+  isMinimized = false,
+  onMinimize,
+  onRestore,
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -129,6 +135,14 @@ const FiveMinReviewModalContent: React.FC<FiveMinReviewModalProps> = ({
   const [drafts, setDrafts] = useState<Record<string, UserReflectionDraft>>({});
   const [savedTacticsIds, setSavedTacticsIds] = useState<Record<string, boolean>>({});
   const [savedQuizIds, setSavedQuizIds] = useState<Record<string, boolean>>({});
+  const [isBlindOnBoard, setIsBlindOnBoard] = useState<boolean>(false);
+
+  const handleJump = (ply: number) => {
+    const blind = step === 2;
+    setIsBlindOnBoard(blind);
+    onJumpToPly(ply, { blindMode: blind });
+    onMinimize?.();
+  };
 
   const turningPoints = useMemo(
     () =>
@@ -221,7 +235,44 @@ const FiveMinReviewModalContent: React.FC<FiveMinReviewModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-[75] flex items-center justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-sm animate-fade-in">
+    <>
+      {isMinimized && (
+        <div className="fixed bottom-16 lg:bottom-4 right-3 z-40 flex items-center gap-2 px-3 py-2 rounded-full bg-slate-900/95 border border-amber-500/50 shadow-2xl backdrop-blur-md text-xs">
+          <span className="font-mono font-bold text-amber-300">
+            Step {step}/4
+          </span>
+          {isBlindOnBoard && (
+            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold">
+              {t('five_min_review.dock_blind_badge')}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setIsBlindOnBoard(false);
+              onRestore?.();
+            }}
+            className="px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition"
+          >
+            {t('five_min_review.dock_resume_btn')}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-1.5 py-0.5 rounded-full text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+            aria-label={t('common.close', '閉じる')}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+      <div
+        className={
+          isMinimized
+            ? 'hidden'
+            : 'fixed inset-0 z-[75] flex items-center justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-sm animate-fade-in'
+        }
+      >
       <div className="w-full max-w-3xl max-h-[92vh] rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
@@ -377,7 +428,7 @@ const FiveMinReviewModalContent: React.FC<FiveMinReviewModalProps> = ({
                         </span>
                         <button
                           type="button"
-                          onClick={() => onJumpToPly(point.beforePly)}
+                          onClick={() => handleJump(point.beforePly)}
                           className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold transition"
                         >
                           ♟️ {t('five_min_review.jump_board')}
@@ -394,7 +445,7 @@ const FiveMinReviewModalContent: React.FC<FiveMinReviewModalProps> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() => onJumpToPly(point.beforePly)}
+                            onClick={() => handleJump(point.beforePly)}
                             className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[10px] font-semibold transition"
                           >
                             ♟️ {t('five_min_review.jump_board')}
@@ -443,7 +494,7 @@ const FiveMinReviewModalContent: React.FC<FiveMinReviewModalProps> = ({
                             </span>
                             <button
                               type="button"
-                              onClick={() => onJumpToPly(point.beforePly)}
+                              onClick={() => handleJump(point.beforePly)}
                               className="px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-[10px] font-bold transition"
                             >
                               ♟️ {t('five_min_review.verify_on_board')}
@@ -535,6 +586,7 @@ const FiveMinReviewModalContent: React.FC<FiveMinReviewModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 };

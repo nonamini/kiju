@@ -3274,6 +3274,8 @@
     "settings_section_desc": "Create and save AI strength, style, and opening book presets for AI matches."
   },
   "five_min_review": {
+    "dock_resume_btn": "📝 Return to 5-Min Review",
+    "dock_blind_badge": "🙈 Answer Hidden",
     "open_btn": "5-Min Review",
     "open_title": "Open the 4-step 5-Minute Post-Game Review Guide from the Top 3 turning points",
     "modal_title": "5-Minute Post-Game Review Guide",
