@@ -887,7 +887,10 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
             {hudProps.matchResult === null && (
               <button
                 type="button"
-                onClick={hudProps.onExitMatch}
+                onClick={() => {
+                  if (!window.confirm(t('studio.match.discard_confirm'))) return;
+                  hudProps.onExitMatch();
+                }}
                 className="w-full py-1.5 bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/40 rounded text-slate-400 hover:text-rose-300 text-[11px] font-semibold transition"
               >
                 {t('studio.match.discard_and_exit_btn')}

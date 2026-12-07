@@ -6150,6 +6150,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        if (matchResult === null && !window.confirm(t('studio.match.discard_confirm'))) {
+                          return;
+                        }
                         setIsZenMenuOpen(false);
                         setIsZenMode(false);
                         handleExitMatch();

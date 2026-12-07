@@ -1369,6 +1369,7 @@
       "resign_confirm": "本当に投了しますか？",
       "suspend_btn": "⏸️ 対局を中断",
       "discard_and_exit_btn": "🗑️ 対局を破棄して終了",
+      "discard_confirm": "対局を保存せずに破棄して終了しますか？",
       "zen_menu_btn": "対局メニュー",
       "suspend_toast": "対局を中断して棋譜ライブラリに保存しました。検討や対局画面からいつでも再開できます。",
       "game_over_win": "🎉 おめでとうございます！あなたの勝ちです！",
