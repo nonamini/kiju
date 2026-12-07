@@ -789,6 +789,12 @@
       "tsumego": "詰将棋",
       "resign_mate": "詰み"
     },
+    "panes": {
+      "collapse_left": "左ペイン（棋譜ツリー）を折りたたむ",
+      "expand_left": "左ペイン（棋譜ツリー）を展開",
+      "collapse_right": "右ペイン（検討・モード）を折りたたむ",
+      "expand_right": "右ペイン（検討・モード）を展開"
+    },
     "komadai": {
       "view_kifu_sheet_title": "棋譜用紙を見る",
       "view_hint_title": "ヒントを見る",
