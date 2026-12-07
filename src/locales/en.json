@@ -789,6 +789,12 @@
       "tsumego": "Tsumego",
       "resign_mate": "Resign Mate"
     },
+    "panes": {
+      "collapse_left": "Collapse left pane (move tree)",
+      "expand_left": "Expand left pane (move tree)",
+      "collapse_right": "Collapse right pane (analysis & modes)",
+      "expand_right": "Expand right pane (analysis & modes)"
+    },
     "komadai": {
       "view_kifu_sheet_title": "View score sheet",
       "view_hint_title": "View hint",

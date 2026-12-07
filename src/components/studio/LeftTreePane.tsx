@@ -18,6 +18,7 @@ export interface LeftTreeKifuStep {
 
 export interface LeftTreePaneProps {
   isMobileVisible: boolean;
+  isDesktopCollapsed?: boolean;
   isPositionEditMode: boolean;
   isMatchActive: boolean;
   activeMode: StudioRightMode;
@@ -41,6 +42,7 @@ export interface LeftTreePaneProps {
 /** Left sidebar rendering the kifu move list, variation forks, or active match move log. */
 export const LeftTreePane: React.FC<LeftTreePaneProps> = ({
   isMobileVisible,
+  isDesktopCollapsed = false,
   isPositionEditMode,
   isMatchActive,
   activeMode,
@@ -65,7 +67,7 @@ export const LeftTreePane: React.FC<LeftTreePaneProps> = ({
   return (
     <aside
       className={`w-full lg:w-[280px] bg-slate-900/90 lg:bg-slate-900/70 border-r border-slate-800 flex flex-col shrink-0 transition-opacity ${
-        isMobileVisible ? 'flex flex-1 z-20' : 'hidden lg:flex'
+        isMobileVisible ? 'flex flex-1 z-20' : isDesktopCollapsed ? 'hidden' : 'hidden lg:flex'
       } ${isPositionEditMode ? 'opacity-40 pointer-events-none select-none' : ''}`}
     >
       <div className="p-2.5 border-b border-slate-800 font-bold text-xs text-amber-300/90 flex justify-between items-center gap-1.5">

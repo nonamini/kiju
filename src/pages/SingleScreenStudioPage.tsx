@@ -449,6 +449,22 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   } = matchSession;
 
   const [isSplitRefOpen, setIsSplitRefOpen] = useState<boolean>(false);
+  const [isLeftPaneCollapsed, setIsLeftPaneCollapsed] = useState<boolean>(false);
+  const [isRightPaneCollapsed, setIsRightPaneCollapsed] = useState<boolean>(false);
+  const leftPaneBeforeTrainingRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (activeMode === 'QUIZ' || activeMode === 'TSUMEGO') {
+      if (leftPaneBeforeTrainingRef.current === null) {
+        leftPaneBeforeTrainingRef.current = isLeftPaneCollapsed;
+      }
+      setIsLeftPaneCollapsed(true);
+    } else if (leftPaneBeforeTrainingRef.current !== null) {
+      setIsLeftPaneCollapsed(leftPaneBeforeTrainingRef.current);
+      leftPaneBeforeTrainingRef.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeMode]);
   const [showKifuSheet, setShowKifuSheet] = useState<boolean>(false);
   const [kifuSheetViewerSide, setKifuSheetViewerSide] = useState<0 | 1>(0); // 0: Sente, 1: Gote
   const [isReviewModalOpen, setIsReviewModalOpen] = useState<boolean>(false);
@@ -5948,10 +5964,32 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           />
         )}
 
+        {/* Left Pane Boundary Collapse Toggle (Desktop) (#97) */}
+        {!isZenMode && (
+          <button
+            type="button"
+            onClick={() => setIsLeftPaneCollapsed((prev) => !prev)}
+            title={
+              isLeftPaneCollapsed
+                ? t('studio.panes.expand_left')
+                : t('studio.panes.collapse_left')
+            }
+            aria-label={
+              isLeftPaneCollapsed
+                ? t('studio.panes.expand_left')
+                : t('studio.panes.collapse_left')
+            }
+            className="hidden lg:flex items-center justify-center w-4 shrink-0 bg-slate-900/60 hover:bg-slate-800 border-r border-slate-800 text-slate-400 hover:text-amber-300 text-[10px] transition cursor-pointer"
+          >
+            {isLeftPaneCollapsed ? '▶' : '◀'}
+          </button>
+        )}
+
         {/* Left Pane: Tree & Move List (280px on desktop, full overlay on mobile when tree tab active) */}
         {!isZenMode && (
           <LeftTreePane
             isMobileVisible={mobileActiveTab === 'tree'}
+            isDesktopCollapsed={isLeftPaneCollapsed}
             isPositionEditMode={isPositionEditMode}
             isMatchActive={isMatchActive}
             activeMode={activeMode}
@@ -5998,6 +6036,27 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             onDeleteFork={handleDeleteFork}
             onPruneSubsequentMoves={handlePruneSubsequentMoves}
           />
+        )}
+
+        {/* Left Pane Boundary Collapse Toggle (Desktop) (#97) */}
+        {!isZenMode && (
+          <button
+            type="button"
+            onClick={() => setIsLeftPaneCollapsed((prev) => !prev)}
+            title={
+              isLeftPaneCollapsed
+                ? t('studio.panes.expand_left')
+                : t('studio.panes.collapse_left')
+            }
+            aria-label={
+              isLeftPaneCollapsed
+                ? t('studio.panes.expand_left')
+                : t('studio.panes.collapse_left')
+            }
+            className="hidden lg:flex items-center justify-center w-4 shrink-0 bg-slate-900/60 hover:bg-slate-800 border-r border-slate-800 text-slate-400 hover:text-amber-300 text-[10px] transition cursor-pointer"
+          >
+            {isLeftPaneCollapsed ? '▶' : '◀'}
+          </button>
         )}
 
         {/* Center Pane: Studio Board View */}
@@ -7632,10 +7691,36 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         )}
 
         {/* Right Pane: Contextual Mode Operations (320px on desktop, full overlay on mobile when action/practice tab active) */}
+        {/* Right Pane Boundary Collapse Toggle (Desktop) (#97) */}
+        {!isZenMode && (
+          <button
+            type="button"
+            onClick={() => setIsRightPaneCollapsed((prev) => !prev)}
+            title={
+              isRightPaneCollapsed
+                ? t('studio.panes.expand_right')
+                : t('studio.panes.collapse_right')
+            }
+            aria-label={
+              isRightPaneCollapsed
+                ? t('studio.panes.expand_right')
+                : t('studio.panes.collapse_right')
+            }
+            className="hidden lg:flex items-center justify-center w-4 shrink-0 bg-slate-900/60 hover:bg-slate-800 border-l border-slate-800 text-slate-400 hover:text-amber-300 text-[10px] transition cursor-pointer"
+          >
+            {isRightPaneCollapsed ? '◀' : '▶'}
+          </button>
+        )}
+
+        {/* Right Pane: Mode Controls & AI / Evaluation / Quiz / Tsumego */}
         {!isZenMode && (
           <aside
             className={`relative w-full lg:w-[320px] bg-slate-900/95 lg:bg-slate-900/80 border-l border-slate-800 flex flex-col shrink-0 ${
-              mobileActiveTab === 'action' || mobileActiveTab === 'practice' ? 'flex flex-1 z-20' : 'hidden lg:flex'
+              mobileActiveTab === 'action' || mobileActiveTab === 'practice'
+                ? 'flex flex-1 z-20'
+                : isRightPaneCollapsed
+                  ? 'hidden'
+                  : 'hidden lg:flex'
             }`}
           >
           <div
