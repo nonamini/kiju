@@ -88,6 +88,7 @@ import {
   resolveStudioQuickPinsForDevice,
 } from '../utils/appSettingsStorage';
 import { useDeviceLayout } from '../hooks/useDeviceLayout';
+import { useStudioKeyboardShortcuts } from '../hooks/useStudioKeyboardShortcuts';
 import { TacticalQuizCard, TacticalQuizType } from '../types/quiz';
 import { TsumegoProblem } from '../types/tsumego';
 import {
@@ -3135,6 +3136,61 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       window.removeEventListener('keydown', handleSaveShortcut);
     };
   }, [isRouteActive, isPositionEditMode, isSaveKifuModalOpen]);
+
+  useStudioKeyboardShortcuts({
+    isMatchActive,
+    isPositionEditMode,
+    isStudyMode: activeMode === 'STUDY',
+    onPrevMove: () => {
+      if (currentPly > 0) goToPly(currentPly - 1);
+    },
+    onNextMove: () => {
+      if (currentPly < totalPlies) goToPly(currentPly + 1);
+    },
+    onFirstMove: () => goToPly(0),
+    onLastMove: () => goToPly(totalPlies),
+    onPrevBranch: () => {
+      const forks = kifuSteps[currentPly]?.forks;
+      if (!forks || forks.length === 0) return;
+      const currentPtr = player.forkPointers?.find((fp) => fp.te === currentPly);
+      const nextIdx = currentPtr ? currentPtr.forkIndex - 1 : forks.length - 1;
+      if (nextIdx < 0) {
+        goToPly(currentPly, []);
+      } else {
+        goToPly(currentPly, [{ te: currentPly, forkIndex: nextIdx }]);
+      }
+    },
+    onNextBranch: () => {
+      const forks = kifuSteps[currentPly]?.forks;
+      if (!forks || forks.length === 0) return;
+      const currentPtr = player.forkPointers?.find((fp) => fp.te === currentPly);
+      const nextIdx = currentPtr ? currentPtr.forkIndex + 1 : 0;
+      if (nextIdx >= forks.length) {
+        goToPly(currentPly, []);
+      } else {
+        goToPly(currentPly, [{ te: currentPly, forkIndex: nextIdx }]);
+      }
+    },
+    onToggleStudyEval: () => {
+      if (engine.isSearching) {
+        engine.stop();
+      } else if (engine.isReady) {
+        engine.searchPosition(currentSfen, []);
+      }
+    },
+    onEscape: () => {
+      if (isZenMode) {
+        setIsZenMode(false);
+        return;
+      }
+      if (selectedSquare || selectedPieceFromHand) {
+        setSelectedSquare(null);
+        setSelectedPieceFromHand(null);
+        return;
+      }
+      setIsTrainingMenuOpen((prev) => !prev);
+    },
+  });
 
   const [boardExportStatus, setBoardExportStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [copiedActionId, setCopiedActionId] = useState<string | null>(null);
