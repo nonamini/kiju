@@ -74,7 +74,9 @@ export class ShogiEngineBridge {
   private extLastEvaluation: MoveEvaluation | null = null;
   private extReadyEmitted = false;
   private extHandshakeState: 'idle' | 'awaiting_usiok' | 'awaiting_readyok' | 'ready' = 'idle';
-  private pendingIgnoredBestMoves = 0;
+  private extIsSearching = false;
+  private extStopping = false;
+  private extPendingCommands: string[] = [];
   private searchGeneration = 0;
 
   private infoListeners: Set<(info: EngineSearchInfo) => void> = new Set();
@@ -292,7 +294,9 @@ export class ShogiEngineBridge {
   }
 
   private closeExternalTransports(): void {
-    this.pendingIgnoredBestMoves = 0;
+    this.extIsSearching = false;
+    this.extStopping = false;
+    this.extPendingCommands = [];
     this.closeWebSocket();
     this.closeLocalSession();
   }
@@ -332,7 +336,7 @@ export class ShogiEngineBridge {
         this.updateStatus('ready');
       }
     } else if (clean.startsWith('info ')) {
-      if (this.pendingIgnoredBestMoves > 0) {
+      if (this.extStopping || this.searchResolve === null) {
         return;
       }
       const info = parseEngineInfoLine(clean, this.extSideToMove);
@@ -366,9 +370,12 @@ export class ShogiEngineBridge {
         }
       }
     } else if (clean.startsWith('bestmove')) {
-      if (this.pendingIgnoredBestMoves > 0) {
-        this.pendingIgnoredBestMoves -= 1;
-        if (!this.searchResolve) {
+      this.extIsSearching = false;
+      if (this.extStopping) {
+        this.extStopping = false;
+        if (this.extPendingCommands.length > 0) {
+          this.flushExternalPendingCommands();
+        } else if (!this.searchResolve) {
           this.updateStatus('ready');
         }
         return;
@@ -396,6 +403,9 @@ export class ShogiEngineBridge {
           this.searchResolve = null;
           this.searchPromise = null;
         }
+      }
+      if (this.extPendingCommands.length > 0) {
+        this.flushExternalPendingCommands();
       }
     }
   }
@@ -595,13 +605,7 @@ export class ShogiEngineBridge {
         if (this.searchResolve === wrappedResolve) {
           this.searchResolve = null;
           this.searchPromise = null;
-          const isExternal =
-            this.localSession !== null ||
-            (this.ws !== null && this.ws.readyState === WebSocket.OPEN);
-          if (isExternal) {
-            this.pendingIgnoredBestMoves += 1;
-          }
-          this.sendCommand({ type: 'STOP' });
+          this.stop();
           this.updateStatus('ready');
           reject(new Error('Engine search timed out'));
         }
@@ -618,20 +622,17 @@ export class ShogiEngineBridge {
    * Interrupts any ongoing search cleanly so its stale output cannot resolve a subsequent search.
    */
   public interruptSearch(): void {
-    const hadActiveSearch = this.searchResolve !== null || this.status === 'searching';
+    const hadActiveSearch = this.searchResolve !== null || this.status === 'searching' || this.extIsSearching;
     if (this.searchResolve) {
       const resolvePrev = this.searchResolve;
       this.searchResolve = null;
       this.searchPromise = null;
       resolvePrev({ bestMove: '' });
     }
+    this.extPendingCommands = this.extPendingCommands.filter(
+      (line) => !line.startsWith('position ') && !line.startsWith('go ') && line !== 'go'
+    );
     if (hadActiveSearch) {
-      const isExternal =
-        this.localSession !== null ||
-        (this.ws !== null && this.ws.readyState === WebSocket.OPEN);
-      if (isExternal) {
-        this.pendingIgnoredBestMoves += 1;
-      }
       this.stop();
     }
   }
@@ -735,6 +736,29 @@ export class ShogiEngineBridge {
     this.worker.postMessage(cmd);
   }
 
+  private sendRawExternalLine(line: string): void {
+    if (this.localSession) {
+      this.localSession.send(line);
+      return;
+    }
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(line);
+    }
+  }
+
+  private flushExternalPendingCommands(): void {
+    if (this.extIsSearching || this.extPendingCommands.length === 0) return;
+    const cmds = this.extPendingCommands;
+    this.extPendingCommands = [];
+    for (const line of cmds) {
+      if (line.startsWith('go ') || line === 'go') {
+        this.extIsSearching = true;
+        this.updateStatus('searching');
+      }
+      this.sendRawExternalLine(line);
+    }
+  }
+
   private dispatchExternalCommand(
     cmd: EngineCommand,
     sendLine: (line: string) => void
@@ -743,21 +767,46 @@ export class ShogiEngineBridge {
       case 'ISREADY':
         sendLine('isready');
         return;
-      case 'SET_OPTION':
-        sendLine(`setoption name ${cmd.name} value ${cmd.value}`);
+      case 'SET_OPTION': {
+        const line = `setoption name ${cmd.name} value ${cmd.value}`;
+        if (this.extIsSearching) {
+          this.extPendingCommands.push(line);
+          return;
+        }
+        sendLine(line);
         return;
-      case 'POSITION':
+      }
+      case 'POSITION': {
         this.extSideToMove = determineSideToMove(cmd.sfen, cmd.moves);
         this.extLastEvaluation = null;
         this.extMultiPvMap.clear();
-        sendLine(formatPositionCommand(cmd.sfen, cmd.moves));
+        const line = formatPositionCommand(cmd.sfen, cmd.moves);
+        if (this.extIsSearching) {
+          this.extPendingCommands = this.extPendingCommands.filter(
+            (l) => !l.startsWith('position ') && !l.startsWith('go ') && l !== 'go'
+          );
+          this.extPendingCommands.push(line);
+          return;
+        }
+        sendLine(line);
         return;
-      case 'GO':
+      }
+      case 'GO': {
+        const line = formatGoCommand(cmd);
         this.updateStatus('searching');
-        sendLine(formatGoCommand(cmd));
+        if (this.extIsSearching) {
+          this.extPendingCommands.push(line);
+          return;
+        }
+        this.extIsSearching = true;
+        sendLine(line);
         return;
+      }
       case 'STOP':
-        sendLine('stop');
+        if (this.extIsSearching && !this.extStopping) {
+          this.extStopping = true;
+          sendLine('stop');
+        }
         return;
       case 'RAW_COMMAND':
         sendLine(cmd.command);
@@ -801,7 +850,9 @@ export class ShogiEngineBridge {
     this.readyResolve = null;
     this.searchPromise = null;
     this.searchResolve = null;
-    this.pendingIgnoredBestMoves = 0;
+    this.extIsSearching = false;
+    this.extStopping = false;
+    this.extPendingCommands = [];
     this.hasAppliedInitialConfig = false;
     this.infoListeners.clear();
     this.bestMoveListeners.clear();
