@@ -2099,11 +2099,18 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRouteActive, isPositionEditMode]);
 
+  const currentSfenRef = useRef<string>(currentSfen);
+  currentSfenRef.current = currentSfen;
+  const threatProbeInFlightRef = useRef<string | null>(null);
+  const threatAttemptedSfensRef = useRef<Set<string>>(new Set());
+
   // Clear cached local evaluations whenever the selected local engine changes
   useEffect(() => {
     setLocalEvalHistory(new Map());
     setLocalEvalSfens(new Map());
     setThreatCache(new Map());
+    threatAttemptedSfensRef.current.clear();
+    threatProbeInFlightRef.current = null;
   }, [engine.activeEngineId]);
 
   useEffect(() => {
@@ -2208,18 +2215,25 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         (player.shogi.turn === 1 && matchGotePlayer === 'human');
       if (!isHumanTurn) return;
     }
-    if (threatCache.has(currentSfen)) return;
+    if (
+      threatCache.has(currentSfen) ||
+      threatAttemptedSfensRef.current.has(currentSfen) ||
+      threatProbeInFlightRef.current === currentSfen
+    ) {
+      return;
+    }
 
     const flippedSfen = buildFlippedTurnSfen(player.shogi, currentSfen);
     if (!flippedSfen) return;
 
-    let cancelled = false;
     const targetSfen = currentSfen;
     const oppColor: 0 | 1 = player.shogi.turn === 1 ? 0 : 1;
+    threatProbeInFlightRef.current = targetSfen;
+    threatAttemptedSfensRef.current.add(targetSfen);
     engine
       .searchPosition(flippedSfen, undefined, { depth: 8, movetime: 300, silent: true })
       .then((res) => {
-        if (cancelled) return;
+        if (currentSfenRef.current !== targetSfen) return;
         const best = res.bestMove;
         if (!best || best === 'resign' || best === 'win') return;
         const jpMove = formatThreatUsiMove(best, player.shogi, oppColor);
@@ -2239,12 +2253,13 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         });
       })
       .catch((err) => {
-        if (cancelled) return;
         console.warn('Opponent threat search error:', err);
+      })
+      .finally(() => {
+        if (threatProbeInFlightRef.current === targetSfen) {
+          threatProbeInFlightRef.current = null;
+        }
       });
-    return () => {
-      cancelled = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRouteActive, isPositionEditMode, isZenMode, editingQuizCard, assistConfig.enabled, assistConfig.showOpponentThreat, assistConfig.showEndgameAlerts, activeMode, engine.isReady, engine.isSearching, engine.activeEngineId, batchProgress, isStudyAutoReplying, isMatchActive, player.shogi.turn, matchSentePlayer, matchGotePlayer, currentSfen, threatCache]);
 
