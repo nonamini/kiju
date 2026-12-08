@@ -177,6 +177,7 @@ import { kifuRecordToStudioGame } from '../utils/kifuRecordCodec';
 import { KifuRecord } from '../types/kifuRecord';
 import { resolveGameKind } from '../utils/gameKindClassifier';
 import { getKifuRecord, loadKifuRecords, updateKifuRecord } from '../utils/kifuRecordStorage';
+import { isCloudAnalyzedRecord } from '../services/firestoreKifuSync';
 import { loadKifuMyFilters } from '../utils/myFilterStorage';
 import {
   collectQuizAvailableTags,
@@ -2305,9 +2306,22 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     const origPly = currentPly;
     const currentForks = player.forkPointers;
 
-    const currentEvalHistory = forceRestart ? new Map<number, MoveEvaluation>() : new Map(evalHistory);
+    const activeRecord = activeGameId ? getKifuRecord(activeGameId) : null;
+    const isCloudAnalyzed = Boolean(activeRecord && isCloudAnalyzedRecord(activeRecord));
+    if (isCloudAnalyzed) {
+      setEvalSourceView('local');
+    }
+
+    const currentEvalHistory = isCloudAnalyzed
+      ? (forceRestart ? new Map<number, MoveEvaluation>() : new Map(localEvalHistory))
+      : (forceRestart ? new Map<number, MoveEvaluation>() : new Map(evalHistory));
     if (forceRestart) {
-      setEvalHistory(new Map());
+      if (isCloudAnalyzed) {
+        setLocalEvalHistory(new Map());
+        setLocalEvalSfens(new Map());
+      } else {
+        setEvalHistory(new Map());
+      }
     }
 
     const movetime = depth <= 8 ? 300 : depth <= 12 ? 600 : 1200;
@@ -2347,9 +2361,13 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             evaluatedAt: new Date().toISOString(),
           };
           currentEvalHistory.set(p, mateEval);
-          setEvalHistory(new Map(currentEvalHistory));
-          if (activeGameId) {
-            updateStudioGameEvaluations(activeGameId, { [p]: mateEval }, { engineId: engine.activeEngineId, depth });
+          if (isCloudAnalyzed) {
+            recordLocalEval(p, mateEval, player.shogi.toSFENString());
+          } else {
+            setEvalHistory(new Map(currentEvalHistory));
+            if (activeGameId) {
+              updateStudioGameEvaluations(activeGameId, { [p]: mateEval }, { engineId: engine.activeEngineId, depth });
+            }
           }
         } else {
           const sfen = player.shogi.toSFENString();
@@ -2357,11 +2375,15 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           if (res.evaluation) {
             const evalObj = res.evaluation;
             currentEvalHistory.set(p, evalObj);
-            setEvalHistory(new Map(currentEvalHistory));
+            if (isCloudAnalyzed) {
+              recordLocalEval(p, evalObj, sfen);
+            } else {
+              setEvalHistory(new Map(currentEvalHistory));
 
-            // Persist to storage if activeGameId exists
-            if (activeGameId) {
-              updateStudioGameEvaluations(activeGameId, { [p]: evalObj }, { engineId: engine.activeEngineId, depth });
+              // Persist to storage if activeGameId exists
+              if (activeGameId) {
+                updateStudioGameEvaluations(activeGameId, { [p]: evalObj }, { engineId: engine.activeEngineId, depth });
+              }
             }
           }
         }

@@ -424,14 +424,27 @@ export function updateStudioGameEvaluations(
       // In Shogi, moves exist from ply 0 (initial position) to ply totalPlies (totalPlies + 1 positions),
       // or at minimum totalPlies plies.
       const isComplete = existingGame.totalPlies > 0 && evalKeys.length >= existingGame.totalPlies;
+      const isExistingCloudCompleted =
+        existingGame.analysisStatus === 'completed' &&
+        existingGame.analysisEngineId === 'cloud-yaneuraou';
+      const isLocalUpdate = meta?.engineId !== 'cloud-yaneuraou';
 
       games[existingIdx] = {
         ...existingGame,
         evaluations: mergedEvals,
         analyzedPliesCount: evalKeys.length,
-        analysisEngineId: meta?.engineId ?? existingGame.analysisEngineId,
-        analysisDepth: meta?.depth ?? existingGame.analysisDepth,
-        analysisStatus: meta?.status ?? (isComplete ? 'completed' : 'analyzing'),
+        analysisEngineId:
+          isExistingCloudCompleted && isLocalUpdate
+            ? existingGame.analysisEngineId
+            : (meta?.engineId ?? existingGame.analysisEngineId),
+        analysisDepth:
+          isExistingCloudCompleted && isLocalUpdate
+            ? existingGame.analysisDepth
+            : (meta?.depth ?? existingGame.analysisDepth),
+        analysisStatus:
+          isExistingCloudCompleted && isLocalUpdate
+            ? existingGame.analysisStatus
+            : (meta?.status ?? (isComplete ? 'completed' : 'analyzing')),
         updatedAt: new Date().toISOString(),
       };
       persistStudioGames(games);

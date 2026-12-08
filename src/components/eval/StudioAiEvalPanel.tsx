@@ -491,23 +491,28 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
       </div>
 
       {/* Evaluation Trend Chart with Clear Baseline & Cursor */}
-      {showEval && (
+      {showEval && (() => {
+        const displayedAnalyzedCount =
+          evalSourceView === 'local' ? (localEvalHistory?.size ?? 0) : evalHistory.size;
+        const activePlyEval =
+          evalSourceView === 'local' ? localEvalHistory?.get(currentPly) : evalHistory.get(currentPly);
+        return (
         <div className="space-y-1 pt-1 border-t border-slate-800">
-        <div className="flex items-center justify-between text-[11px] text-slate-400">
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-400">
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
             <span>{t('studio.eval_panel.trend_chart_title', '形勢推移')}</span>
             <span className="text-[10px] text-slate-500 font-mono">
-              {t('studio.eval_panel.analyzed_plies_count', '({{count}}手解析済)', { count: evalHistory.size })}
+              {t('studio.eval_panel.analyzed_plies_count', '({{count}}手解析済)', { count: displayedAnalyzedCount })}
             </span>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {onChangeEvalSourceView && (localEvalHistory?.size ?? 0) > 0 && (
               <div className="inline-flex rounded bg-slate-900 border border-slate-700 p-0.5 text-[10px] font-bold">
                 <button
                   type="button"
                   onClick={() => onChangeEvalSourceView('cloud')}
-                  className={`px-1.5 py-0.5 rounded transition ${
+                  className={`px-1.5 py-0.5 rounded transition whitespace-nowrap ${
                     evalSourceView === 'cloud' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -516,7 +521,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onChangeEvalSourceView('local')}
-                  className={`px-1.5 py-0.5 rounded transition ${
+                  className={`px-1.5 py-0.5 rounded transition whitespace-nowrap ${
                     evalSourceView === 'local' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -529,7 +534,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
             <button
               type="button"
               onClick={onOpenMatchReview}
-              className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[10px] font-bold transition flex items-center gap-1 shadow-sm"
+              className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[10px] font-bold transition flex items-center gap-1 shadow-sm whitespace-nowrap"
               title={t('studio.eval_panel.match_review_title', '１局全体の形勢グラフと悪手・疑問手を詳細レビュー')}
             >
               <span>📊</span>
@@ -540,7 +545,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
             <button
               type="button"
               onClick={onOpenFiveMinReview}
-              className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 text-[10px] font-bold transition flex items-center gap-1 shadow-sm"
+              className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 text-[10px] font-bold transition flex items-center gap-1 shadow-sm whitespace-nowrap"
               title={t('five_min_review.open_title')}
             >
               <span>⏱️</span>
@@ -592,7 +597,9 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
                 <polyline
                   fill="none"
                   stroke="#f59e0b"
-                  strokeWidth="1.8"
+                  strokeWidth={evalSourceView === 'local' ? '1.2' : '1.8'}
+                  strokeDasharray={evalSourceView === 'local' ? '2,2' : undefined}
+                  strokeOpacity={evalSourceView === 'local' ? '0.35' : '1'}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   points={points.join(' ')}
@@ -600,7 +607,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
               );
             })()}
 
-            {/* Local Spot Evaluation Overlay (Cyan) */}
+            {/* Local Spot / Batch Evaluation Overlay (Cyan) */}
             {localEvalHistory && localEvalHistory.size > 0 && (() => {
               const localPts: Array<{ ply: number; y: number }> = [];
               for (let p = 0; p <= totalPlies; p++) {
@@ -611,18 +618,22 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
                   localPts.push({ ply: p, y });
                 }
               }
+              const isLocalPrimary = evalSourceView === 'local';
               return (
                 <>
                   {localPts.length >= 2 && (
                     <polyline
                       fill="none"
                       stroke="#38bdf8"
-                      strokeWidth="1.4"
-                      strokeDasharray="2,1.5"
+                      strokeWidth={isLocalPrimary ? '1.8' : '1.3'}
+                      strokeDasharray={isLocalPrimary ? undefined : '2,1.5'}
+                      strokeOpacity={isLocalPrimary ? '1' : '0.65'}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                       points={localPts.map((pt) => `${pt.ply},${pt.y}`).join(' ')}
                     />
                   )}
-                  {localPts.map((pt) => (
+                  {localPts.length < 15 && localPts.map((pt) => (
                     <circle
                       key={`local-pt-${pt.ply}`}
                       cx={pt.ply}
@@ -648,19 +659,20 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
             <circle
               cx={currentPly}
               cy={
-                evalHistory.get(currentPly)
-                  ? 50 - (clampEvalForChart(evalHistory.get(currentPly)!.scoreCp, 1500) / 1500) * 45
+                activePlyEval
+                  ? 50 - (clampEvalForChart(activePlyEval.scoreCp, 1500) / 1500) * 45
                   : 50
               }
               r="2.5"
-              fill="#38bdf8"
+              fill={evalSourceView === 'local' ? '#38bdf8' : '#f59e0b'}
               stroke="#0f172a"
               strokeWidth="1"
             />
           </svg>
         </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };
