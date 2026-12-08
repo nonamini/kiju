@@ -188,12 +188,17 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
               </option>
             ))}
           </select>
-          {isSearching && (
-            <span className="flex h-2 w-2 relative shrink-0">
+          <span
+            className={`flex h-2 w-2 relative shrink-0 transition-opacity ${
+              isSearching ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
+            aria-hidden={!isSearching}
+          >
+            {isSearching && (
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
-            </span>
-          )}
+            )}
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
+          </span>
         </div>
 
         {/* Compact Depth Selector */}
