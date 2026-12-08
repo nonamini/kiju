@@ -47,7 +47,7 @@ export interface UseShogiEngineReturn {
   searchPosition: (
     sfen?: string,
     moves?: string[],
-    options?: { depth?: number; movetime?: number; byoyomi?: number }
+    options?: { depth?: number; movetime?: number; byoyomi?: number; silent?: boolean }
   ) => Promise<EngineSearchResult>;
   stop: () => void;
   error: string | null;
@@ -68,6 +68,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
   const [candidatesSfen, setCandidatesSfen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const multiPvMapRef = useRef<Map<number, MultiPvCandidate>>(new Map());
+  const isSilentSearchRef = useRef(false);
 
   useEffect(() => {
     setAvailableEngines(getAllEngineProfiles());
@@ -88,6 +89,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     });
 
     const unsubInfo = bridge.onInfo((info) => {
+      if (isSilentSearchRef.current) return;
       const mpRank = info.multipv || 1;
       if (info.scoreCp !== undefined) {
         const candUsi = info.bestMove ?? info.pv?.[0];
@@ -129,6 +131,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     });
 
     const unsubBestMove = bridge.onBestMove((result) => {
+      if (isSilentSearchRef.current) return;
       setLatestResult(result);
       if (result.evaluation) {
         const fallbackCandidates = Array.from(multiPvMapRef.current.values()).sort(
@@ -199,7 +202,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     async (
       sfen?: string,
       moves?: string[],
-      searchOptions?: { depth?: number; movetime?: number; byoyomi?: number }
+      searchOptions?: { depth?: number; movetime?: number; byoyomi?: number; silent?: boolean }
     ): Promise<EngineSearchResult> => {
       const bridge = bridgeRef.current;
       if (!bridge.isReady()) {
@@ -207,11 +210,15 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
       }
 
       bridge.interruptSearch();
-      multiPvMapRef.current.clear();
-      setCurrentInfo(null);
-      setEvaluation(null);
-      setCandidates([]);
-      setCandidatesSfen(sfen ?? null);
+      const isSilent = Boolean(searchOptions?.silent);
+      isSilentSearchRef.current = isSilent;
+      if (!isSilent) {
+        multiPvMapRef.current.clear();
+        setCurrentInfo(null);
+        setEvaluation(null);
+        setCandidates([]);
+        setCandidatesSfen(sfen ?? null);
+      }
       bridge.setPosition(sfen, moves);
       return await bridge.search(searchOptions);
     },

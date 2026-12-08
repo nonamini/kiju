@@ -104,7 +104,7 @@ function probeLocalUsi(exePath, timeoutMs = 4500) {
 
     const proc = spawn(resolved, [], {
       cwd: path.dirname(resolved),
-      stdio: ['pipe', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'ignore'],
       windowsHide: true,
     });
 
@@ -260,7 +260,7 @@ export function localUsiDevPlugin() {
             const sessionId = crypto.randomUUID();
             const proc = spawn(resolved, [], {
               cwd: path.dirname(resolved),
-              stdio: ['pipe', 'pipe', 'pipe'],
+              stdio: ['pipe', 'pipe', 'ignore'],
               windowsHide: true,
             });
 
