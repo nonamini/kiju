@@ -2157,23 +2157,32 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
 
     let cancelled = false;
+    let startedSearch = false;
     const targetPly = currentPly;
     const targetSfen = currentSfen;
-    engine.setOption('MultiPV', studyMultiPv);
-    engine
-      .searchPosition(targetSfen, undefined, { depth: 8, movetime: 500 })
-      .then((res) => {
-        if (cancelled) return;
-        if (res.evaluation) {
-          recordLocalEval(targetPly, res.evaluation, targetSfen);
-        }
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        console.warn('Position search error:', err);
-      });
+    const debounceTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      startedSearch = true;
+      engine.setOption('MultiPV', studyMultiPv);
+      engine
+        .searchPosition(targetSfen, undefined, { depth: 8, movetime: 500 })
+        .then((res) => {
+          if (cancelled) return;
+          if (res.evaluation) {
+            recordLocalEval(targetPly, res.evaluation, targetSfen);
+          }
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.warn('Position search error:', err);
+        });
+    }, 180);
     return () => {
       cancelled = true;
+      window.clearTimeout(debounceTimer);
+      if (startedSearch) {
+        engine.stop();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRouteActive, currentPly, currentSfen, isVariation, engine.isReady, engine.activeEngineId, version, batchProgress, activeGameId, isMatchActive, isPositionEditMode, isStudyAutoReplying, player.shogi.turn, matchSentePlayer, matchGotePlayer, studyMultiPv, evalSourceView]);
@@ -2207,7 +2216,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     const targetSfen = currentSfen;
     const oppColor: 0 | 1 = player.shogi.turn === 1 ? 0 : 1;
     engine
-      .searchPosition(flippedSfen, undefined, { depth: 8, movetime: 300 })
+      .searchPosition(flippedSfen, undefined, { depth: 8, movetime: 300, silent: true })
       .then((res) => {
         if (cancelled) return;
         const best = res.bestMove;

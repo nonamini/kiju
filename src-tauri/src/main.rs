@@ -48,6 +48,19 @@ struct UsiState {
     next_id: Mutex<u64>,
 }
 
+fn read_lossy_line<R: BufRead>(reader: &mut R, buf: &mut Vec<u8>) -> Option<String> {
+    buf.clear();
+    match reader.read_until(b'\n', buf) {
+        Ok(0) | Err(_) => None,
+        Ok(_) => {
+            while matches!(buf.last(), Some(b'\n' | b'\r')) {
+                buf.pop();
+            }
+            Some(String::from_utf8_lossy(buf).into_owned())
+        }
+    }
+}
+
 fn spawn_usi_child(exe_path: &PathBuf) -> Result<Child, String> {
     if !exe_path.exists() {
         return Err(format!("Executable not found: {}", exe_path.display()));
@@ -94,8 +107,9 @@ async fn tauri_usi_probe(exe_path: String) -> Result<ProbeResult, String> {
 
         let (tx, rx) = mpsc::channel::<String>();
         std::thread::spawn(move || {
-            let reader = BufReader::new(stdout);
-            for line in reader.lines().map_while(Result::ok) {
+            let mut reader = BufReader::new(stdout);
+            let mut buf = Vec::new();
+            while let Some(line) = read_lossy_line(&mut reader, &mut buf) {
                 if tx.send(line).is_err() {
                     break;
                 }
@@ -200,8 +214,9 @@ fn tauri_usi_start(state: State<'_, UsiState>, exe_path: String) -> Result<Strin
     }
 
     std::thread::spawn(move || {
-        let reader = BufReader::new(stdout);
-        for line in reader.lines().map_while(Result::ok) {
+        let mut reader = BufReader::new(stdout);
+        let mut buf = Vec::new();
+        while let Some(line) = read_lossy_line(&mut reader, &mut buf) {
             if let Ok(mut guard) = queue.0.lock() {
                 guard.lines.push_back(line);
                 queue.1.notify_all();
@@ -562,6 +577,24 @@ fn main() {
             tauri_split_browser_close,
             tauri_google_auth_loopback
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                let state = app_handle.state::<UsiState>();
+                if let Ok(mut sessions) = state.sessions.lock() {
+                    for (_, session) in sessions.drain() {
+                        if let Ok(mut stdin_guard) = session.stdin.lock() {
+                            if let Some(mut stdin) = stdin_guard.take() {
+                                let _ = stdin.write_all(b"quit\n");
+                                let _ = stdin.flush();
+                            }
+                        }
+                        if let Ok(mut child_guard) = session.child.lock() {
+                            let _ = child_guard.kill();
+                        }
+                    }
+                }
+            }
+        });
 }

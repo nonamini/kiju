@@ -73,7 +73,9 @@ export class ShogiEngineBridge {
   private extMultiPvMap: Map<number, MultiPvCandidate> = new Map();
   private extLastEvaluation: MoveEvaluation | null = null;
   private extReadyEmitted = false;
+  private extHandshakeState: 'idle' | 'awaiting_usiok' | 'awaiting_readyok' | 'ready' = 'idle';
   private pendingIgnoredBestMoves = 0;
+  private searchGeneration = 0;
 
   private infoListeners: Set<(info: EngineSearchInfo) => void> = new Set();
   private bestMoveListeners: Set<(result: EngineSearchResult) => void> = new Set();
@@ -190,6 +192,9 @@ export class ShogiEngineBridge {
       }
 
       case 'INFO':
+        if (this.searchResolve === null) {
+          break;
+        }
         for (const listener of this.infoListeners) {
           listener(msg.info);
         }
@@ -197,6 +202,9 @@ export class ShogiEngineBridge {
 
       case 'BESTMOVE':
         this.updateStatus('ready');
+        if (this.searchResolve === null) {
+          break;
+        }
         for (const listener of this.bestMoveListeners) {
           listener(msg.result);
         }
@@ -301,11 +309,22 @@ export class ShogiEngineBridge {
       listener(clean);
     }
 
-    if (clean === 'usiok' || clean === 'readyok') {
+    if (clean === 'usiok') {
+      if (this.extHandshakeState === 'awaiting_usiok') {
+        this.extHandshakeState = 'awaiting_readyok';
+        const profile = getEngineProfile(profileId);
+        if (profile?.fvScale !== undefined && profile.fvScale > 0) {
+          this.sendCommand({ type: 'SET_OPTION', name: 'FV_SCALE', value: profile.fvScale });
+        }
+        this.sendCommand({ type: 'ISREADY' });
+      }
+    } else if (clean === 'readyok') {
       if (!this.extReadyEmitted) {
+        this.extHandshakeState = 'ready';
         this.extReadyEmitted = true;
         this.activeEngineId = profileId;
         this.activeEngineName = displayName;
+        this.sendCommand({ type: 'RAW_COMMAND', command: 'usinewgame' });
         this.emitProgress(100, `${displayName} ready!`);
         this.updateStatus('ready');
         this.emitEngineSwitched(profileId, displayName);
@@ -395,12 +414,12 @@ export class ShogiEngineBridge {
       const socket = new WebSocket(profile.wsUrl);
       this.ws = socket;
       this.extReadyEmitted = false;
+      this.extHandshakeState = 'awaiting_usiok';
 
       socket.onopen = () => {
         if (this.ws !== socket) return;
         this.emitProgress(60, `Initializing USI handshake (${displayName})...`);
         socket.send('usi');
-        socket.send('isready');
       };
 
       socket.onmessage = (event: MessageEvent) => {
@@ -444,25 +463,27 @@ export class ShogiEngineBridge {
     this.updateStatus('initializing');
     this.emitProgress(20, `Launching ${displayName}...`);
     this.extReadyEmitted = false;
+    this.extHandshakeState = 'awaiting_usiok';
 
     try {
+      let activeHandle: LocalUsiSessionHandle | null = null;
       const handle = await startLocalUsiSession(
         profile.exePath,
         (line) => {
-          if (this.localSession !== handle) return;
+          if (activeHandle && this.localSession !== activeHandle) return;
           this.handleExternalUsiLine(line, profile.id, displayName);
         },
         (errMsg) => {
-          if (this.localSession !== handle) return;
+          if (activeHandle && this.localSession !== activeHandle) return;
           console.error('[ShogiEngineBridge] Local USI engine error:', errMsg);
           this.closeLocalSession();
           this.updateStatus('error');
         }
       );
+      activeHandle = handle;
       this.localSession = handle;
       this.emitProgress(60, `Initializing USI handshake (${displayName})...`);
       handle.send('usi');
-      handle.send('isready');
     } catch (err) {
       console.error('[ShogiEngineBridge] Failed to launch local USI engine:', err);
       this.closeLocalSession();
@@ -550,28 +571,43 @@ export class ShogiEngineBridge {
     if (
       this.status === 'offline' ||
       this.status === 'error' ||
-      this.status === 'uninitialized'
+      this.status === 'uninitialized' ||
+      this.status === 'initializing'
     ) {
       return Promise.reject(
         new Error(`Engine is currently in ${this.status} state`)
       );
     }
 
-    const timeoutMs = (options.movetime ?? 3000) + 1500;
+    this.searchGeneration += 1;
+    const hasDepth = options.depth !== undefined && options.depth > 0;
+    const timeoutMs = hasDepth
+      ? Math.max((options.movetime ?? 3000) + 3000, (options.depth ?? 8) * 1200)
+      : (options.movetime ?? 3000) + 2500;
 
     this.searchPromise = new Promise<EngineSearchResult>((resolve, reject) => {
+      const wrappedResolve = (res: EngineSearchResult) => {
+        clearTimeout(timer);
+        resolve(res);
+      };
+
       const timer = setTimeout(() => {
-        if (this.searchResolve === resolve) {
+        if (this.searchResolve === wrappedResolve) {
           this.searchResolve = null;
           this.searchPromise = null;
+          const isExternal =
+            this.localSession !== null ||
+            (this.ws !== null && this.ws.readyState === WebSocket.OPEN);
+          if (isExternal) {
+            this.pendingIgnoredBestMoves += 1;
+          }
+          this.sendCommand({ type: 'STOP' });
+          this.updateStatus('ready');
           reject(new Error('Engine search timed out'));
         }
       }, timeoutMs);
 
-      this.searchResolve = (res) => {
-        clearTimeout(timer);
-        resolve(res);
-      };
+      this.searchResolve = wrappedResolve;
       this.sendCommand({ type: 'GO', ...options });
     });
 
