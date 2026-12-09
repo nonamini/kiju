@@ -11,6 +11,7 @@ import {
   TraceComparisonPanel,
   TraceComparisonPanelProps,
 } from '../../trace/TraceComparisonPanel';
+import type { HighlightTraceWindow } from '../../../utils/highlightTracePicker';
 
 export interface ShogiTraceModePanelProps {
   isTraceActive: boolean;
@@ -37,6 +38,9 @@ export interface ShogiTraceModePanelProps {
   onRequestHint: () => void;
   onSkipMove: () => void;
   onEndTrace: () => void;
+  highlightWindow?: HighlightTraceWindow | null;
+  traceEndPlyLimit?: number | null;
+  onStartHighlightTrace?: () => void;
 }
 
 /** Right-pane configuration, progress stats, and deviation comparison panel for Shogi Trace mode. */
@@ -65,6 +69,9 @@ export const ShogiTraceModePanel: React.FC<ShogiTraceModePanelProps> = ({
   onRequestHint,
   onSkipMove,
   onEndTrace,
+  highlightWindow,
+  traceEndPlyLimit,
+  onStartHighlightTrace,
 }) => {
   const { t } = useTranslation();
 
@@ -220,6 +227,22 @@ export const ShogiTraceModePanel: React.FC<ShogiTraceModePanelProps> = ({
             <span>✍️</span>
             <span>{t('studio.trace.start_btn', 'なぞりを開始')}</span>
           </button>
+
+          {highlightWindow && onStartHighlightTrace && (
+            <button
+              type="button"
+              onClick={onStartHighlightTrace}
+              className="w-full py-2 bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/40 rounded-lg text-xs font-bold text-indigo-200 transition flex items-center justify-center gap-1.5"
+            >
+              <span>✨</span>
+              <span>
+                {t('studio.trace.highlight_3move_btn', {
+                  start: highlightWindow.startPly,
+                  end: highlightWindow.endPly,
+                })}
+              </span>
+            </button>
+          )}
         </>
       ) : (
         <div className="space-y-3">
@@ -233,6 +256,18 @@ export const ShogiTraceModePanel: React.FC<ShogiTraceModePanelProps> = ({
                 {currentPly} / {totalPlies} 手
               </span>
             </div>
+
+            {traceEndPlyLimit !== null && traceEndPlyLimit !== undefined && (
+              <div className="px-2 py-1 rounded bg-indigo-950/60 border border-indigo-500/40 text-[11px] font-bold text-indigo-200 flex items-center gap-1.5">
+                <span>✨</span>
+                <span>
+                  {t('studio.trace.highlight_3move_badge', {
+                    start: traceCustomPly,
+                    end: traceEndPlyLimit,
+                  })}
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-1.5 pt-1 text-center font-mono text-[11px]">
               <div className="p-1.5 rounded bg-emerald-950/50 border border-emerald-500/30">

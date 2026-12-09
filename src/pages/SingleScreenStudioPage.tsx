@@ -38,6 +38,7 @@ import { createStudioGameFromTactic } from '../utils/tacticsJkfConverter';
 import { loadTacticsItems } from '../utils/tacticsStorage';
 import { extractUsiMovesFromJkf } from '../utils/kifuShareLink';
 import { collectResearchMoveSources, detectResearchDivergence } from '../utils/researchDivergenceDetector';
+import { pickHighlightTraceWindow } from '../utils/highlightTracePicker';
 import {
   StudioMatchResultModal,
   StudioMatchOutcome,
@@ -653,6 +654,19 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [threatCache, setThreatCache] = useState<Map<string, OpponentThreatInfo>>(() => new Map());
   const [dismissedBlunderSfen, setDismissedBlunderSfen] = useState<string | null>(null);
   const [savedBlunderBranchSfen, setSavedBlunderBranchSfen] = useState<string | null>(null);
+  const [traceEndPlyLimit, setTraceEndPlyLimit] = useState<number | null>(null);
+  const highlightTraceWindow = useMemo(
+    () => pickHighlightTraceWindow(evalHistory, player.getMaxTesuu(), 3),
+    [evalHistory, player, version]
+  );
+
+  useEffect(() => {
+    if (isTraceActive && traceEndPlyLimit !== null && currentPly >= traceEndPlyLimit) {
+      setTraceFeedback(t('studio.trace.highlight_3move_done'));
+      setIsTraceActive(false);
+      setTraceEndPlyLimit(null);
+    }
+  }, [isTraceActive, traceEndPlyLimit, currentPly, t]);
   const [progressiveHintStage, setProgressiveHintStage] = useState<ProgressiveHintStage>(0);
   const [revealedEndgameSpoilerSfen, setRevealedEndgameSpoilerSfen] = useState<string | null>(null);
   const [evalSourceView, setEvalSourceView] = useState<'cloud' | 'local'>('cloud');
@@ -8684,6 +8698,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       traceAiReqIdRef.current += 1;
                       setTraceDeviation(null);
                       setTraceStartPlyActual(targetPly);
+                      setTraceEndPlyLimit(null);
                       setIsTraceActive(true);
                       goToPly(targetPly);
                       setTraceFeedback(null);
@@ -8726,8 +8741,29 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       });
                       traceAiReqIdRef.current += 1;
                       setTraceDeviation(null);
+                      setTraceEndPlyLimit(null);
                       setIsTraceActive(false);
                       setTraceFeedback(null);
+                    }}
+                    highlightWindow={highlightTraceWindow}
+                    traceEndPlyLimit={traceEndPlyLimit}
+                    onStartHighlightTrace={() => {
+                      if (!highlightTraceWindow) return;
+                      if (traceSideMode === 'gote') setIsFlipped(true);
+                      else if (traceSideMode === 'sente') setIsFlipped(false);
+                      setTraceStartMode('custom');
+                      setTraceCustomPly(highlightTraceWindow.startPly);
+                      setTraceEndPlyLimit(highlightTraceWindow.endPly);
+                      setTraceStats({ exact: 0, near: 0, aiBest: 0, wrong: 0, skipped: 0 });
+                      setTraceExploredCount(0);
+                      setTraceBranchesAddedCount(0);
+                      traceAiReqIdRef.current += 1;
+                      setTraceDeviation(null);
+                      setTraceStartPlyActual(highlightTraceWindow.startPly);
+                      setIsTraceActive(true);
+                      goToPly(highlightTraceWindow.startPly);
+                      setTraceFeedback(null);
+                      setMobileActiveTab('board');
                     }}
                     traceComparisonPanelProps={
                       traceDeviation

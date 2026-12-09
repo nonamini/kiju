@@ -909,6 +909,9 @@
       "report_title": "Interactive Trace Summary",
       "close_report": "Close",
       "branch_added_toast": "Saved as branch in tree ({{count}} moves)",
+      "highlight_3move_btn": "Trace 3-Move Highlight (Ply {{start}}–{{end}})",
+      "highlight_3move_badge": "3-Move Highlight (Ply {{start}}–{{end}})",
+      "highlight_3move_done": "3-Move Highlight Complete!",
       "ai_error_toast": "Could not fetch AI reply (your move is shown on board)",
       "comparison": {
         "sparring_badge": "Playing Out Variation (Anchor: Ply {{ply}})",
