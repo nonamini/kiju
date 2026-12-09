@@ -909,6 +909,9 @@
       "report_title": "なぞり検討 完了レポート",
       "close_report": "閉じる",
       "branch_added_toast": "分岐として棋譜ツリーに保存しました（{{count}}手）",
+      "highlight_3move_btn": "見どころ3手だけなぞる ({{start}}〜{{end}}手目)",
+      "highlight_3move_badge": "ハイライト3手なぞり ({{start}}〜{{end}}手目)",
+      "highlight_3move_done": "見どころ3手なぞり完了！",
       "ai_error_toast": "AI応手の取得に失敗しました（手順のみ盤面に反映されています）",
       "comparison": {
         "sparring_badge": "変化を指し進め中（分岐元: {{ply}}手目）",
