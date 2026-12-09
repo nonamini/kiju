@@ -207,10 +207,10 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
                   )}
                 </div>
               </div>
-              <div className="text-[11px] text-slate-300 font-mono">
+              <div className="text-[11px] text-slate-300">
                 {t('divergence.played_vs_expected', {
-                  played: divergence.playedMoveUsi,
-                  expected: divergence.expectedMovesUsi.slice(0, 3).join(', '),
+                  played: divergence.playedMoveJapanese,
+                  expected: divergence.expectedMovesJapanese.slice(0, 3).join(', '),
                 })}
               </div>
               {divergence.matchedSourceTitles.length > 0 && (

@@ -6,12 +6,37 @@
  * Strictly English code, comments, and identifiers (Rule 1).
  */
 
+import { Shogi } from 'shogi.js';
 import type { KifuRecord } from '../types/kifuRecord';
 import type { TacticsNoteItem } from '../types/tacticsNote';
 import type { TacticalQuizCard } from '../types/quiz';
 import { extractUsiMovesFromJkf } from './kifuShareLink';
-import { INITIAL_HIRATE_SFEN } from './shogiBoard';
+import { INITIAL_HIRATE_SFEN, ShogiBoard } from './shogiBoard';
 import { saveQuizCard } from './quizPoolStorage';
+import { formatUsiToJapanese } from './usiFormatter';
+import { parseUsiMove } from './shogiRules';
+
+function formatDivergenceMoveJapanese(
+  usi: string,
+  prefixMoves: string[],
+  turn: 0 | 1
+): string {
+  try {
+    const board = ShogiBoard.fromSfen(INITIAL_HIRATE_SFEN);
+    for (let i = 0; i < prefixMoves.length; i++) {
+      const m = prefixMoves[i];
+      if (!m) continue;
+      const parsed = parseUsiMove(m, board, i + 1, board.getTurn());
+      if (!parsed) break;
+      board.applyMove(parsed);
+    }
+    const shogi = new Shogi();
+    shogi.initializeFromSFENString(board.toSfen());
+    return formatUsiToJapanese(usi, turn, shogi);
+  } catch {
+    return usi;
+  }
+}
 
 function extractUsiFromJkfJson(jkfJson?: string): string[] {
   if (!jkfJson) return [];
@@ -34,7 +59,9 @@ export interface ResearchMoveSource {
 export interface ResearchDivergenceResult {
   outOfBookPly: number;
   playedMoveUsi: string;
+  playedMoveJapanese: string;
   expectedMovesUsi: string[];
+  expectedMovesJapanese: string[];
   matchedSourceTitles: string[];
   studiedDepth: number;
   reproductionRatePct: number;
@@ -45,7 +72,9 @@ export interface AggregatedDivergencePoint {
   key: string;
   ply: number;
   playedMoveUsi: string;
+  playedMoveJapanese: string;
   expectedMovesUsi: string[];
+  expectedMovesJapanese: string[];
   matchedSourceTitles: string[];
   count: number;
   sampleRecordId: string;
@@ -152,10 +181,18 @@ export function detectResearchDivergence(
         ? (userIsSente && ply % 2 === 1) || (!userIsSente && ply % 2 === 0)
         : undefined;
 
+    const prefixMoves = moves.slice(0, i);
+    const turnAtPly: 0 | 1 = ply % 2 === 1 ? 0 : 1;
+    const expectedMovesUsi = Array.from(expectedSet);
+
     return {
       outOfBookPly: ply,
       playedMoveUsi: played,
-      expectedMovesUsi: Array.from(expectedSet),
+      playedMoveJapanese: formatDivergenceMoveJapanese(played, prefixMoves, turnAtPly),
+      expectedMovesUsi,
+      expectedMovesJapanese: expectedMovesUsi.map((u) =>
+        formatDivergenceMoveJapanese(u, prefixMoves, turnAtPly)
+      ),
       matchedSourceTitles: Array.from(titleSet),
       studiedDepth: maxStudiedDepth,
       reproductionRatePct,
@@ -207,7 +244,9 @@ export function aggregateResearchDivergences(
         key: prefixKey,
         ply: div.outOfBookPly,
         playedMoveUsi: div.playedMoveUsi,
+        playedMoveJapanese: div.playedMoveJapanese,
         expectedMovesUsi: [...div.expectedMovesUsi],
+        expectedMovesJapanese: [...div.expectedMovesJapanese],
         matchedSourceTitles: [...div.matchedSourceTitles],
         count: 1,
         sampleRecordId: rec.id,

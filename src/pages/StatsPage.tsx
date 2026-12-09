@@ -248,10 +248,10 @@ export const StatsPage: React.FC = () => {
                         {t('divergence.ply_badge', { ply: pt.ply })}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-300 font-mono truncate">
+                    <div className="text-[11px] text-slate-300 truncate">
                       {t('divergence.played_vs_expected', {
-                        played: pt.playedMoveUsi,
-                        expected: pt.expectedMovesUsi.slice(0, 2).join(', '),
+                        played: pt.playedMoveJapanese,
+                        expected: pt.expectedMovesJapanese.slice(0, 2).join(', '),
                       })}
                     </div>
                     {pt.matchedSourceTitles.length > 0 && (
