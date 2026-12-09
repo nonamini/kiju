@@ -3237,6 +3237,8 @@
     "reason_eval_drop": "悪手・評価値急落",
     "arrow_badge": "咎",
     "step_back_btn": "1手戻す",
+    "save_branch_btn": "新分岐として追記",
+    "branch_saved": "分岐を追記済",
     "dismiss_btn": "閉じる"
   },
   "progressive_hint": {

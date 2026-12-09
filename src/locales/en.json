@@ -3234,6 +3234,8 @@
     "reason_eval_drop": "Evaluation drop",
     "arrow_badge": "!",
     "step_back_btn": "Step back",
+    "save_branch_btn": "Save as Branch",
+    "branch_saved": "Branch Saved",
     "dismiss_btn": "Dismiss"
   },
   "progressive_hint": {

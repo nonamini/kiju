@@ -652,6 +652,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [localEvalSfens, setLocalEvalSfens] = useState<Map<number, string>>(() => new Map());
   const [threatCache, setThreatCache] = useState<Map<string, OpponentThreatInfo>>(() => new Map());
   const [dismissedBlunderSfen, setDismissedBlunderSfen] = useState<string | null>(null);
+  const [savedBlunderBranchSfen, setSavedBlunderBranchSfen] = useState<string | null>(null);
   const [progressiveHintStage, setProgressiveHintStage] = useState<ProgressiveHintStage>(0);
   const [revealedEndgameSpoilerSfen, setRevealedEndgameSpoilerSfen] = useState<string | null>(null);
   const [evalSourceView, setEvalSourceView] = useState<'cloud' | 'local'>('cloud');
@@ -4618,6 +4619,35 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
   };
 
+  // Save AI refutation line from blunder warning banner as a new branch at current ply
+  const handleSaveBlunderRefutationAsBranch = (usiMoves: string[]) => {
+    if (usiMoves.length === 0) return;
+    try {
+      const anchorPly = player.tesuu;
+      const anchorForkPointers = player.forkPointers ? [...player.forkPointers] : [];
+      for (const usi of usiMoves) {
+        const parsed = parseUsiMove(usi, player.shogi);
+        if (!parsed) break;
+        player.inputMove({
+          from: parsed.from ? { x: parsed.from.x, y: parsed.from.y } : undefined,
+          to: parsed.to,
+          piece: parsed.piece,
+          promote: parsed.promote,
+        });
+      }
+      if (anchorForkPointers.length > 0) {
+        player.goto(anchorPly, anchorForkPointers);
+      } else {
+        player.goto(anchorPly);
+      }
+      setCurrentPly(player.tesuu);
+      bumpVersion();
+      setSavedBlunderBranchSfen(currentSfen);
+    } catch (err) {
+      console.warn('Failed to save blunder refutation as branch:', err);
+    }
+  };
+
   // Execute a legal move in SHOGI_TRACE (mainline match OR start/continue interactive variation with AI reply)
   const executeTraceMove = (
     from: StudioBoardSquare | undefined,
@@ -8380,6 +8410,25 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                                 >
                                   ↩ {t('blunder_warning.step_back_btn')}
                                 </button>
+                                {activeBlunderWarning.refutationUsi && (
+                                  <button
+                                    type="button"
+                                    disabled={savedBlunderBranchSfen === currentSfen}
+                                    onClick={() =>
+                                      handleSaveBlunderRefutationAsBranch(
+                                        activeBlunderWarning.refutationUsi
+                                          ? [activeBlunderWarning.refutationUsi]
+                                          : []
+                                      )
+                                    }
+                                    className="px-1.5 py-0.5 rounded bg-emerald-600/30 hover:bg-emerald-600/50 disabled:opacity-50 border border-emerald-400/40 text-[10px] font-bold text-emerald-100 transition whitespace-nowrap"
+                                  >
+                                    🌿{' '}
+                                    {savedBlunderBranchSfen === currentSfen
+                                      ? t('blunder_warning.branch_saved')
+                                      : t('blunder_warning.save_branch_btn')}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => setDismissedBlunderSfen(currentSfen)}
