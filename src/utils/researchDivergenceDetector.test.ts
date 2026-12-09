@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   detectResearchDivergence,
   aggregateResearchDivergences,
+  buildDivergenceQuizCard,
   type ResearchMoveSource,
 } from './researchDivergenceDetector';
 import type { KifuRecord } from '../types/kifuRecord';
@@ -31,7 +32,14 @@ describe('researchDivergenceDetector', () => {
     expect(result?.playedMoveUsi).toBe('3c3d');
     expect(result?.expectedMovesUsi).toEqual(['8d8e']);
     expect(result?.matchedSourceTitles).toEqual(['Kakugawari Opening']);
+    expect(result?.studiedDepth).toBe(5);
+    expect(result?.reproductionRatePct).toBe(60);
     expect(result?.isUserTurnAtDivergence).toBe(false);
+
+    const card = buildDivergenceQuizCard(result!, played.slice(0, 3), 'g-test');
+    expect(card?.id).toBe('div_g-test_4');
+    expect(card?.bestMove).toBe('8d8e');
+    expect(card?.usiMovesToPosition).toEqual(['7g7f', '8c8d', '2g2f']);
   });
 
   it('returns null when game never enters studied routes', () => {

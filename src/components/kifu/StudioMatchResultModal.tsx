@@ -6,7 +6,7 @@
  * Follows Rule 2: strict TypeScript, zero any.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResearchDivergenceResult } from '../../utils/researchDivergenceDetector';
 
@@ -38,6 +38,7 @@ export interface StudioMatchResultModalProps {
   onRematch: () => void;
   divergence?: ResearchDivergenceResult | null;
   onJumpToDivergencePly?: (ply: number) => void;
+  onEnqueueDivergenceToQuiz?: () => void;
 }
 
 export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
@@ -54,8 +55,10 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
   onRematch,
   divergence,
   onJumpToDivergencePly,
+  onEnqueueDivergenceToQuiz,
 }) => {
   const { t } = useTranslation();
+  const [enqueuedQuiz, setEnqueuedQuiz] = useState(false);
 
   if (!isOpen || !outcome) return null;
 
@@ -171,23 +174,43 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
           {divergence && (
             <div className="p-2.5 rounded-xl bg-indigo-950/50 border border-indigo-500/40 space-y-1.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-indigo-300">
-                  🧭 {t('divergence.ply_badge', { ply: divergence.outOfBookPly })}
-                </span>
-                {onJumpToDivergencePly && (
-                  <button
-                    type="button"
-                    onClick={() => onJumpToDivergencePly(Math.max(0, divergence.outOfBookPly - 1))}
-                    className="px-2 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/40 text-[11px] font-bold transition whitespace-nowrap"
-                  >
-                    {t('divergence.jump_btn')}
-                  </button>
-                )}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-bold text-indigo-300">
+                    🧭 {t('divergence.ply_badge', { ply: divergence.outOfBookPly })}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">
+                    {t('divergence.reproduction_rate', { pct: divergence.reproductionRatePct })}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {onEnqueueDivergenceToQuiz && (
+                    <button
+                      type="button"
+                      disabled={enqueuedQuiz}
+                      onClick={() => {
+                        onEnqueueDivergenceToQuiz();
+                        setEnqueuedQuiz(true);
+                      }}
+                      className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 disabled:opacity-50 text-amber-200 border border-amber-400/40 text-[11px] font-bold transition whitespace-nowrap"
+                    >
+                      🎯 {enqueuedQuiz ? t('divergence.enqueue_quiz_done') : t('divergence.enqueue_quiz_btn')}
+                    </button>
+                  )}
+                  {onJumpToDivergencePly && (
+                    <button
+                      type="button"
+                      onClick={() => onJumpToDivergencePly(Math.max(0, divergence.outOfBookPly - 1))}
+                      className="px-2 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/40 text-[11px] font-bold transition whitespace-nowrap"
+                    >
+                      {t('divergence.jump_btn')}
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="text-[11px] text-slate-300 font-mono">
+              <div className="text-[11px] text-slate-300">
                 {t('divergence.played_vs_expected', {
-                  played: divergence.playedMoveUsi,
-                  expected: divergence.expectedMovesUsi.slice(0, 3).join(', '),
+                  played: divergence.playedMoveJapanese,
+                  expected: divergence.expectedMovesJapanese.slice(0, 3).join(', '),
                 })}
               </div>
               {divergence.matchedSourceTitles.length > 0 && (

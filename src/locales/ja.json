@@ -19,7 +19,10 @@
     "stats_title": "研究ルート離脱ポイント集計",
     "stats_subtitle": "自戦譜でよく研究から外れている局面です。定跡ノートや棋樹の補強に役立ちます。",
     "stats_count": "{{count}}回",
-    "stats_open_btn": "検討盤で開く"
+    "stats_open_btn": "検討盤で開く",
+    "reproduction_rate": "研究再現度 {{pct}}%",
+    "enqueue_quiz_btn": "特訓プールへ送る",
+    "enqueue_quiz_done": "特訓プールに追加済"
   },
   "common": {
     "language": "言語",

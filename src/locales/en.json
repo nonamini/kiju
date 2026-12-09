@@ -19,7 +19,10 @@
     "stats_title": "Recurring Research Divergence Points",
     "stats_subtitle": "Positions where your self-play games most frequently leave your studied routes.",
     "stats_count": "{{count}}x",
-    "stats_open_btn": "Open in Studio"
+    "stats_open_btn": "Open in Studio",
+    "reproduction_rate": "Study Reproduction {{pct}}%",
+    "enqueue_quiz_btn": "Send to Drill Pool",
+    "enqueue_quiz_done": "Added to Drill Pool"
   },
   "common": {
     "language": "Language",
