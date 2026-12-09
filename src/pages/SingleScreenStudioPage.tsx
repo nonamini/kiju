@@ -37,7 +37,11 @@ import { StudioTacticsLibraryModal } from '../components/tactics/StudioTacticsLi
 import { createStudioGameFromTactic } from '../utils/tacticsJkfConverter';
 import { loadTacticsItems } from '../utils/tacticsStorage';
 import { extractUsiMovesFromJkf } from '../utils/kifuShareLink';
-import { collectResearchMoveSources, detectResearchDivergence } from '../utils/researchDivergenceDetector';
+import {
+  collectResearchMoveSources,
+  detectResearchDivergence,
+  enqueueDivergenceToQuizPool,
+} from '../utils/researchDivergenceDetector';
 import { pickHighlightTraceWindow } from '../utils/highlightTracePicker';
 import {
   StudioMatchResultModal,
@@ -9215,6 +9219,21 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           setIsZenMode(false);
           setActiveMode('STUDY');
           goToPly(ply);
+        }}
+        onEnqueueDivergenceToQuiz={() => {
+          const usiMoves = extractUsiMovesFromJkf(player.kifu);
+          const div = detectResearchDivergence(
+            usiMoves,
+            collectResearchMoveSources(loadTacticsItems(), loadKifuRecords()),
+            matchPlayerSide === 0
+          );
+          if (div) {
+            enqueueDivergenceToQuizPool(
+              div,
+              usiMoves.slice(0, Math.max(0, div.outOfBookPly - 1)),
+              activeGameId || 'match'
+            );
+          }
         }}
         onClose={() => setIsResultModalOpen(false)}
         onOpenReview={() => {

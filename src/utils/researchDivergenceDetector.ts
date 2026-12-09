@@ -8,7 +8,10 @@
 
 import type { KifuRecord } from '../types/kifuRecord';
 import type { TacticsNoteItem } from '../types/tacticsNote';
+import type { TacticalQuizCard } from '../types/quiz';
 import { extractUsiMovesFromJkf } from './kifuShareLink';
+import { INITIAL_HIRATE_SFEN } from './shogiBoard';
+import { saveQuizCard } from './quizPoolStorage';
 
 function extractUsiFromJkfJson(jkfJson?: string): string[] {
   if (!jkfJson) return [];
@@ -33,6 +36,8 @@ export interface ResearchDivergenceResult {
   playedMoveUsi: string;
   expectedMovesUsi: string[];
   matchedSourceTitles: string[];
+  studiedDepth: number;
+  reproductionRatePct: number;
   isUserTurnAtDivergence?: boolean;
 }
 
@@ -121,17 +126,26 @@ export function detectResearchDivergence(
 
     const expectedSet = new Set<string>();
     const titleSet = new Set<string>();
+    let maxStudiedDepth = 0;
     for (const s of activeSources) {
       const expected = s.moves[i];
       if (expected) {
         expectedSet.add(expected);
         titleSet.add(s.title);
+        if (s.moves.length > maxStudiedDepth) {
+          maxStudiedDepth = s.moves.length;
+        }
       }
     }
 
     if (expectedSet.size === 0) {
       return null;
     }
+
+    const reproductionRatePct =
+      maxStudiedDepth > 0
+        ? Math.min(100, Math.max(0, Math.round(((ply - 1) / maxStudiedDepth) * 100)))
+        : 0;
 
     const isUserTurnAtDivergence =
       userIsSente !== undefined
@@ -143,6 +157,8 @@ export function detectResearchDivergence(
       playedMoveUsi: played,
       expectedMovesUsi: Array.from(expectedSet),
       matchedSourceTitles: Array.from(titleSet),
+      studiedDepth: maxStudiedDepth,
+      reproductionRatePct,
       isUserTurnAtDivergence,
     };
   }
@@ -203,4 +219,49 @@ export function aggregateResearchDivergences(
   return Array.from(grouped.values())
     .sort((a, b) => b.count - a.count || a.ply - b.ply)
     .slice(0, maxItems);
+}
+
+/**
+ * Builds a TacticalQuizCard from a research divergence point so it can be
+ * practiced in Quiz / Daily 1-Question Drill.
+ */
+export function buildDivergenceQuizCard(
+  divergence: ResearchDivergenceResult,
+  movesBeforeDivergence: string[],
+  gameId: string
+): TacticalQuizCard | null {
+  const bestMove = divergence.expectedMovesUsi[0];
+  if (!bestMove) return null;
+
+  return {
+    id: `div_${gameId}_${divergence.outOfBookPly}`,
+    source: 'manual',
+    sourceGameId: gameId,
+    openingId: 'research',
+    title: divergence.matchedSourceTitles[0],
+    type: 'attack',
+    ply: divergence.outOfBookPly,
+    startSfen: INITIAL_HIRATE_SFEN,
+    usiMovesToPosition: movesBeforeDivergence,
+    sideToMove: divergence.outOfBookPly % 2 === 1 ? 'b' : 'w',
+    bestMove,
+    pv: [bestMove],
+    scoreCpBefore: 0,
+    createdAt: new Date().toISOString(),
+    isEnabled: true,
+  };
+}
+
+/**
+ * Enqueues a missed research divergence position into quizPoolStorage.
+ */
+export function enqueueDivergenceToQuizPool(
+  divergence: ResearchDivergenceResult,
+  movesBeforeDivergence: string[],
+  gameId: string
+): TacticalQuizCard | null {
+  const card = buildDivergenceQuizCard(divergence, movesBeforeDivergence, gameId);
+  if (!card) return null;
+  saveQuizCard(card);
+  return card;
 }
