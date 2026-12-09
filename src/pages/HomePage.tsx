@@ -710,9 +710,9 @@ export const HomePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() =>
-                        navigate('/studio', {
-                          state: { mode: 'QUIZ', focusQuizId: dailyDrill.card.id },
-                        })
+                        navigate(
+                          `/studio?quiz=true&quizId=${encodeURIComponent(dailyDrill.card.id)}`
+                        )
                       }
                       className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow"
                     >
