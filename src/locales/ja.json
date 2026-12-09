@@ -10,6 +10,17 @@
     "logo_char": "樹",
     "sample_opening": "角換わり"
   },
+  "divergence": {
+    "title": "研究ルート離脱ポイント",
+    "ply_badge": "{{ply}}手目で研究ルートから離脱",
+    "played_vs_expected": "実戦: {{played}} / 研究: {{expected}}",
+    "source_label": "参照: {{titles}}",
+    "jump_btn": "離脱局面を確認",
+    "stats_title": "研究ルート離脱ポイント集計",
+    "stats_subtitle": "自戦譜でよく研究から外れている局面です。定跡ノートや棋樹の補強に役立ちます。",
+    "stats_count": "{{count}}回",
+    "stats_open_btn": "検討盤で開く"
+  },
   "common": {
     "language": "言語",
     "ja": "日本語",

@@ -8,6 +8,7 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ResearchDivergenceResult } from '../../utils/researchDivergenceDetector';
 
 export type StudioMatchOutcome =
   | 'win'
@@ -35,6 +36,8 @@ export interface StudioMatchResultModalProps {
   onOpenReview?: () => void;
   onShareKifu?: () => void;
   onRematch: () => void;
+  divergence?: ResearchDivergenceResult | null;
+  onJumpToDivergencePly?: (ply: number) => void;
 }
 
 export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
@@ -49,6 +52,8 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
   onOpenReview,
   onShareKifu,
   onRematch,
+  divergence,
+  onJumpToDivergencePly,
 }) => {
   const { t } = useTranslation();
 
@@ -162,6 +167,38 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
             <span>💾</span>
             <span>{t('studio.match.result_save_success')}</span>
           </div>
+
+          {divergence && (
+            <div className="p-2.5 rounded-xl bg-indigo-950/50 border border-indigo-500/40 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-indigo-300">
+                  🧭 {t('divergence.ply_badge', { ply: divergence.outOfBookPly })}
+                </span>
+                {onJumpToDivergencePly && (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToDivergencePly(Math.max(0, divergence.outOfBookPly - 1))}
+                    className="px-2 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/40 text-[11px] font-bold transition whitespace-nowrap"
+                  >
+                    {t('divergence.jump_btn')}
+                  </button>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-300 font-mono">
+                {t('divergence.played_vs_expected', {
+                  played: divergence.playedMoveUsi,
+                  expected: divergence.expectedMovesUsi.slice(0, 3).join(', '),
+                })}
+              </div>
+              {divergence.matchedSourceTitles.length > 0 && (
+                <div className="text-[10px] text-slate-400 truncate">
+                  {t('divergence.source_label', {
+                    titles: divergence.matchedSourceTitles.slice(0, 2).join(', '),
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Action Buttons */}
           <div className="space-y-2 pt-2">

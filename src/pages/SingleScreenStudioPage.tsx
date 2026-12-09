@@ -36,6 +36,8 @@ import { StudioSaveKifuModal } from '../components/kifu/StudioSaveKifuModal';
 import { StudioTacticsLibraryModal } from '../components/tactics/StudioTacticsLibraryModal';
 import { createStudioGameFromTactic } from '../utils/tacticsJkfConverter';
 import { loadTacticsItems } from '../utils/tacticsStorage';
+import { extractUsiMovesFromJkf } from '../utils/kifuShareLink';
+import { collectResearchMoveSources, detectResearchDivergence } from '../utils/researchDivergenceDetector';
 import {
   StudioMatchResultModal,
   StudioMatchOutcome,
@@ -9099,6 +9101,22 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         senteName={senteName}
         goteName={goteName}
         isPlayerSente={matchPlayerSide === 0}
+        divergence={
+          isResultModalOpen
+            ? detectResearchDivergence(
+                extractUsiMovesFromJkf(player.kifu),
+                collectResearchMoveSources(loadTacticsItems(), loadKifuRecords()),
+                matchPlayerSide === 0
+              )
+            : null
+        }
+        onJumpToDivergencePly={(ply) => {
+          setIsResultModalOpen(false);
+          setIsMatchActive(false);
+          setIsZenMode(false);
+          setActiveMode('STUDY');
+          goToPly(ply);
+        }}
         onClose={() => setIsResultModalOpen(false)}
         onOpenReview={() => {
           setIsResultModalOpen(false);

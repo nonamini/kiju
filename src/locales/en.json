@@ -10,6 +10,17 @@
     "logo_char": "樹",
     "sample_opening": "Bishop Exchange"
   },
+  "divergence": {
+    "title": "Research Route Divergence",
+    "ply_badge": "Diverged from studied route at ply {{ply}}",
+    "played_vs_expected": "Played: {{played}} / Studied: {{expected}}",
+    "source_label": "Sources: {{titles}}",
+    "jump_btn": "Inspect Position",
+    "stats_title": "Recurring Research Divergence Points",
+    "stats_subtitle": "Positions where your self-play games most frequently leave your studied routes.",
+    "stats_count": "{{count}}x",
+    "stats_open_btn": "Open in Studio"
+  },
   "common": {
     "language": "Language",
     "ja": "日本語",

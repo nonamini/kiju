@@ -32,6 +32,11 @@ import {
 import { loadMatchRecords } from '../utils/matchHistoryStorage';
 import { loadSrsCards } from '../utils/srsStorage';
 import { loadPlayerProfiles } from '../utils/playerStorage';
+import { loadTacticsItems } from '../utils/tacticsStorage';
+import {
+  aggregateResearchDivergences,
+  collectResearchMoveSources,
+} from '../utils/researchDivergenceDetector';
 import type { KifuRecord } from '../types/kifuRecord';
 import type { MatchRecord } from '../types/match';
 import type { ShogiPlayerProfile } from '../types/player';
@@ -64,6 +69,15 @@ export const StatsPage: React.FC = () => {
     loadPlayerProfiles()
   );
   const [maintenanceSeed, setMaintenanceSeed] = useState(0);
+  const tacticsItems = useMemo(() => loadTacticsItems(), []);
+  const divergencePoints = useMemo(
+    () =>
+      aggregateResearchDivergences(
+        kifuRecords,
+        collectResearchMoveSources(tacticsItems, kifuRecords)
+      ),
+    [kifuRecords, tacticsItems]
+  );
 
   useEffect(() => {
     const refreshFromLocal = () => {
@@ -207,6 +221,66 @@ export const StatsPage: React.FC = () => {
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         <MotivationDashboardSection stats={activityStats} />
+
+        {divergencePoints.length > 0 && (
+          <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3">
+            <div className="space-y-0.5">
+              <h3 className="text-sm font-bold text-indigo-300 flex items-center gap-2">
+                <span>🧭</span>
+                <span>{t('divergence.stats_title')}</span>
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                {t('divergence.stats_subtitle')}
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {divergencePoints.map((pt) => (
+                <div
+                  key={pt.key}
+                  className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-[10px] font-bold">
+                        {t('divergence.stats_count', { count: pt.count })}
+                      </span>
+                      <span className="text-xs font-bold text-slate-200 truncate">
+                        {t('divergence.ply_badge', { ply: pt.ply })}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-300 font-mono truncate">
+                      {t('divergence.played_vs_expected', {
+                        played: pt.playedMoveUsi,
+                        expected: pt.expectedMovesUsi.slice(0, 2).join(', '),
+                      })}
+                    </div>
+                    {pt.matchedSourceTitles.length > 0 && (
+                      <div className="text-[10px] text-slate-500 truncate">
+                        {t('divergence.source_label', {
+                          titles: pt.matchedSourceTitles.slice(0, 2).join(', '),
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate('/studio', {
+                        state: {
+                          loadGameId: pt.sampleRecordId,
+                          initialPly: Math.max(0, pt.ply - 1),
+                        },
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-500/40 text-[11px] font-bold transition shrink-0 whitespace-nowrap"
+                  >
+                    {t('divergence.stats_open_btn')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Data Maintenance Tasks */}
         <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
