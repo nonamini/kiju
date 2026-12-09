@@ -1841,6 +1841,10 @@
     "open_rulebook": "Rulebook",
     "open_guide": "Guide",
     "install_pwa_btn": "Install App",
+    "daily_drill_badge": "Daily 30s Drill",
+    "daily_drill_title": "Today's 1-Question Drill (30s)",
+    "daily_drill_desc": "One hand-picked position from your recent games. Review in 30 seconds.",
+    "daily_drill_start_btn": "Start Today's Drill",
     "onboarding": {
       "badge": "Getting Started · 3 Steps",
       "title": "Import a kifu or try out the Study Board",
