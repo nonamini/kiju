@@ -43,7 +43,7 @@
             "applicationCategory": "GameApplication",
             "operatingSystem": "Web, Windows, iOS, Android",
             "inLanguage": "ja",
-            "softwareVersion": "1.6.0",
+            "softwareVersion": "1.7.0",
             "description": "取り込んだ将棋の棋譜や自分の研究手順を樹形図に統合し、AI検討・変化分岐・詰将棋・次の一手クイズ・棋譜ライブラリ管理までブラウザひとつで完結できる将棋研究アプリ。",
             "offers": {
               "@type": "Offer",
@@ -825,8 +825,8 @@
           <div class="card">
             <div class="card-top-row">
               <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <span class="badge badge-amber">Latest · v1.6.0</span>
-                <h3 style="margin: 0;">棋樹 (Kiju) v1.6.0 リリース</h3>
+                <span class="badge badge-amber">Latest · v1.7.0</span>
+                <h3 style="margin: 0;">棋樹 (Kiju) v1.7.0 リリース</h3>
               </div>
               <div style="display: flex; flex-wrap: wrap; gap: 8px;">
                 <a
@@ -849,10 +849,10 @@
             </div>
 
             <ul class="clean-list">
-              <li><strong>棋樹（定跡大樹）の刷新（横型レイアウト・段階展開・ノード命名）</strong>：左→右の横型ツリー（スマホ縦画面向け <code>viewBox</code> 最適化含む）へ刷新し、<code>+N</code> バッジによる段階的ドリルダウン展開と「全展開 / 折りたたむ」切替、任意ノードへの名前・メモ（ブックマーク）＆ジャンプ機能を追加</li>
-              <li><strong>ホーム画面のコックピット化 ＆ 統計ページ分離</strong>：PC / iPad / スマホ別のコックピットレイアウトを導入し、詳細統計を専用の <code>/stats</code> ページへ分離して視認性を向上</li>
-              <li><strong>共通ヘッダー ＆ デバイス別クイックアクセスメニュー</strong>：全 8 画面のヘッダーを統一し、PC / タブレット / スマホごとにピン留め設定を保存できるクイックアクセスメニュー（<code>☰</code>）を搭載</li>
-              <li><strong>棋譜ライブラリの操作性向上</strong>：<code>📥 取込</code> CTA の最優先配置とスマホでの複数選択モードに対応</li>
+              <li><strong>検討盤（Studio）UI/UX 刷新 ＆ 5分感想戦の改善</strong>：左右ペイン折りたたみ・特訓タブ統合・モバイル3-wayフュージョン操作・キーボードショートカットを導入。5分感想戦にはフローティングドックを追加し、盤面検討との往復時もステップを保持</li>
+              <li><strong>対局体験・集中モード・ホーム画面の強化</strong>：対面対局向けの180度盤面回転と1.5秒長押しによる集中モード解除、対局ルール枠・持ち時間HUDの改善、対局セッションのリロード復帰に対応</li>
+              <li><strong>AI解析・ローカル <code>.exe</code> USIエンジンの大幅安定化</strong>：Tauri (Rust) 側のShift-JIS安全読み取り、USI正規ハンドシェイク＆コマンド直列化キュー、クラウド／ローカル評価値の分離＆形勢推移グラフ連動を実装</li>
+              <li><strong>UI品質の向上</strong>：ブラウザ標準ダイアログを廃止し、統一された確認モーダル・インラインUIへ刷新</li>
               <li><strong>PCデスクトップ版限定機能</strong>：PC内の USI 対応将棋エンジン（<code>.exe</code>）をそのまま呼び出して高速検討・対局が可能</li>
             </ul>
 
