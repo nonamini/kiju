@@ -534,6 +534,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [isTacticClipBarOpen, setIsTacticClipBarOpen] = useState<boolean>(false);
   const [studyAutoReplySide, setStudyAutoReplySide] = useState<'off' | 'sente' | 'gote'>('off');
   const [isStudyAutoReplying, setIsStudyAutoReplying] = useState<boolean>(false);
+  const isStudyAutoReplyingRef = useRef<boolean>(false);
   const [lastStudyAutoReply, setLastStudyAutoReply] = useState<StudyAutoReplyState | null>(null);
   const studyAutoReplyReqIdRef = useRef<number>(0);
   const [studioViewTier, setStudioViewTier] = useState<1 | 2 | 3>(
@@ -2190,7 +2191,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     return () => {
       cancelled = true;
       window.clearTimeout(debounceTimer);
-      if (startedSearch) {
+      if (startedSearch && !isStudyAutoReplyingRef.current) {
         engine.stop();
       }
     };
@@ -3954,8 +3955,19 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           );
         }
       }
-    } catch {
-      // Ignore move if invalid
+    } catch (err) {
+      console.warn('executeStudyMove failed:', err);
+      // Resync live board state with player.tesuu so board and LeftTreePane never drift
+      try {
+        if (player.forkPointers && player.forkPointers.length > 0) {
+          player.goto(player.tesuu, player.forkPointers);
+        } else {
+          player.goto(player.tesuu);
+        }
+        bumpVersion();
+      } catch {
+        // Ignore resync error
+      }
       setSelectedSquare(null);
       setSelectedPieceFromHand(null);
       setPendingPromotion(null);
@@ -4042,6 +4054,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       return;
     }
 
+    isStudyAutoReplyingRef.current = true;
     setIsStudyAutoReplying(true);
     try {
       if (engine.isSearching) {
@@ -4105,6 +4118,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       console.warn('Study AI auto-reply failed:', err);
     } finally {
       if (studyAutoReplyReqIdRef.current === reqId) {
+        isStudyAutoReplyingRef.current = false;
         setIsStudyAutoReplying(false);
       }
     }
