@@ -1842,6 +1842,10 @@
     "open_rulebook": "ルール解説",
     "open_guide": "使い方",
     "install_pwa_btn": "アプリを追加",
+    "daily_drill_badge": "今日の1問・30秒",
+    "daily_drill_title": "今日の1問（30秒ドリル）",
+    "daily_drill_desc": "直近の対局・復習から1問だけを厳選。30秒でサクッと振り返れます。",
+    "daily_drill_start_btn": "今日の1問に挑戦",
     "onboarding": {
       "badge": "はじめての方へ · 3ステップ",
       "title": "まずは棋譜を1局取り込むか、検討盤を動かしてみましょう",

@@ -19,6 +19,7 @@ import {
   StudioLastSession,
 } from '../utils/studioKifuStorage';
 import { loadQuizPool } from '../utils/quizPoolStorage';
+import { pickDailyOneDrill } from '../utils/dailyOneDrill';
 import { ShogiRulebookModal } from '../components/common/ShogiRulebookModal';
 import { useSettings } from '../contexts/SettingsContext';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
@@ -148,6 +149,10 @@ export const HomePage: React.FC = () => {
   );
   const [srsCards, setSrsCards] = useState<SRSReviewCard[]>(() =>
     loadSrsCards()
+  );
+  const dailyDrill = useMemo(
+    () => pickDailyOneDrill(loadQuizPool(), srsCards),
+    [srsCards]
   );
   const [playerProfiles, setPlayerProfiles] = useState<ShogiPlayerProfile[]>(() =>
     loadPlayerProfiles()
@@ -690,7 +695,7 @@ export const HomePage: React.FC = () => {
                     </div>
                     {quizPoolCount > 0 && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold font-mono shrink-0">
-                        {t('home.cards.quiz_count', { count: quizPoolCount })}
+                        {t('home.daily_drill_badge')}
                       </span>
                     )}
                   </div>
@@ -701,6 +706,20 @@ export const HomePage: React.FC = () => {
                   )}
                 </div>
                 <div className="space-y-1.5">
+                  {dailyDrill && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate('/studio', {
+                          state: { mode: 'QUIZ', focusQuizId: dailyDrill.card.id },
+                        })
+                      }
+                      className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow"
+                    >
+                      <span>⚡</span>
+                      <span className="truncate">{t('home.daily_drill_start_btn')}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => navigate('/studio?quiz=true')}
