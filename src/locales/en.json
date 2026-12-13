@@ -30,6 +30,12 @@
     "first_branch": "Added new opening route {{move}} to your tree",
     "full_match": "Matched existing tree ({{games}} games) up to ply {{matchedPly}}"
   },
+  "tactic_overlay": {
+    "badge": "Tactics Note Match",
+    "open_btn": "Open Note",
+    "more_count": "+{{count}} more",
+    "dismiss": "Dismiss"
+  },
   "common": {
     "language": "Language",
     "ja": "日本語",

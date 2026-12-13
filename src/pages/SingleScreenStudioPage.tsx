@@ -44,6 +44,10 @@ import {
 } from '../utils/researchDivergenceDetector';
 import { pickHighlightTraceWindow } from '../utils/highlightTracePicker';
 import {
+  buildTacticsSfenIndex,
+  findMatchingTacticsBySfen,
+} from '../utils/tacticsSfenMatcher';
+import {
   StudioMatchResultModal,
   StudioMatchOutcome,
 } from '../components/kifu/StudioMatchResultModal';
@@ -658,6 +662,11 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [threatCache, setThreatCache] = useState<Map<string, OpponentThreatInfo>>(() => new Map());
   const [dismissedBlunderSfen, setDismissedBlunderSfen] = useState<string | null>(null);
   const [savedBlunderBranchSfen, setSavedBlunderBranchSfen] = useState<string | null>(null);
+  const [dismissedTacticOverlaySfen, setDismissedTacticOverlaySfen] = useState<string | null>(null);
+  const tacticsSfenIndex = useMemo(
+    () => buildTacticsSfenIndex(loadTacticsItems()),
+    []
+  );
   const [traceEndPlyLimit, setTraceEndPlyLimit] = useState<number | null>(null);
   const highlightTraceWindow = useMemo(
     () => pickHighlightTraceWindow(evalHistory, player.getMaxTesuu(), 3),
@@ -3683,6 +3692,24 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     !isPositionEditMode && assistConfig.enabled && assistConfig.showOpponentThreat
       ? (threatCache.get(currentSfen) ?? null)
       : null;
+
+  const matchedTacticNotes = useMemo(
+    () =>
+      activeMode === 'STUDY' &&
+      !isMatchActive &&
+      !isPositionEditMode &&
+      dismissedTacticOverlaySfen !== currentSfen
+        ? findMatchingTacticsBySfen(tacticsSfenIndex, currentSfen)
+        : [],
+    [
+      activeMode,
+      isMatchActive,
+      isPositionEditMode,
+      dismissedTacticOverlaySfen,
+      tacticsSfenIndex,
+      currentSfen,
+    ]
+  );
 
   const activeBlunderWarning = (() => {
     if (
@@ -8401,6 +8428,53 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                                   ) : (
                                     <span className="text-slate-400 font-normal truncate">{t('opponent_threat.searching')}</span>
                                   )}
+                                </div>
+                              </div>
+                            );
+                          })()}
+
+                          {matchedTacticNotes.length > 0 && (() => {
+                            const topNote = matchedTacticNotes[0];
+                            if (!topNote) return null;
+                            return (
+                              <div className="w-full shrink-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-teal-500/40 bg-teal-950/45 text-[11px] text-teal-100 overflow-hidden">
+                                <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                                  <span className="shrink-0">📚</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-400/30 text-[10px] font-bold shrink-0">
+                                    {t('tactic_overlay.badge')}
+                                  </span>
+                                  <span className="font-bold text-teal-200 truncate">
+                                    {topNote.title}
+                                  </span>
+                                  {(topNote.tip || topNote.summary) && (
+                                    <span className="text-[10px] text-teal-100/80 truncate hidden sm:inline">
+                                      {topNote.tip || topNote.summary}
+                                    </span>
+                                  )}
+                                  {matchedTacticNotes.length > 1 && (
+                                    <span className="text-[10px] text-teal-300/80 shrink-0">
+                                      {t('tactic_overlay.more_count', {
+                                        count: matchedTacticNotes.length - 1,
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(`/tactics/${topNote.id}`)}
+                                    className="px-1.5 py-0.5 rounded bg-teal-500/25 hover:bg-teal-500/40 border border-teal-400/40 text-[10px] font-bold text-teal-100 transition whitespace-nowrap"
+                                  >
+                                    {t('tactic_overlay.open_btn')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDismissedTacticOverlaySfen(currentSfen)}
+                                    aria-label={t('tactic_overlay.dismiss')}
+                                    className="px-1 py-0.5 rounded hover:bg-slate-800/70 text-slate-400 hover:text-slate-200 text-xs leading-none transition"
+                                  >
+                                    ×
+                                  </button>
                                 </div>
                               </div>
                             );
