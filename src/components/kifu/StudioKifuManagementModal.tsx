@@ -27,6 +27,7 @@ import {
   TagCategoryGroup,
 } from '../../utils/studioKifuStorage';
 import { CategorizedTagCombobox } from './CategorizedTagCombobox';
+import { computeTreeSyncDiff } from '../../utils/openingTreeIndex';
 import { filterTagGroupsByGameKind } from '../../types/tagRegistry';
 import { ShogiPlayerProfile } from '../../types/player';
 import {
@@ -866,9 +867,11 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
     setIsBulkSubmitting(true);
     try {
       const profiles = loadPlayerProfiles();
+      const existingGamesSnapshot = games.map((g) => ({ id: g.id, jkfJson: g.jkfJson }));
       const analyzeIds: string[] = [];
       let imported = 0;
       let cloudQueued = 0;
+      let lastImportedGame: SavedStudioGame | null = null;
 
       for (const item of reviewItems) {
         if (!item.selected) continue;
@@ -905,6 +908,7 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
         };
 
         saveStudioGame(gameToSave);
+        lastImportedGame = gameToSave;
         imported += 1;
 
         if (item.analyze && bulkAnalysisTarget === 'cloud' && user?.uid) {
@@ -934,6 +938,34 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
       if (cloudQueued > 0) {
         setFeedbackMsg(`☁️ ${cloudQueued}件をクラウド解析キューに登録しました`);
         setTimeout(() => setFeedbackMsg(null), 4000);
+      } else if (lastImportedGame) {
+        const syncDiff = computeTreeSyncDiff(existingGamesSnapshot, {
+          id: lastImportedGame.id,
+          jkfJson: lastImportedGame.jkfJson,
+        });
+        if (syncDiff.newBranchPly && syncDiff.newBranchJapaneseMove) {
+          const msg =
+            syncDiff.matchedUpToPly > 0
+              ? t('tree_sync.new_branch', {
+                  matchedPly: syncDiff.matchedUpToPly,
+                  games: syncDiff.matchedGamesCount,
+                  branchPly: syncDiff.newBranchPly,
+                  move: syncDiff.newBranchJapaneseMove,
+                })
+              : t('tree_sync.first_branch', {
+                  move: syncDiff.newBranchJapaneseMove,
+                });
+          setFeedbackMsg(`🌳 ${t('tree_sync.title')}: ${msg}`);
+          setTimeout(() => setFeedbackMsg(null), 6000);
+        } else if (syncDiff.matchedUpToPly > 0) {
+          setFeedbackMsg(
+            `🌳 ${t('tree_sync.title')}: ${t('tree_sync.full_match', {
+              matchedPly: syncDiff.matchedUpToPly,
+              games: syncDiff.matchedGamesCount,
+            })}`
+          );
+          setTimeout(() => setFeedbackMsg(null), 6000);
+        }
       }
 
       if (analyzeIds.length > 0 && onBatchAnalyzeGames) {

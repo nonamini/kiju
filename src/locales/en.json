@@ -24,6 +24,12 @@
     "enqueue_quiz_btn": "Send to Drill Pool",
     "enqueue_quiz_done": "Added to Drill Pool"
   },
+  "tree_sync": {
+    "title": "Tree Sync",
+    "new_branch": "Matched up to ply {{matchedPly}} ({{games}} games) -> New branch {{move}} at ply {{branchPly}}",
+    "first_branch": "Added new opening route {{move}} to your tree",
+    "full_match": "Matched existing tree ({{games}} games) up to ply {{matchedPly}}"
+  },
   "common": {
     "language": "Language",
     "ja": "日本語",

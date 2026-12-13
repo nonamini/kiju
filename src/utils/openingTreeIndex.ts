@@ -182,3 +182,65 @@ export function buildOrSyncOpeningTreeIndex(records: OpeningTreeGameInput[]): Op
 
   return index;
 }
+
+export interface TreeSyncDiffResult {
+  matchedUpToPly: number;
+  newBranchPly: number | null;
+  newBranchJapaneseMove: string | null;
+  matchedGamesCount: number;
+}
+
+/**
+ * Computes how far an imported game matches existing opening tree games
+ * and identifies the first new branch move in Japanese notation (#109).
+ */
+export function computeTreeSyncDiff(
+  existingGames: OpeningTreeGameInput[],
+  importedGame: OpeningTreeGameInput,
+  maxPly: number = OPENING_TREE_MAX_PLY
+): TreeSyncDiffResult {
+  const importedLine = getGameOpeningLine(importedGame, maxPly);
+  if (importedLine.length === 0) {
+    return {
+      matchedUpToPly: 0,
+      newBranchPly: null,
+      newBranchJapaneseMove: null,
+      matchedGamesCount: 0,
+    };
+  }
+
+  let activeLines = existingGames
+    .filter((g) => g.id !== importedGame.id)
+    .map((g) => getGameOpeningLine(g, maxPly))
+    .filter((l) => l.length > 0);
+
+  let matchedUpToPly = 0;
+  let matchedGamesCount = 0;
+
+  for (let i = 0; i < importedLine.length; i++) {
+    const mv = importedLine[i];
+    if (!mv) break;
+
+    const matching = activeLines.filter((line) => line[i]?.usi === mv.usi);
+    if (matching.length > 0) {
+      matchedUpToPly = i + 1;
+      matchedGamesCount = matching.length;
+      activeLines = matching;
+      continue;
+    }
+
+    return {
+      matchedUpToPly,
+      newBranchPly: i + 1,
+      newBranchJapaneseMove: sanitizeJapaneseMoveFunari(mv.japaneseMove, mv.usi, mv.usi.endsWith('+')),
+      matchedGamesCount,
+    };
+  }
+
+  return {
+    matchedUpToPly,
+    newBranchPly: null,
+    newBranchJapaneseMove: null,
+    matchedGamesCount,
+  };
+}
