@@ -8,9 +8,8 @@
 import { MatchRecord } from '../types/match';
 import { MergedKifuTree, KifuTreeNode } from '../types/tree';
 import { WeaknessPosition } from '../types/weakness';
-import { ShogiBoard } from './shogiBoard';
-import { parseUsiMove } from './shogiRules';
-import { Color, Square } from '../types/shogi';
+import { applyUsiMovesToShogi } from './shogiJsHelper';
+import { Color } from '../types/shogi';
 
 export interface WeaknessDetectionOptions {
   minLosses?: number; // Minimum number of losses required to flag a weakness (default: 1)
@@ -48,18 +47,8 @@ function findBookMovesAtPly(
  */
 function computeSfenAfterMoves(startSfen: string, usiMoves: string[]): string {
   try {
-    const board = ShogiBoard.fromSfen(startSfen);
-    let prevTo: Square | undefined;
-    for (let i = 0; i < usiMoves.length; i++) {
-      const usi = usiMoves[i];
-      if (!usi) continue;
-      const parsed = parseUsiMove(usi, board, i + 1, board.getTurn(), prevTo);
-      if (parsed) {
-        board.applyMove(parsed);
-        prevTo = parsed.to;
-      }
-    }
-    return board.toSfen();
+    const shogi = applyUsiMovesToShogi(startSfen, usiMoves);
+    return shogi.toSFENString(usiMoves.length + 1);
   } catch {
     return startSfen;
   }

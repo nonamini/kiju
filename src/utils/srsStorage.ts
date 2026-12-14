@@ -8,7 +8,8 @@
 import { Color, ShogiMove } from '../types/shogi';
 import { SRSReviewCard } from '../types/srs';
 import { KifuTreeNode, MergedKifuTree } from '../types/tree';
-import { ShogiBoard } from './shogiBoard';
+import { HIRATE_SFEN } from './positionEditor';
+import { applyUsiMoveToShogi, createShogiFromSfen } from './shogiJsHelper';
 import {
   DEFAULT_EASE_FACTOR,
   formatIsoDateOnly,
@@ -139,20 +140,20 @@ export function extractSrsCardsFromTree(options: {
 
   function traverse(
     node: KifuTreeNode,
-    board: ShogiBoard,
+    currentSfen: string,
     currentPath: KifuTreeNode[]
   ) {
-    const nextBoard = board.clone();
-    nextBoard.applyMove(node.move);
+    const shogi = createShogiFromSfen(currentSfen);
+    applyUsiMoveToShogi(shogi, node.move.sfenMove);
+    const positionSfen = shogi.toSFENString(node.move.ply + 1);
     const newPath = [...currentPath, node];
 
-    const turn = nextBoard.getTurn(); // Turn at this new position
+    const turn: Color = shogi.turn === 0 ? 'b' : 'w'; // Turn at this new position
     const isPlayerTurn =
       targetSide === 'both' || targetSide === turn;
 
     // If it's the player's turn to answer next and there are expected responses
     if (isPlayerTurn && node.children.length > 0) {
-      const positionSfen = nextBoard.toSfen();
       const positionKey = `${openingId}_${turn}_${positionSfen}`;
 
       if (!visitedPositions.has(positionKey)) {
@@ -201,17 +202,17 @@ export function extractSrsCardsFromTree(options: {
 
     // Recurse down children
     for (const child of node.children) {
-      traverse(child, nextBoard, newPath);
+      traverse(child, positionSfen, newPath);
     }
   }
 
   // Handle move 1 root nodes (initial position)
-  const initialBoard = new ShogiBoard();
-  const initialTurn = initialBoard.getTurn();
+  const initialSfen = tree.rootSfen || HIRATE_SFEN;
+  const initialShogi = createShogiFromSfen(initialSfen);
+  const initialTurn: Color = initialShogi.turn === 0 ? 'b' : 'w';
   const isInitialPlayerTurn = targetSide === 'both' || targetSide === initialTurn;
 
   if (isInitialPlayerTurn && tree.rootNodes.length > 0) {
-    const initialSfen = initialBoard.toSfen();
     const positionKey = `${openingId}_${initialTurn}_${initialSfen}`;
     visitedPositions.add(positionKey);
 
@@ -255,7 +256,7 @@ export function extractSrsCardsFromTree(options: {
 
   // Traverse tree branches
   for (const root of tree.rootNodes) {
-    traverse(root, initialBoard, []);
+    traverse(root, initialSfen, []);
   }
 
   return extractedCards;

@@ -6,15 +6,14 @@
  * Strictly English code, comments, and identifiers (Rule 1).
  */
 
-import { Shogi } from 'shogi.js';
 import type { KifuRecord } from '../types/kifuRecord';
 import type { TacticsNoteItem } from '../types/tacticsNote';
 import type { TacticalQuizCard } from '../types/quiz';
 import { extractUsiMovesFromJkf } from './kifuShareLink';
-import { INITIAL_HIRATE_SFEN, ShogiBoard } from './shogiBoard';
+import { HIRATE_SFEN } from './positionEditor';
+import { applyUsiMovesToShogi } from './shogiJsHelper';
 import { saveQuizCard } from './quizPoolStorage';
 import { formatUsiToJapanese } from './usiFormatter';
-import { parseUsiMove } from './shogiRules';
 
 function formatDivergenceMoveJapanese(
   usi: string,
@@ -22,16 +21,7 @@ function formatDivergenceMoveJapanese(
   turn: 0 | 1
 ): string {
   try {
-    const board = ShogiBoard.fromSfen(INITIAL_HIRATE_SFEN);
-    for (let i = 0; i < prefixMoves.length; i++) {
-      const m = prefixMoves[i];
-      if (!m) continue;
-      const parsed = parseUsiMove(m, board, i + 1, board.getTurn());
-      if (!parsed) break;
-      board.applyMove(parsed);
-    }
-    const shogi = new Shogi();
-    shogi.initializeFromSFENString(board.toSfen());
+    const shogi = applyUsiMovesToShogi(HIRATE_SFEN, prefixMoves);
     return formatUsiToJapanese(usi, turn, shogi);
   } catch {
     return usi;
@@ -280,7 +270,7 @@ export function buildDivergenceQuizCard(
     title: divergence.matchedSourceTitles[0],
     type: 'attack',
     ply: divergence.outOfBookPly,
-    startSfen: INITIAL_HIRATE_SFEN,
+    startSfen: HIRATE_SFEN,
     usiMovesToPosition: movesBeforeDivergence,
     sideToMove: divergence.outOfBookPly % 2 === 1 ? 'b' : 'w',
     bestMove,
