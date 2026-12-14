@@ -257,10 +257,11 @@ export function createJkfPlayerFromTactic(item: TacticsNoteItem): JKFPlayer {
     }
   }
 
-  // Clean any spurious promotion flags and rewind to initial ply 0
+  // Rewind to initial ply 0 BEFORE cleaning promotion flags so shogi.unmove
+  // properly unpromotes any promoted pieces, then return a clean JKFPlayer.
+  player.goto(0);
   if (Array.isArray(player.kifu.moves)) {
     cleanJkfFalsyPromotions(player.kifu.moves as unknown as Array<Record<string, unknown>>);
   }
-  player.goto(0);
-  return player;
+  return new JKFPlayer(player.kifu);
 }

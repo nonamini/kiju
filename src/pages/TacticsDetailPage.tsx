@@ -218,9 +218,13 @@ export const TacticsDetailPage: React.FC = () => {
   };
 
   const handleOpenInStudio = (tacticItem: TacticsNoteItem) => {
-    // Convert tactic note into Studio game record and save to local studio games
+    // Convert tactic note into Studio game record and save to local studio games,
+    // but never overwrite an existing non-empty KifuRecord with a 0-move stub.
     const studioGame = createStudioGameFromTactic(tacticItem);
-    saveStudioGame(studioGame);
+    const existingRec = loadKifuRecords().find((r) => r.id === studioGame.id);
+    if (studioGame.totalPlies > 0 || !existingRec || existingRec.totalPlies === 0) {
+      saveStudioGame(studioGame);
+    }
     // Navigate to studio with target gameId
     navigate(`/studio?gameId=${encodeURIComponent(studioGame.id)}`);
   };
