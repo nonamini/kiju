@@ -63,4 +63,25 @@ describe('guidedSparring', () => {
       reason: 'deviated',
     });
   });
+
+  it('continues guiding along a tactic branch when user plays a branch move', () => {
+    const withBranch: TacticsNoteItem = {
+      ...BASE_TACTIC,
+      branches: [
+        {
+          id: 'b1',
+          name: 'Branch 1',
+          moves: ['7g7f', '3c3d', '2g2f', '4a3b'],
+        },
+      ],
+    };
+    const config = buildGuidedSparringConfig(withBranch, 0);
+    const res = resolveGuidedAiMove(config, ['7g7f', '3c3d', '2g2f'], 3);
+    expect(res).toEqual({
+      moveUsi: '4a3b',
+      isGuidedActive: true,
+      remainingGuidedPlies: 1,
+      reason: 'guiding',
+    });
+  });
 });

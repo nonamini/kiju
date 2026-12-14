@@ -10,11 +10,17 @@ import { extractUsiMovesFromJkf } from './kifuShareLink';
 
 export type GuidedStopOffset = 0 | 1 | 2;
 
+export interface GuidedSparringLine {
+  moves: string[];
+  freePlayFromPly: number;
+}
+
 export interface GuidedSparringConfig {
   tacticId: string;
   tacticTitle: string;
   moves: string[];
   freePlayFromPly: number;
+  lines: GuidedSparringLine[];
 }
 
 export interface GuidedMoveResolution {
@@ -48,29 +54,40 @@ export function buildGuidedSparringConfig(
   tactic: TacticsNoteItem,
   stopOffset: GuidedStopOffset = 0
 ): GuidedSparringConfig | null {
-  const moves = extractMovesFromTactic(tactic);
-  if (moves.length === 0) return null;
+  const mainMoves = extractMovesFromTactic(tactic);
+  const branchLines = (tactic.branches ?? [])
+    .map((b) => b.moves.filter(Boolean))
+    .filter((m) => m.length > 0);
 
-  const freePlayFromPly = Math.max(1, moves.length - stopOffset);
+  const rawLines = mainMoves.length > 0 ? [mainMoves, ...branchLines] : branchLines;
+  if (rawLines.length === 0) return null;
+
+  const lines: GuidedSparringLine[] = rawLines.map((lineMoves) => ({
+    moves: lineMoves,
+    freePlayFromPly: Math.max(1, lineMoves.length - stopOffset),
+  }));
+
+  const primary = lines[0]!;
   return {
     tacticId: tactic.id,
     tacticTitle: tactic.title,
-    moves,
-    freePlayFromPly,
+    moves: primary.moves,
+    freePlayFromPly: primary.freePlayFromPly,
+    lines,
   };
 }
 
 /**
  * Resolves the next AI move under Guided Sparring.
  * Returns `isGuidedActive: true` with `moveUsi` while the game matches
- * the tactic's prefix and has not reached `freePlayFromPly`.
+ * any line (main trunk or branch) in the tactic and has not reached `freePlayFromPly`.
  */
 export function resolveGuidedAiMove(
   config: GuidedSparringConfig | null,
   playedMoves: string[],
   currentPly: number
 ): GuidedMoveResolution {
-  if (!config || config.moves.length === 0) {
+  if (!config || config.lines.length === 0) {
     return {
       moveUsi: null,
       isGuidedActive: false,
@@ -79,7 +96,27 @@ export function resolveGuidedAiMove(
     };
   }
 
-  if (currentPly >= config.freePlayFromPly || currentPly >= config.moves.length) {
+  const matchingLines = config.lines.filter((line) => {
+    if (line.moves.length < currentPly) return false;
+    for (let i = 0; i < currentPly; i++) {
+      if (playedMoves[i] !== line.moves[i]) return false;
+    }
+    return true;
+  });
+
+  if (matchingLines.length === 0) {
+    return {
+      moveUsi: null,
+      isGuidedActive: false,
+      remainingGuidedPlies: 0,
+      reason: 'deviated',
+    };
+  }
+
+  const activeLine = matchingLines.find(
+    (line) => currentPly < line.freePlayFromPly && currentPly < line.moves.length
+  );
+  if (!activeLine) {
     return {
       moveUsi: null,
       isGuidedActive: false,
@@ -88,18 +125,7 @@ export function resolveGuidedAiMove(
     };
   }
 
-  for (let i = 0; i < currentPly; i++) {
-    if (playedMoves[i] !== config.moves[i]) {
-      return {
-        moveUsi: null,
-        isGuidedActive: false,
-        remainingGuidedPlies: 0,
-        reason: 'deviated',
-      };
-    }
-  }
-
-  const nextMove = config.moves[currentPly] ?? null;
+  const nextMove = activeLine.moves[currentPly] ?? null;
   if (!nextMove) {
     return {
       moveUsi: null,
@@ -109,7 +135,7 @@ export function resolveGuidedAiMove(
     };
   }
 
-  const targetEnd = Math.min(config.freePlayFromPly, config.moves.length);
+  const targetEnd = Math.min(activeLine.freePlayFromPly, activeLine.moves.length);
   return {
     moveUsi: nextMove,
     isGuidedActive: true,
