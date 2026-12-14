@@ -8,7 +8,8 @@
 import { Color, ShogiMove } from '../types/shogi';
 import { IngestedGame, KifuTreeNode, MergedKifuTree } from '../types/tree';
 import { ParsedVariation } from './kifParser';
-import { INITIAL_HIRATE_SFEN, ShogiBoard } from './shogiBoard';
+import { HIRATE_SFEN } from './positionEditor';
+import { applyUsiMoveToShogi, createShogiFromSfen } from './shogiJsHelper';
 
 export interface GameMergeInput {
   game: IngestedGame;
@@ -68,26 +69,17 @@ function finalizeTreeHierarchy(nodes: KifuTreeNode[]): void {
 /**
  * Finds a node at a given ply along the mainline or branch path.
  */
-function findNodeAtPly(nodes: KifuTreeNode[], targetPly: number): { node: KifuTreeNode; board: ShogiBoard } | null {
-  const board = new ShogiBoard();
-
-  function dfs(currentNodes: KifuTreeNode[], currentBoard: ShogiBoard): { node: KifuTreeNode; board: ShogiBoard } | null {
-    for (const n of currentNodes) {
-      const nextBoard = currentBoard.clone();
-      nextBoard.applyMove(n.move);
-
-      if (n.move.ply === targetPly) {
-        return { node: n, board: nextBoard };
-      }
-      if (n.move.ply < targetPly) {
-        const found = dfs(n.children, nextBoard);
-        if (found) return found;
-      }
+function findNodeAtPly(nodes: KifuTreeNode[], targetPly: number): KifuTreeNode | null {
+  for (const n of nodes) {
+    if (n.move.ply === targetPly) {
+      return n;
     }
-    return null;
+    if (n.move.ply < targetPly) {
+      const found = findNodeAtPly(n.children, targetPly);
+      if (found) return found;
+    }
   }
-
-  return dfs(nodes, board);
+  return null;
 }
 
 /**
@@ -106,7 +98,7 @@ export function mergeGamesIntoTree(
 
   const openingId = options.openingId ?? firstInput?.game.openingId ?? 'unclassified';
   const openingName = options.openingName ?? firstInput?.game.title ?? 'Opening Repertoire Tree';
-  const rootSfen = options.rootSfen ?? INITIAL_HIRATE_SFEN;
+  const rootSfen = options.rootSfen ?? HIRATE_SFEN;
 
   const rootNodes: KifuTreeNode[] = [];
   let totalGames = 0;
@@ -128,12 +120,12 @@ export function mergeGamesIntoTree(
     };
 
     // 1. Merge mainline moves
-    const board = new ShogiBoard();
+    const shogi = createShogiFromSfen(rootSfen);
     let currentChildren = rootNodes;
 
     for (const move of moves) {
-      board.applyMove(move);
-      const sfen = board.toSfen();
+      applyUsiMoveToShogi(shogi, move.sfenMove);
+      const sfen = shogi.toSFENString(move.ply + 1);
 
       let targetNode = currentChildren.find((n) => n.move.sfenMove === move.sfenMove);
 
@@ -182,21 +174,22 @@ export function mergeGamesIntoTree(
         if (variation.moves.length === 0) continue;
 
         let varChildren: KifuTreeNode[];
-        let varBoard: ShogiBoard;
+        let varStartSfen: string;
 
         if (variation.branchPly <= 1) {
           varChildren = rootNodes;
-          varBoard = new ShogiBoard();
+          varStartSfen = rootSfen;
         } else {
           const parent = findNodeAtPly(rootNodes, variation.branchPly - 1);
           if (!parent) continue;
-          varChildren = parent.node.children;
-          varBoard = parent.board.clone();
+          varChildren = parent.children;
+          varStartSfen = parent.sfen;
         }
 
+        const varShogi = createShogiFromSfen(varStartSfen);
         for (const varMove of variation.moves) {
-          varBoard.applyMove(varMove);
-          const varSfen = varBoard.toSfen();
+          applyUsiMoveToShogi(varShogi, varMove.sfenMove);
+          const varSfen = varShogi.toSFENString(varMove.ply + 1);
 
           let node = varChildren.find((n) => n.move.sfenMove === varMove.sfenMove);
           if (!node) {
