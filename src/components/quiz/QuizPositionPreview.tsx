@@ -6,11 +6,8 @@
  */
 
 import React, { useMemo } from 'react';
-import { Shogi } from 'shogi.js';
 import { TacticalQuizCard } from '../../types/quiz';
-import { Square } from '../../types/shogi';
-import { ShogiBoard } from '../../utils/shogiBoard';
-import { parseUsiMove } from '../../utils/shogiRules';
+import { applyUsiMovesToShogi } from '../../utils/shogiJsHelper';
 import { StudioShogiBoardView } from '../board/StudioShogiBoardView';
 
 export interface QuizPositionPreviewProps {
@@ -22,26 +19,10 @@ export const QuizPositionPreview: React.FC<QuizPositionPreviewProps> = ({
   card,
   className,
 }) => {
-  const board = useMemo(() => {
-    const b = ShogiBoard.fromSfen(card.startSfen);
-    let prevTo: Square | undefined;
-
-    card.usiMovesToPosition.forEach((usi, i) => {
-      const move = parseUsiMove(usi, b, i + 1, b.getTurn(), prevTo);
-      if (move) {
-        b.applyMove(move);
-        prevTo = move.to;
-      }
-    });
-
-    const s = new Shogi();
-    try {
-      s.initializeFromSFENString(b.toSfen());
-    } catch {
-      // Fallback to empty/default Shogi state if SFEN is malformed
-    }
-    return s;
-  }, [card.startSfen, card.usiMovesToPosition]);
+  const board = useMemo(
+    () => applyUsiMovesToShogi(card.startSfen, card.usiMovesToPosition),
+    [card.startSfen, card.usiMovesToPosition]
+  );
 
   return (
     <div className={className ?? 'w-full'}>
