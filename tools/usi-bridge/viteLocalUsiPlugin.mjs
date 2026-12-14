@@ -107,6 +107,8 @@ function probeLocalUsi(exePath, timeoutMs = 4500) {
       stdio: ['pipe', 'pipe', 'ignore'],
       windowsHide: true,
     });
+    proc.stdin.on('error', () => {});
+    proc.stdout.on('error', () => {});
 
     let settled = false;
     let detectedName = '';
@@ -263,6 +265,8 @@ export function localUsiDevPlugin() {
               stdio: ['pipe', 'pipe', 'ignore'],
               windowsHide: true,
             });
+            proc.stdin.on('error', () => {});
+            proc.stdout.on('error', () => {});
 
             const session = {
               id: sessionId,
@@ -277,7 +281,11 @@ export function localUsiDevPlugin() {
               if (session.closed) return;
               const frame = `data: ${JSON.stringify({ line })}\n\n`;
               if (session.res && !session.res.writableEnded) {
-                session.res.write(frame);
+                try {
+                  session.res.write(frame);
+                } catch {
+                  stopSession(sessionId);
+                }
               } else {
                 session.buffer.push(frame);
               }
@@ -288,9 +296,13 @@ export function localUsiDevPlugin() {
 
             proc.on('error', (err) => {
               if (session.res && !session.res.writableEnded) {
-                session.res.write(
-                  `event: engine_error\ndata: ${JSON.stringify({ error: err.message })}\n\n`
-                );
+                try {
+                  session.res.write(
+                    `event: engine_error\ndata: ${JSON.stringify({ error: err.message })}\n\n`
+                  );
+                } catch {
+                  // Ignore write error on closed response
+                }
               }
               stopSession(sessionId);
             });
@@ -337,8 +349,12 @@ export function localUsiDevPlugin() {
               sendJson(res, 404, { ok: false, error: 'Session not active' });
               return;
             }
-            if (command && session.proc.stdin.writable) {
-              session.proc.stdin.write(`${command}\n`);
+            if (command && !session.proc.stdin.destroyed && session.proc.stdin.writable) {
+              try {
+                session.proc.stdin.write(`${command}\n`);
+              } catch {
+                stopSession(sessionId);
+              }
             }
             sendJson(res, 200, { ok: true });
             return;
