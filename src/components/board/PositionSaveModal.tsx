@@ -22,7 +22,7 @@ import type { KifuRecord } from '../../types/kifuRecord';
 import type { QuizChoice, TacticalQuizCard, TacticalQuizType } from '../../types/quiz';
 import type { Color, MultiPvCandidate } from '../../types/shogi';
 import { TsumegoProblem } from '../../types/tsumego';
-import { ShogiBoard } from '../../utils/shogiBoard';
+import { ShogiBoard } from '../../utils/shogiJsHelper';
 import { getAllStrictLegalMoves } from '../../utils/shogiRules';
 import { formatUsiToJapanese } from '../../utils/usiFormatter';
 import {

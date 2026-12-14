@@ -10,7 +10,7 @@
 
 import { Color } from '../types/shogi';
 import { EngineSearchResult } from '../engine/types';
-import { ShogiBoard } from './shogiBoard';
+import { ShogiBoard } from './shogiJsHelper';
 import {
   findKing,
   getAllStrictLegalMoves,

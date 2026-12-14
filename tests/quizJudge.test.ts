@@ -6,7 +6,7 @@ import {
   hintPenaltyFor,
 } from '../src/utils/quizJudge';
 import { TacticalQuizCard } from '../src/types/quiz';
-import { INITIAL_HIRATE_SFEN } from '../src/utils/shogiBoard';
+import { INITIAL_HIRATE_SFEN } from '../src/utils/shogiJsHelper';
 
 describe('quizJudge helpers', () => {
   const sampleCard: TacticalQuizCard = {

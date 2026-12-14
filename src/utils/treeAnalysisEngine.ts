@@ -8,7 +8,7 @@
 
 import { KifuTreeNode, MergedKifuTree } from '../types/tree';
 import { Color, MoveEvaluation, ShogiMove } from '../types/shogi';
-import { ShogiBoard } from './shogiBoard';
+import { ShogiBoard } from './shogiJsHelper';
 import { formatShogiMove, parseUsiMove } from './shogiRules';
 import { EngineSearchResult } from '../engine/types';
 

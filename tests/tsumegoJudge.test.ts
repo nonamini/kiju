@@ -8,7 +8,7 @@ import {
   clearTsumegoStorage,
 } from '../src/utils/tsumegoStorage';
 import { judgeTsumegoMove } from '../src/utils/tsumegoJudge';
-import { ShogiBoard } from '../src/utils/shogiBoard';
+import { ShogiBoard } from '../src/utils/shogiJsHelper';
 import { PRESET_TSUMEGO_SEEDS } from '../src/utils/tsumegoSeeds';
 import { parseUsiMove, getAllStrictLegalMoves } from '../src/utils/shogiRules';
 import { TsumegoProblem } from '../src/types/tsumego';

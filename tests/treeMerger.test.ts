@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { parseKif } from '../src/utils/kifParser';
-import { INITIAL_HIRATE_SFEN, ShogiBoard } from '../src/utils/shogiBoard';
+import { INITIAL_HIRATE_SFEN, ShogiBoard } from '../src/utils/shogiJsHelper';
 import { mergeGamesIntoTree } from '../src/utils/treeMerger';
 
 const FIXTURES_DIR = path.resolve(__dirname, 'fixtures/sample_kifs');

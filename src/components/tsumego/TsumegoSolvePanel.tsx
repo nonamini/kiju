@@ -24,7 +24,7 @@ import {
   PieceBase,
   SFEN_BASE_TO_KIND,
 } from '../../utils/positionEditor';
-import { ShogiBoard } from '../../utils/shogiBoard';
+import { ShogiBoard } from '../../utils/shogiJsHelper';
 import {
   TargetSquare,
   getStrictLegalDropsForPiece,

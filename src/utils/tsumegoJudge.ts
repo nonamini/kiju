@@ -15,7 +15,7 @@
 
 import { Color, Square } from '../types/shogi';
 import { TsumegoProblem } from '../types/tsumego';
-import { ShogiBoard } from './shogiBoard';
+import { ShogiBoard } from './shogiJsHelper';
 import {
   LegalUsiMove,
   findKing,

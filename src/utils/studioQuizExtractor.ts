@@ -7,7 +7,7 @@
 
 import { TacticalQuizCard, QuizChoice } from '../types/quiz';
 import { Color, MoveEvaluation, PieceType, ShogiMove } from '../types/shogi';
-import { ShogiBoard, INITIAL_HIRATE_SFEN } from './shogiBoard';
+import { ShogiBoard, INITIAL_HIRATE_SFEN } from './shogiJsHelper';
 import { getAllStrictLegalMoves } from './shogiRules';
 import {
   clearDeletedQuizId,

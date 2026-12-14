@@ -8,7 +8,7 @@ import { JKFPlayer } from 'json-kifu-format';
 import type { KifuRecord } from '../types/kifuRecord';
 import type { Color } from '../types/shogi';
 import type { TsumegoProblem } from '../types/tsumego';
-import { ShogiBoard } from './shogiBoard';
+import { ShogiBoard } from './shogiJsHelper';
 import {
   getAllStrictLegalMoves,
   isKingInCheck,

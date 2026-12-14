@@ -14,7 +14,7 @@ import {
   TurningPointType,
 } from '../types/quiz';
 import { ShogiMove, Square } from '../types/shogi';
-import { INITIAL_HIRATE_SFEN, ShogiBoard } from './shogiBoard';
+import { INITIAL_HIRATE_SFEN, ShogiBoard } from './shogiJsHelper';
 import { getAllStrictLegalMoves, parseUsiMove } from './shogiRules';
 
 /**

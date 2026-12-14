@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ShogiBoard } from '../src/utils/shogiBoard';
+import { ShogiBoard } from '../src/utils/shogiJsHelper';
 import {
   checkPromotion,
   createInteractiveMove,
