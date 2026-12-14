@@ -4,12 +4,13 @@
  * Strictly TypeScript strict typed without any (Rule 2).
  */
 
-import { Shogi } from 'shogi.js';
 import type { TacticalQuizCard } from '../types/quiz';
-import type { Square } from '../types/shogi';
-import { ShogiBoard } from './shogiBoard';
-import { parseUsiMove } from './shogiRules';
-import { formatUsiToJapanese } from './usiFormatter';
+import {
+  applyUsiMovesToShogi,
+  applyUsiMoveToShogi,
+  createShogiFromSfen,
+  formatUsiMoveOnShogi,
+} from './shogiJsHelper';
 
 export interface FormattedUsiStep {
   usi: string;
@@ -28,18 +29,7 @@ export function resolveQuizPositionSfen(
   card: Pick<TacticalQuizCard, 'startSfen' | 'usiMovesToPosition'>
 ): string {
   try {
-    const board = ShogiBoard.fromSfen(card.startSfen);
-    let prevTo: Square | undefined;
-    for (let i = 0; i < card.usiMovesToPosition.length; i++) {
-      const usi = card.usiMovesToPosition[i];
-      if (!usi) continue;
-      const parsed = parseUsiMove(usi, board, i + 1, board.getTurn(), prevTo);
-      if (parsed) {
-        board.applyMove(parsed);
-        prevTo = parsed.to;
-      }
-    }
-    return board.toSfen();
+    return applyUsiMovesToShogi(card.startSfen, card.usiMovesToPosition).toSFENString();
   } catch {
     return card.startSfen;
   }
@@ -54,11 +44,8 @@ export function formatQuizBestMoveJapanese(
 ): string {
   if (!card.bestMove) return '';
   try {
-    const sfen = resolveQuizPositionSfen(card);
-    const shogi = new Shogi();
-    shogi.initializeFromSFENString(sfen);
-    const turnColor: 0 | 1 = card.sideToMove === 'w' ? 1 : 0;
-    return formatUsiToJapanese(card.bestMove, turnColor, shogi) || card.bestMove;
+    const shogi = applyUsiMovesToShogi(card.startSfen, card.usiMovesToPosition);
+    return formatUsiMoveOnShogi(shogi, card.bestMove) || card.bestMove;
   } catch {
     return card.bestMove;
   }
@@ -77,33 +64,27 @@ export function formatUsiLineFromSfen(
   if (!baseSfen || usiLine.length === 0) return steps;
 
   try {
-    const board = ShogiBoard.fromSfen(baseSfen);
-    let prevTo: Square | undefined;
+    const shogi = createShogiFromSfen(baseSfen);
 
     for (let i = 0; i < usiLine.length && steps.length < maxPlies; i++) {
       const usi = usiLine[i];
       if (!usi) break;
-      const curSfen = board.toSfen();
-      const turn = board.getTurn();
-      const turnColor: 0 | 1 = turn === 'w' ? 1 : 0;
+      const label = formatUsiMoveOnShogi(shogi, usi) || usi;
 
-      const shogi = new Shogi();
-      shogi.initializeFromSFENString(curSfen);
-      const label = formatUsiToJapanese(usi, turnColor, shogi) || usi;
+      const isDrop = usi[1] === '*';
+      const toX = Number(usi[2]);
+      const toY = (usi.charCodeAt(3) - 96) || 0;
+      const from = !isDrop ? { x: Number(usi[0]), y: usi.charCodeAt(1) - 96 } : undefined;
 
-      const parsed = parseUsiMove(usi, board, i + 1, turn, prevTo);
-      if (!parsed) break;
-
-      board.applyMove(parsed);
-      prevTo = parsed.to;
+      if (!applyUsiMoveToShogi(shogi, usi)) break;
 
       steps.push({
         usi,
         label,
-        sfenAfter: board.toSfen(),
+        sfenAfter: shogi.toSFENString(),
         lastMove: {
-          from: parsed.from ? { x: parsed.from.file, y: parsed.from.rank } : undefined,
-          to: { x: parsed.to.file, y: parsed.to.rank },
+          from,
+          to: { x: toX, y: toY },
         },
       });
     }
