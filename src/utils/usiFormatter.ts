@@ -222,7 +222,7 @@ export function cleanJkfFalsyPromotions(moves: Array<Record<string, unknown>>): 
         }
       | undefined;
 
-    if (move && move.promote === false) {
+    if (move && typeof move.promote === 'boolean') {
       const color = move.color ?? 0;
       const fromY = move.from?.y;
       const toY = move.to?.y;
@@ -233,7 +233,7 @@ export function cleanJkfFalsyPromotions(moves: Array<Record<string, unknown>>): 
       }
 
       // If move does not touch enemy promotion zone, it can never be promoted,
-      // so promote MUST NOT be false (it must be undefined to avoid "不成" display).
+      // so promote MUST be undefined (avoids spurious "不成" or illegal "成" display).
       if (!touchesEnemyZone) {
         delete move.promote;
       }

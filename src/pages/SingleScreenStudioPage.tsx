@@ -11,6 +11,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
+import { createJkfPlayerFromTactic } from '../utils/tacticsJkfConverter';
 import {
   buildGuidedSparringConfig,
   resolveGuidedAiMove,
@@ -5225,6 +5226,13 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
       if (!newPlayer && targetGame.rawKif) {
         newPlayer = JKFPlayer.parseKIF(targetGame.rawKif);
+      }
+      if (!newPlayer && targetGame.id.startsWith('tactic_game_')) {
+        const tacticId = targetGame.id.replace(/^tactic_game_/, '');
+        const tactic = loadTacticsItems().find((tItem) => tItem.id === tacticId);
+        if (tactic) {
+          newPlayer = createJkfPlayerFromTactic(tactic);
+        }
       }
       if (!newPlayer) {
         throw new Error(`Unable to build JKFPlayer for game ${targetGame.id}`);

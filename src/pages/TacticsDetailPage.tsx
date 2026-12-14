@@ -71,8 +71,26 @@ export const TacticsDetailPage: React.FC = () => {
   useEffect(() => {
     if (!id) return;
     const loadLocal = () => {
-      const found = getTacticsItemById(id);
+      let found = getTacticsItemById(id);
       if (found) {
+        if (!found.jkfJson && (!found.moves || found.moves.length === 0)) {
+          const matchingRec = loadKifuRecords().find(
+            (r) =>
+              !r.deletedAt &&
+              r.jkfJson &&
+              r.jkfJson !== '{}' &&
+              (r.id === `tactic_game_${found!.id}` ||
+                (r.gameKind === 'joseki' && r.title === found!.title))
+          );
+          if (matchingRec) {
+            found = {
+              ...found,
+              jkfJson: matchingRec.jkfJson,
+              updatedAt: new Date().toISOString(),
+            };
+            saveTacticsItem(found);
+          }
+        }
         setItem(found);
         setEditTitle(found.title);
         setEditHierarchyGroup(found.hierarchyGroup || '');

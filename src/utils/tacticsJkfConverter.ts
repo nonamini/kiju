@@ -188,7 +188,7 @@ export function createJkfPlayerFromTactic(item: TacticsNoteItem): JKFPlayer {
           from: parsed.from ? { x: parsed.from.x, y: parsed.from.y } : undefined,
           to: { x: parsed.to.x, y: parsed.to.y },
           piece: parsed.piece,
-          promote: parsed.promote,
+          promote: parsed.promote ? true : undefined,
         });
       } catch (err) {
         console.warn('[tacticsJkfConverter] Failed to apply mainline move:', usi, err);
@@ -237,7 +237,7 @@ export function createJkfPlayerFromTactic(item: TacticsNoteItem): JKFPlayer {
               from: parsed.from ? { x: parsed.from.x, y: parsed.from.y } : undefined,
               to: { x: parsed.to.x, y: parsed.to.y },
               piece: parsed.piece,
-              promote: parsed.promote,
+              promote: parsed.promote ? true : undefined,
             });
           } catch (err) {
             console.warn('[tacticsJkfConverter] Failed to apply branch move:', usi, err);
@@ -257,7 +257,10 @@ export function createJkfPlayerFromTactic(item: TacticsNoteItem): JKFPlayer {
     }
   }
 
-  // Rewind to initial ply 0
+  // Clean any spurious promotion flags and rewind to initial ply 0
+  if (Array.isArray(player.kifu.moves)) {
+    cleanJkfFalsyPromotions(player.kifu.moves as unknown as Array<Record<string, unknown>>);
+  }
   player.goto(0);
   return player;
 }
