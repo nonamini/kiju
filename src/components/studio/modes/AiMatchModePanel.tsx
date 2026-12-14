@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import type { GuidedStopOffset } from '../../../utils/guidedSparring';
 import { useTranslation } from 'react-i18next';
 import {
   EngineId,
@@ -62,6 +63,11 @@ export interface AiMatchSetupProps {
   onChangeHintLimit: (limit: number) => void;
   onToggleStartWithZenMode: (checked: boolean) => void;
   onToggleShowLiveEvalBar: (checked: boolean) => void;
+  guidedTacticOptions?: Array<{ id: string; title: string; moveCount: number }>;
+  guidedTacticId?: string;
+  guidedStopOffset?: GuidedStopOffset;
+  onChangeGuidedTacticId?: (id: string) => void;
+  onChangeGuidedStopOffset?: (offset: GuidedStopOffset) => void;
   onStartMatch: (origin: 'new' | 'resume') => void;
 }
 
@@ -95,6 +101,11 @@ export interface AiMatchHudProps {
   onResignMatch: () => void;
   onExitMatch: () => void;
   onRequestDiscardMatch?: () => void;
+  guidedStatus?: {
+    tacticTitle: string;
+    isGuidedActive: boolean;
+    remainingGuidedPlies: number;
+  } | null;
 }
 
 export interface AiMatchModePanelProps {
@@ -361,6 +372,55 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
               )}
             </div>
           </div>
+
+          {/* Guided Sparring (Issue #111) */}
+          {setupProps.matchStartOrigin === 'new' &&
+            setupProps.guidedTacticOptions &&
+            setupProps.guidedTacticOptions.length > 0 && (
+              <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+                <label className="text-[11px] font-semibold text-slate-400">
+                  {t('studio.match.guided_title')}
+                </label>
+                <select
+                  value={setupProps.guidedTacticId ?? ''}
+                  onChange={(e) => setupProps.onChangeGuidedTacticId?.(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
+                >
+                  <option value="">{t('studio.match.guided_none')}</option>
+                  {setupProps.guidedTacticOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.title} ({opt.moveCount})
+                    </option>
+                  ))}
+                </select>
+                {setupProps.guidedTacticId && (
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className="text-[10px] text-slate-400">
+                      {t('studio.match.guided_stop_offset_label')}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {([0, 1, 2] as GuidedStopOffset[]).map((offset) => {
+                        const active = (setupProps.guidedStopOffset ?? 0) === offset;
+                        return (
+                          <button
+                            key={offset}
+                            type="button"
+                            onClick={() => setupProps.onChangeGuidedStopOffset?.(offset)}
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition cursor-pointer ${
+                              active
+                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                                : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200'
+                            }`}
+                          >
+                            {t(`studio.match.guided_stop_${offset}`)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
           {/* AI Think Time */}
           <div className="space-y-1.5">
@@ -684,6 +744,26 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
               </span>
             )}
           </div>
+
+          {/* Guided Sparring Status Badge (Issue #111) */}
+          {hudProps.guidedStatus && (
+            <div
+              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
+                hudProps.guidedStatus.isGuidedActive
+                  ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                  : 'bg-slate-800/70 border-slate-700 text-slate-300'
+              }`}
+            >
+              {hudProps.guidedStatus.isGuidedActive
+                ? t('studio.match.guided_status_active', {
+                    title: hudProps.guidedStatus.tacticTitle,
+                    count: hudProps.guidedStatus.remainingGuidedPlies,
+                  })
+                : t('studio.match.guided_status_free', {
+                    title: hudProps.guidedStatus.tacticTitle,
+                  })}
+            </div>
+          )}
 
           {/* Active P2P Connection Controls (#33) */}
           {hudProps.p2pSession && (

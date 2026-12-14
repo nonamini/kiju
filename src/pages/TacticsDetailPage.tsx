@@ -265,6 +265,19 @@ export const TacticsDetailPage: React.FC = () => {
               <span className="hidden sm:inline">{t('tactics.share_btn', '共有')}</span>
             </button>
 
+            {/* Guided Sparring Button (Issue #111) */}
+            {((item.moves && item.moves.length > 0) || Boolean(item.jkfJson)) && (
+              <button
+                onClick={() =>
+                  navigate(`/studio?mode=match&guidedTacticId=${encodeURIComponent(item.id)}`)
+                }
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shadow cursor-pointer"
+              >
+                <span>🎯</span>
+                <span className="hidden sm:inline">{t('tactics.guided_sparring')}</span>
+              </button>
+            )}
+
             {/* Studio Link Button */}
             <button
               onClick={() => handleOpenInStudio(item)}
