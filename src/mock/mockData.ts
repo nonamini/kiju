@@ -1,5 +1,5 @@
 import { MergedKifuTree, SRSReviewCard, MatchRecord, TacticalQuizCard, WeaknessPosition, OverallMasterySummary } from '../types';
-import { INITIAL_HIRATE_SFEN } from '../utils/shogiBoard';
+import { HIRATE_SFEN } from '../utils/positionEditor';
 
 export const mockTree: MergedKifuTree = {
   openingId: 'kakugawari',
@@ -483,7 +483,7 @@ export const mockQuizCards: TacticalQuizCard[] = [
     turningPointType: 'equal_to_lead',
     evalSwing: 380,
     ply: 9,
-    startSfen: INITIAL_HIRATE_SFEN,
+    startSfen: HIRATE_SFEN,
     // Kakugawari: 1.▲7六歩 2.△8四歩 3.▲2六歩 4.△8五歩 5.▲7八金 6.△3四歩 7.▲8八角成 8.△同銀 9.▲4五角
     usiMovesToPosition: ['7g7f', '8c8d', '2g2f', '8d8e', '7i7h', '3c3d', '8h2b+', '3a2b', 'B*4e'],
     sideToMove: 'w',
@@ -516,7 +516,7 @@ export const mockQuizCards: TacticalQuizCard[] = [
     turningPointType: 'reversal',
     evalSwing: 2500,
     ply: 14,
-    startSfen: INITIAL_HIRATE_SFEN,
+    startSfen: HIRATE_SFEN,
     // 1.▲7六歩 2.△3四歩 3.▲2六歩 4.△4四歩 5.▲2五歩 6.△4二銀 7.▲2四歩 8.△同歩 9.▲同飛 10.△2三歩 11.▲2八飛 12.△3二金 13.▲2四歩 14.△同歩
     usiMovesToPosition: [
       '7g7f', '3c3d', '2g2f', '4c4d', '2f2e', '3a4b', '2e2d', '2c2d', '2h2d',

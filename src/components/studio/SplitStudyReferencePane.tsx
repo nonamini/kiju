@@ -12,8 +12,12 @@ import { getSafeStorage } from '../../utils/matchHistoryStorage';
 import { loadTacticsItems } from '../../utils/tacticsStorage';
 import { TacticsBranch, TacticsNoteItem } from '../../types/tacticsNote';
 import { Shogi } from 'shogi.js';
-import { ShogiBoard } from '../../utils/shogiBoard';
-import { parseUsiMove } from '../../utils/shogiRules';
+import { HIRATE_SFEN } from '../../utils/positionEditor';
+import {
+  applyUsiMovesToShogi,
+  createShogiFromSfen,
+  formatUsiMoveOnShogi,
+} from '../../utils/shogiJsHelper';
 import { StudioShogiBoardView } from '../board/StudioShogiBoardView';
 import { JKFPlayer } from 'json-kifu-format';
 import { toEmbeddableReferenceUrl } from '../../utils/referenceEmbedUrl';
@@ -285,47 +289,21 @@ export const SplitStudyReferencePane: React.FC<SplitStudyReferencePaneProps> = (
     setTacticPly(selectedTactic?.moves?.length ?? 0);
   }, [selectedTactic?.id]);
 
-  const tacticMiniBoard = useMemo<ShogiBoard | null>(() => {
+  const tacticMiniShogi = useMemo<Shogi | null>(() => {
     if (!selectedTactic) return null;
     if (!activeSfen && (!activeMoves || activeMoves.length === 0)) {
       return null;
     }
     try {
-      const board = activeSfen
-        ? ShogiBoard.fromSfen(activeSfen)
-        : new ShogiBoard();
-      if (activeMoves && activeMoves.length > 0) {
-        const limit = Math.min(tacticPly, activeMoves.length);
-        for (let i = 0; i < limit; i++) {
-          const usi = activeMoves[i];
-          if (!usi) continue;
-          const parsed = parseUsiMove(
-            usi,
-            board,
-            board.getPly() + 1,
-            board.getTurn()
-          );
-          if (parsed) {
-            board.applyMove(parsed);
-          }
-        }
-      }
-      return board;
+      const limit = activeMoves ? Math.min(tacticPly, activeMoves.length) : 0;
+      return applyUsiMovesToShogi(
+        activeSfen || HIRATE_SFEN,
+        activeMoves ? activeMoves.slice(0, limit) : []
+      );
     } catch {
       return null;
     }
   }, [selectedTactic, activeSfen, activeMoves, tacticPly]);
-
-  const tacticMiniShogi = useMemo<Shogi | null>(() => {
-    if (!tacticMiniBoard) return null;
-    try {
-      const s = new Shogi();
-      s.initializeFromSFENString(tacticMiniBoard.toSfen());
-      return s;
-    } catch {
-      return null;
-    }
-  }, [tacticMiniBoard]);
 
   const currentMoveComment = useMemo(() => {
     if (!activeMoveComments) return null;
@@ -386,10 +364,10 @@ export const SplitStudyReferencePane: React.FC<SplitStudyReferencePaneProps> = (
     () => loadBookProfiles()[0]?.id ?? ''
   );
 
-  const currentBookBoard = useMemo<ShogiBoard | null>(() => {
+  const currentBookShogi = useMemo<Shogi | null>(() => {
     if (!currentSfen) return null;
     try {
-      return ShogiBoard.fromSfen(currentSfen);
+      return createShogiFromSfen(currentSfen);
     } catch {
       return null;
     }
@@ -861,13 +839,8 @@ export const SplitStudyReferencePane: React.FC<SplitStudyReferencePaneProps> = (
                         {(() => {
                           const curNextUsi = activeMoves?.[tacticPly];
                           const curNextLabel =
-                            curNextUsi && tacticMiniBoard
-                              ? parseUsiMove(
-                                  curNextUsi,
-                                  tacticMiniBoard,
-                                  tacticMiniBoard.getPly() + 1,
-                                  tacticMiniBoard.getTurn()
-                                )?.kifString ?? curNextUsi
+                            curNextUsi && tacticMiniShogi
+                              ? formatUsiMoveOnShogi(tacticMiniShogi, curNextUsi) || curNextUsi
                               : null;
                           if (curNextLabel && activeMoves) {
                             return (
@@ -891,13 +864,8 @@ export const SplitStudyReferencePane: React.FC<SplitStudyReferencePaneProps> = (
                         {branchesAtCurrentPly.map((line) => {
                           const nextUsi = line.moves[tacticPly];
                           const nextMoveLabel =
-                            nextUsi && tacticMiniBoard
-                              ? parseUsiMove(
-                                  nextUsi,
-                                  tacticMiniBoard,
-                                  tacticMiniBoard.getPly() + 1,
-                                  tacticMiniBoard.getTurn()
-                                )?.kifString ?? nextUsi
+                            nextUsi && tacticMiniShogi
+                              ? formatUsiMoveOnShogi(tacticMiniShogi, nextUsi) || nextUsi
                               : nextUsi ?? '';
                           return (
                             <button
@@ -1043,13 +1011,8 @@ export const SplitStudyReferencePane: React.FC<SplitStudyReferencePaneProps> = (
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono">
                   {currentBookMoves.map((entry, idx) => {
-                    const moveLabel = currentBookBoard
-                      ? parseUsiMove(
-                          entry.bestMove,
-                          currentBookBoard,
-                          currentBookBoard.getPly() + 1,
-                          currentBookBoard.getTurn()
-                        )?.kifString ?? entry.bestMove
+                    const moveLabel = currentBookShogi
+                      ? formatUsiMoveOnShogi(currentBookShogi, entry.bestMove) || entry.bestMove
                       : entry.bestMove;
                     return (
                       <tr
