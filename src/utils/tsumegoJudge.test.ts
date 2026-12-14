@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { TsumegoProblem } from '../types/tsumego';
-import { ShogiBoard } from './shogiBoard';
+import { ShogiBoard } from './shogiJsHelper';
 import { judgeTsumegoMove } from './tsumegoJudge';
 
 function makeProblem(partial: Partial<TsumegoProblem> & Pick<TsumegoProblem, 'startSfen' | 'moveLimit' | 'solutionPv'>): TsumegoProblem {

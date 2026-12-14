@@ -7,7 +7,7 @@
 
 import { ShogiMove } from '../types/shogi';
 import { KifuTreeNode, MergedKifuTree } from '../types/tree';
-import { ShogiBoard } from './shogiBoard';
+import { ShogiBoard } from './shogiJsHelper';
 
 export interface MoveValidationResult {
   isValid: boolean;

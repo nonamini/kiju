@@ -229,7 +229,7 @@ import {
   getStrictLegalMovesForSquare,
   getStrictLegalDropsForPiece,
 } from '../utils/shogiRules';
-import { ShogiBoard } from '../utils/shogiBoard';
+import { ShogiBoard } from '../utils/shogiJsHelper';
 import { saveTraceSession, TraceSessionStats } from '../utils/traceHistoryStorage';
 import {
   TraceAiBestLine,

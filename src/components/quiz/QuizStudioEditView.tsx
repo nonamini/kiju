@@ -43,7 +43,7 @@ import {
   formatUsiLineFromSfen,
   resolveQuizPositionSfen,
 } from '../../utils/quizMoveFormatter';
-import { ShogiBoard } from '../../utils/shogiBoard';
+import { ShogiBoard } from '../../utils/shogiJsHelper';
 import {
   checkPromotion,
   createInteractiveMove,

@@ -7,7 +7,7 @@
 
 import { KifuTreeNode, MergedKifuTree } from '../types/tree';
 import { ShogiMove } from '../types/shogi';
-import { ShogiBoard } from './shogiBoard';
+import { ShogiBoard } from './shogiJsHelper';
 
 /**
  * Derives the default mainline path from root nodes to the deepest mainline leaf.

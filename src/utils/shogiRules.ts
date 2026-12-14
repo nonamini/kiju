@@ -6,7 +6,7 @@
  */
 
 import { Color, PieceType, ShogiMove, Square } from '../types/shogi';
-import { BoardPiece, ShogiBoard } from './shogiBoard';
+import { BoardPiece, ShogiBoard } from './shogiJsHelper';
 
 export const RAW_PROMOTABLE_KINDS = new Set(['FU', 'KY', 'KE', 'GI', 'KA', 'HI']);
 export const PROMOTED_KINDS = new Set(['TO', 'NY', 'NK', 'NG', 'UM', 'RY']);

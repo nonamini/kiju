@@ -11,7 +11,7 @@ import {
 } from '../src/utils/matchHistoryStorage';
 import { MatchRecord } from '../src/types/match';
 import { mergeGamesIntoTree } from '../src/utils/treeMerger';
-import { ShogiBoard } from '../src/utils/shogiBoard';
+import { ShogiBoard } from '../src/utils/shogiJsHelper';
 import { createInteractiveMove } from '../src/utils/shogiRules';
 
 describe('matchHistoryStorage', () => {

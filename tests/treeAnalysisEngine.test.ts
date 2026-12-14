@@ -8,7 +8,7 @@ import {
   formatBestMoveKifString,
 } from '../src/utils/treeAnalysisEngine';
 import { mockTree } from '../src/mock/mockData';
-import { ShogiBoard } from '../src/utils/shogiBoard';
+import { ShogiBoard } from '../src/utils/shogiJsHelper';
 import { EngineSearchResult } from '../src/engine/types';
 
 describe('treeAnalysisEngine unit tests', () => {

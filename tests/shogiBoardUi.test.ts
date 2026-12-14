@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { ShogiBoard } from '../src/utils/shogiBoard';
+import { ShogiBoard } from '../src/utils/shogiJsHelper';
 import { ShogiMove } from '../src/types/shogi';
 
 describe('ShogiBoard State & Logic', () => {

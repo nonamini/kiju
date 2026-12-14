@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ShogiMove } from '../src/types/shogi';
-import { ShogiBoard } from '../src/utils/shogiBoard';
+import { ShogiBoard } from '../src/utils/shogiJsHelper';
 import {
   calculateHintPenalty,
   getAnswerHint,
