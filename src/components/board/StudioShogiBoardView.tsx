@@ -166,6 +166,8 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
     </g>
   );
 
+  const spriteDefId = `piece-sprite-${React.useId().replace(/:/g, '')}`;
+
   return (
     <div className={`relative flex items-center justify-center w-full h-full select-none ${className}`}>
       <svg
@@ -173,6 +175,17 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full max-w-full max-h-full block drop-shadow-2xl rounded-sm"
       >
+        <defs>
+          <image
+            id={spriteDefId}
+            href={spriteSheetHref}
+            xlinkHref={spriteSheetHref}
+            x="0"
+            y="0"
+            width="280"
+            height="148"
+          />
+        </defs>
         <defs>
           {vectorPalette && (
             <linearGradient id={boardGradId} x1="0" y1="0" x2="0" y2="1">
@@ -411,14 +424,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
                   height={pieceRenderH}
                   viewBox={`${col * 35} ${row * 37} 35 37`}
                 >
-                  <image
-                    href={spriteSheetHref}
-                    xlinkHref={spriteSheetHref}
-                    x="0"
-                    y="0"
-                    width="280"
-                    height="148"
-                  />
+                  <use href={`#${spriteDefId}`} xlinkHref={`#${spriteDefId}`} />
                 </svg>
               </g>
             );
