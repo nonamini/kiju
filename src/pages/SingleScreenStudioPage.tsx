@@ -936,7 +936,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     // Guided Sparring (Issue #111): follow tactic note line before free play
     const guidedResolution = resolveGuidedAiMove(
       activeGuidedConfig,
-      matchMovesList.map((m) => m.moveText),
+      extractUsiMovesFromJkf(player.kifu).slice(0, currentPly),
       currentPly
     );
     if (guidedResolution.isGuidedActive && guidedResolution.moveUsi) {
@@ -9078,7 +9078,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                         ? (() => {
                             const res = resolveGuidedAiMove(
                               activeGuidedConfig,
-                              matchMovesList.map((m) => m.moveText),
+                              extractUsiMovesFromJkf(player.kifu).slice(0, currentPly),
                               currentPly
                             );
                             return {
