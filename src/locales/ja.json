@@ -30,6 +30,12 @@
     "first_branch": "新しい定跡ルート「{{move}}」を棋樹に追加しました",
     "full_match": "{{matchedPly}}手目まで既存棋樹（{{games}}局）と一致しました"
   },
+  "tactic_overlay": {
+    "badge": "定跡ノート一致",
+    "open_btn": "ノートを開く",
+    "more_count": "+他{{count}}件",
+    "dismiss": "閉じる"
+  },
   "common": {
     "language": "言語",
     "ja": "日本語",
