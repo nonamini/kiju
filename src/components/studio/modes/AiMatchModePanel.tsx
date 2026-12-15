@@ -357,11 +357,19 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
               }}
               className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer disabled:opacity-50"
             >
-              {setupProps.sparringProfiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.isBuiltin ? t(`ai_sparring.preset_${p.id}`, { defaultValue: p.name }) : p.name}
-                </option>
-              ))}
+              {setupProps.sparringProfiles.map((p) => {
+                const rival = RIVAL_AI_TARGETS.find((r) => r.id === p.id);
+                const label = rival
+                  ? t(rival.nameKey)
+                  : p.isBuiltin
+                    ? t(`ai_sparring.preset_${p.id}`, { defaultValue: p.name })
+                    : p.name;
+                return (
+                  <option key={p.id} value={p.id}>
+                    {label}
+                  </option>
+                );
+              })}
             </select>
             <div className="text-[10px] text-slate-400 flex flex-wrap gap-x-2">
               <span>MultiPV={setupProps.activeSparringProfile.multiPvCount}</span>

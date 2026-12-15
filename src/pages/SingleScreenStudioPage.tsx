@@ -19,6 +19,7 @@ import {
   type GuidedStopOffset,
 } from '../utils/guidedSparring';
 import {
+  getRivalSignatureBookMoves,
   isRivalAiProfileId,
   loadRivalConquests,
   recordRivalMatchResult,
@@ -1014,10 +1015,16 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
         const turnColor: 0 | 1 = player.shogi.turn === 1 ? 1 : 0;
         const candidates = res.evaluation?.candidates ?? [];
-        const bookMoves = extractBookMovesFromTactics(
+        const tacticBookMoves = extractBookMovesFromTactics(
           sfen,
           activeSparringProfile.assignedTacticIds
         );
+        const rivalBookMoves = getRivalSignatureBookMoves(
+          activeSparringProfile.id,
+          player.shogi,
+          currentPly
+        );
+        const bookMoves = Array.from(new Set([...rivalBookMoves, ...tacticBookMoves]));
         const selection = selectAiSparringMove({
           shogi: player.shogi,
           sfen,
