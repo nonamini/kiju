@@ -1,4 +1,12 @@
 {
+  "wanted_branches": {
+    "title": "手薄な分岐（指名手配）",
+    "subtitle": "自戦で指しているのにプロ棋譜が0局の変化です。お手本棋譜を取り込んで研究を充実させましょう。",
+    "ply_move": "{{ply}}手目 {{move}}",
+    "self_count": "自戦 {{count}}局 / プロ 0局",
+    "import_btn": "棋譜を取り込む",
+    "open_sample_btn": "自戦を確認"
+  },
   "branch_mastery": {
     "title": "棋樹の成長",
     "stage_seedling": "種まき",
