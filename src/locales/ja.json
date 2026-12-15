@@ -1,4 +1,16 @@
 {
+  "branch_mastery": {
+    "title": "棋樹の成長",
+    "stage_seedling": "種まき",
+    "stage_sprout": "芽吹き",
+    "stage_sapling": "若木",
+    "stage_blooming": "開花",
+    "stage_grand_tree": "大樹",
+    "unverified": "未検証",
+    "tested": "テスト済",
+    "mastered": "習得済",
+    "summary_counts": "習得 {{mastered}} / テスト済 {{tested}} / 全{{total}}分岐"
+  },
   "process_awards": {
     "section_title": "この対局の成長ポイント",
     "research_depth_title": "研究ルート再現",

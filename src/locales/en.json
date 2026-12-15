@@ -1,4 +1,16 @@
 {
+  "branch_mastery": {
+    "title": "Kiju Tree Growth",
+    "stage_seedling": "Seedling",
+    "stage_sprout": "Sprout",
+    "stage_sapling": "Sapling",
+    "stage_blooming": "Blooming",
+    "stage_grand_tree": "Grand Tree",
+    "unverified": "Unverified",
+    "tested": "Tested",
+    "mastered": "Mastered",
+    "summary_counts": "Mastered {{mastered}} / Tested {{tested}} / {{total}} branches"
+  },
   "process_awards": {
     "section_title": "Process Highlights",
     "research_depth_title": "Opening Prep Executed",

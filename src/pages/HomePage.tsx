@@ -9,6 +9,12 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { TreeGrowthBanner } from '../components/home/TreeGrowthBanner';
+import {
+  computeTreeGrowthSummary,
+  loadBranchMasteryMap,
+} from '../utils/branchMastery';
+import { loadTacticsItems } from '../utils/tacticsStorage';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -790,8 +796,12 @@ export const HomePage: React.FC = () => {
           );
 
           const summaryStrip = (
-            <section
-              className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xl"
+            <>
+              <TreeGrowthBanner
+                summary={computeTreeGrowthSummary(loadTacticsItems(), loadBranchMasteryMap())}
+              />
+              <section
+                className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xl"
               aria-label={t('stats_page.title')}
             >
               <div className="grid grid-cols-3 gap-2 flex-1">
@@ -856,6 +866,7 @@ export const HomePage: React.FC = () => {
                 <span>→</span>
               </button>
             </section>
+            </>
           );
 
           const recentGamesCard = (

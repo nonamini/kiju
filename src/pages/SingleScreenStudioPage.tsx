@@ -11,6 +11,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
+import { recordBranchMatchOutcome } from '../utils/branchMastery';
 import { evaluateProcessAwards } from '../utils/processAwards';
 import { createJkfPlayerFromTactic } from '../utils/tacticsJkfConverter';
 import {
@@ -1322,6 +1323,21 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       ) {
         recordRivalMatchResult(activeSparringProfile.id, isVictory);
         setRivalConquests(loadRivalConquests());
+      }
+
+      if (activeGuidedConfig) {
+        const div = detectResearchDivergence(
+          extractUsiMovesFromJkf(player.kifu),
+          collectResearchMoveSources(loadTacticsItems(), loadKifuRecords()),
+          matchPlayerSide === 0
+        );
+        recordBranchMatchOutcome({
+          tacticId: activeGuidedConfig.tacticId,
+          tacticTitle: activeGuidedConfig.tacticTitle,
+          reproductionRatePct: div ? div.reproductionRatePct : 100,
+          didSurviveEvenOrWin:
+            isVictory || outcome === 'sanyata_draw' || outcome === 'impasse_draw',
+        });
       }
 
       const isPlayerSente = matchPlayerSide === 0;
