@@ -128,7 +128,7 @@ export function createJkfPlayerFromTactic(item: TacticsNoteItem): JKFPlayer {
   if (item.jkfJson) {
     try {
       const parsed = JSON.parse(item.jkfJson);
-      if (parsed && Array.isArray(parsed.moves) && parsed.moves.length > 0) {
+      if (parsed && Array.isArray(parsed.moves) && parsed.moves.length > 1) {
         cleanJkfFalsyPromotions(parsed.moves);
         if (item.moveComments && item.moveComments.length > 0) {
           for (const c of item.moveComments) {
@@ -188,7 +188,7 @@ export function createJkfPlayerFromTactic(item: TacticsNoteItem): JKFPlayer {
           from: parsed.from ? { x: parsed.from.x, y: parsed.from.y } : undefined,
           to: { x: parsed.to.x, y: parsed.to.y },
           piece: parsed.piece,
-          promote: parsed.promote,
+          promote: parsed.promote ? true : undefined,
         });
       } catch (err) {
         console.warn('[tacticsJkfConverter] Failed to apply mainline move:', usi, err);
@@ -237,7 +237,7 @@ export function createJkfPlayerFromTactic(item: TacticsNoteItem): JKFPlayer {
               from: parsed.from ? { x: parsed.from.x, y: parsed.from.y } : undefined,
               to: { x: parsed.to.x, y: parsed.to.y },
               piece: parsed.piece,
-              promote: parsed.promote,
+              promote: parsed.promote ? true : undefined,
             });
           } catch (err) {
             console.warn('[tacticsJkfConverter] Failed to apply branch move:', usi, err);
@@ -257,7 +257,11 @@ export function createJkfPlayerFromTactic(item: TacticsNoteItem): JKFPlayer {
     }
   }
 
-  // Rewind to initial ply 0
+  // Rewind to initial ply 0 BEFORE cleaning promotion flags so shogi.unmove
+  // properly unpromotes any promoted pieces, then return a clean JKFPlayer.
   player.goto(0);
-  return player;
+  if (Array.isArray(player.kifu.moves)) {
+    cleanJkfFalsyPromotions(player.kifu.moves as unknown as Array<Record<string, unknown>>);
+  }
+  return new JKFPlayer(player.kifu);
 }

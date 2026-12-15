@@ -71,8 +71,26 @@ export const TacticsDetailPage: React.FC = () => {
   useEffect(() => {
     if (!id) return;
     const loadLocal = () => {
-      const found = getTacticsItemById(id);
+      let found = getTacticsItemById(id);
       if (found) {
+        if (!found.jkfJson && (!found.moves || found.moves.length === 0)) {
+          const matchingRec = loadKifuRecords().find(
+            (r) =>
+              !r.deletedAt &&
+              r.jkfJson &&
+              r.jkfJson !== '{}' &&
+              (r.id === `tactic_game_${found!.id}` ||
+                (r.gameKind === 'joseki' && r.title === found!.title))
+          );
+          if (matchingRec) {
+            found = {
+              ...found,
+              jkfJson: matchingRec.jkfJson,
+              updatedAt: new Date().toISOString(),
+            };
+            saveTacticsItem(found);
+          }
+        }
         setItem(found);
         setEditTitle(found.title);
         setEditHierarchyGroup(found.hierarchyGroup || '');
@@ -200,9 +218,13 @@ export const TacticsDetailPage: React.FC = () => {
   };
 
   const handleOpenInStudio = (tacticItem: TacticsNoteItem) => {
-    // Convert tactic note into Studio game record and save to local studio games
+    // Convert tactic note into Studio game record and save to local studio games,
+    // but never overwrite an existing non-empty KifuRecord with a 0-move stub.
     const studioGame = createStudioGameFromTactic(tacticItem);
-    saveStudioGame(studioGame);
+    const existingRec = loadKifuRecords().find((r) => r.id === studioGame.id);
+    if (studioGame.totalPlies > 0 || !existingRec || existingRec.totalPlies === 0) {
+      saveStudioGame(studioGame);
+    }
     // Navigate to studio with target gameId
     navigate(`/studio?gameId=${encodeURIComponent(studioGame.id)}`);
   };
@@ -264,6 +286,19 @@ export const TacticsDetailPage: React.FC = () => {
               <span>🌐</span>
               <span className="hidden sm:inline">{t('tactics.share_btn', '共有')}</span>
             </button>
+
+            {/* Guided Sparring Button (Issue #111) */}
+            {((item.moves && item.moves.length > 0) || Boolean(item.jkfJson)) && (
+              <button
+                onClick={() =>
+                  navigate(`/studio?mode=match&guidedTacticId=${encodeURIComponent(item.id)}`)
+                }
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shadow cursor-pointer"
+              >
+                <span>🎯</span>
+                <span className="hidden sm:inline">{t('tactics.guided_sparring')}</span>
+              </button>
+            )}
 
             {/* Studio Link Button */}
             <button

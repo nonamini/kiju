@@ -104,7 +104,9 @@ export function applyUsiMoveToShogi(shogi: Shogi, usi: string): boolean {
     const fromY = parseUsiRank(clean[1] ?? '');
     const toX = Number(clean[2]);
     const toY = parseUsiRank(clean[3] ?? '');
-    const promote = clean[4] === '+';
+    const inPromotionZone =
+      shogi.turn === 0 ? fromY <= 3 || toY <= 3 : fromY >= 7 || toY >= 7;
+    const promote = clean[4] === '+' && inPromotionZone;
     if (!fromX || !fromY || !toX || !toY) return false;
     shogi.move(fromX, fromY, toX, toY, promote);
     return true;

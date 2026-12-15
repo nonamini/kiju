@@ -11,6 +11,13 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
+import { createJkfPlayerFromTactic } from '../utils/tacticsJkfConverter';
+import {
+  buildGuidedSparringConfig,
+  resolveGuidedAiMove,
+  type GuidedSparringConfig,
+  type GuidedStopOffset,
+} from '../utils/guidedSparring';
 import {
   BoardStage,
   StudioBoardSquare,
@@ -341,6 +348,23 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
   // Trigger state counter to force React re-render when player mutates internally
   const [version, setVersion] = useState(0);
+  const [guidedTacticId, setGuidedTacticId] = useState<string>(
+    () => searchParams.get('guidedTacticId') ?? ''
+  );
+  const [guidedStopOffset, setGuidedStopOffset] = useState<GuidedStopOffset>(0);
+  const [activeGuidedConfig, setActiveGuidedConfig] =
+    useState<GuidedSparringConfig | null>(null);
+
+  const guidedTacticOptions = useMemo(() => {
+    return loadTacticsItems()
+      .map((item) => {
+        const cfg = buildGuidedSparringConfig(item, 0);
+        return cfg
+          ? { id: item.id, title: item.title, moveCount: cfg.moves.length }
+          : null;
+      })
+      .filter((x): x is { id: string; title: string; moveCount: number } => x !== null);
+  }, []);
   const bumpVersion = () => setVersion((v) => v + 1);
 
   // Board settings & interactions
@@ -910,6 +934,28 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       engine.switchEngine(activeParticipant);
     }
 
+    // Guided Sparring (Issue #111): follow tactic note line before free play
+    const guidedResolution = resolveGuidedAiMove(
+      activeGuidedConfig,
+      extractUsiMovesFromJkf(player.kifu).slice(0, currentPly),
+      currentPly
+    );
+    if (guidedResolution.isGuidedActive && guidedResolution.moveUsi) {
+      let isSubscribed = true;
+      const guidedUsi = guidedResolution.moveUsi;
+      const timer = window.setTimeout(() => {
+        if (!isSubscribed || !isMatchActive) return;
+        const parsed = parseUsiMove(guidedUsi, player.shogi);
+        if (parsed) {
+          executeStudyMove(parsed.from, parsed.to, parsed.piece, parsed.promote);
+        }
+      }, 350);
+      return () => {
+        isSubscribed = false;
+        window.clearTimeout(timer);
+      };
+    }
+
     // Dynamic AI Think Time:
     // AI has smaller time scale scaled to its remaining game clock or matchAiThinkTime
     // 1. Check AI's remaining clock
@@ -1104,6 +1150,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     setP2pPendingUndoPly(null);
     setActiveMode('AI_MATCH');
     setIsMatchActive(true);
+    if (origin === 'new' && guidedTacticId) {
+      const targetTactic = loadTacticsItems().find((tItem) => tItem.id === guidedTacticId);
+      setActiveGuidedConfig(
+        targetTactic ? buildGuidedSparringConfig(targetTactic, guidedStopOffset) : null
+      );
+    } else {
+      setActiveGuidedConfig(null);
+    }
     setMobileActiveTab('board');
     bumpVersion();
   };
@@ -1179,6 +1233,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
 
     setIsMatchActive(true);
+    if (origin === 'new' && guidedTacticId) {
+      const targetTactic = loadTacticsItems().find((tItem) => tItem.id === guidedTacticId);
+      setActiveGuidedConfig(
+        targetTactic ? buildGuidedSparringConfig(targetTactic, guidedStopOffset) : null
+      );
+    } else {
+      setActiveGuidedConfig(null);
+    }
     aiCooldownRef.current = 0;
     setHintsUsedCount(0);
     setActiveHintMove(null);
@@ -5165,6 +5227,16 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       if (!newPlayer && targetGame.rawKif) {
         newPlayer = JKFPlayer.parseKIF(targetGame.rawKif);
       }
+      if ((!newPlayer || newPlayer.getMaxTesuu() === 0) && targetGame.id.startsWith('tactic_game_')) {
+        const tacticId = targetGame.id.replace(/^tactic_game_/, '');
+        const tactic = loadTacticsItems().find((tItem) => tItem.id === tacticId);
+        if (tactic) {
+          const fallbackPlayer = createJkfPlayerFromTactic(tactic);
+          if (!newPlayer || fallbackPlayer.getMaxTesuu() > 0) {
+            newPlayer = fallbackPlayer;
+          }
+        }
+      }
       if (!newPlayer) {
         throw new Error(`Unable to build JKFPlayer for game ${targetGame.id}`);
       }
@@ -8952,6 +9024,11 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       onChangeHintLimit: setHintLimit,
                       onToggleStartWithZenMode: setStartWithZenMode,
                       onToggleShowLiveEvalBar: setShowLiveEvalBar,
+                      guidedTacticOptions,
+                      guidedTacticId,
+                      guidedStopOffset,
+                      onChangeGuidedTacticId: setGuidedTacticId,
+                      onChangeGuidedStopOffset: setGuidedStopOffset,
                       onStartMatch: handleStartMatch,
                     }}
                     hudProps={{
@@ -9008,6 +9085,20 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       onSuspendMatch: handleSuspendMatch,
                       onResignMatch: handleResignMatch,
                       onExitMatch: handleExitMatch,
+                      guidedStatus: activeGuidedConfig
+                        ? (() => {
+                            const res = resolveGuidedAiMove(
+                              activeGuidedConfig,
+                              extractUsiMovesFromJkf(player.kifu).slice(0, currentPly),
+                              currentPly
+                            );
+                            return {
+                              tacticTitle: activeGuidedConfig.tacticTitle,
+                              isGuidedActive: res.isGuidedActive,
+                              remainingGuidedPlies: res.remainingGuidedPlies,
+                            };
+                          })()
+                        : null,
                       onRequestDiscardMatch: () => setIsDiscardMatchConfirmOpen(true),
                     }}
                   />

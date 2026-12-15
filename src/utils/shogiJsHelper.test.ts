@@ -28,4 +28,10 @@ describe('shogiJsHelper', () => {
     expect(applyUsiMoveToShogi(shogi, 'P*5e')).toBe(true);
     expect(shogi.get(5, 5)?.kind).toBe('FU');
   });
+
+  it('ignores spurious + promotion outside the promotion zone', () => {
+    const shogi = createShogiFromSfen();
+    expect(applyUsiMoveToShogi(shogi, '7g7f+')).toBe(true);
+    expect(shogi.get(7, 6)?.kind).toBe('FU');
+  });
 });
