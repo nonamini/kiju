@@ -1,4 +1,18 @@
 {
+  "self_diagnosis": {
+    "title": "Self-Play Weakness & Blunder Diagnosis",
+    "subtitle": "Aggregates blunders across {{count}} analyzed self-play games by phase and opening.",
+    "empty": "No analyzed self-play games yet. Run AI analysis on your games to unlock this diagnosis report.",
+    "phase_opening": "Opening (Plies 1-25)",
+    "phase_midgame": "Midgame (Plies 26-65)",
+    "phase_endgame": "Endgame (Plies 66+)",
+    "weakest_callout_opening": "Most major swings happen in the opening / formation phase.",
+    "weakest_callout_midgame": "Most major swings happen in the midgame tactical phase.",
+    "weakest_callout_endgame": "Most major swings happen in the endgame phase.",
+    "blunder_count": "{{count}} blunders",
+    "weak_openings_title": "Openings Needing Attention",
+    "open_sample_btn": "Review Game"
+  },
   "wanted_branches": {
     "title": "Wanted Branches (Missing Pro Games)",
     "subtitle": "Lines you play that have 0 pro reference games. Import pro games to strengthen your tree.",

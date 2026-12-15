@@ -12,6 +12,8 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { MotivationDashboardSection } from '../components/dashboard/MotivationDashboardSection';
+import { SelfDiagnosisReportSection } from '../components/dashboard/SelfDiagnosisReportSection';
+import { buildSelfDiagnosisReport } from '../utils/selfDiagnosisReport';
 import {
   StudioMenuCategory,
   StudioQuickAccessMenu,
@@ -221,6 +223,9 @@ export const StatsPage: React.FC = () => {
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         <MotivationDashboardSection stats={activityStats} />
+        <SelfDiagnosisReportSection
+          report={buildSelfDiagnosisReport(loadKifuRecords())}
+        />
 
         {divergencePoints.length > 0 && (
           <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3">
