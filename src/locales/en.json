@@ -1,4 +1,12 @@
 {
+  "wanted_branches": {
+    "title": "Wanted Branches (Missing Pro Games)",
+    "subtitle": "Lines you play that have 0 pro reference games. Import pro games to strengthen your tree.",
+    "ply_move": "Ply {{ply}} {{move}}",
+    "self_count": "Self {{count}} / Pro 0",
+    "import_btn": "Import Kifu",
+    "open_sample_btn": "View Game"
+  },
   "branch_mastery": {
     "title": "Kiju Tree Growth",
     "stage_seedling": "Seedling",
