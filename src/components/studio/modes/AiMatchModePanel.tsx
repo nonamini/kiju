@@ -6,6 +6,11 @@
 
 import React from 'react';
 import type { GuidedStopOffset } from '../../../utils/guidedSparring';
+import {
+  RIVAL_AI_TARGETS,
+  getRivalConquestSummary,
+  type RivalConquestRecord,
+} from '../../../utils/rivalAiTargets';
 import { useTranslation } from 'react-i18next';
 import {
   EngineId,
@@ -68,6 +73,7 @@ export interface AiMatchSetupProps {
   guidedStopOffset?: GuidedStopOffset;
   onChangeGuidedTacticId?: (id: string) => void;
   onChangeGuidedStopOffset?: (offset: GuidedStopOffset) => void;
+  rivalConquests?: Record<string, RivalConquestRecord>;
   onStartMatch: (origin: 'new' | 'resume') => void;
 }
 
@@ -370,6 +376,69 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                   })}
                 </span>
               )}
+            </div>
+          </div>
+
+          {/* Rival Target AIs (Issue #114) */}
+          <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-semibold text-slate-400">
+                {t('rival_ai.section_title')}
+              </label>
+              {(() => {
+                const summary = getRivalConquestSummary(setupProps.rivalConquests ?? {});
+                return (
+                  <span className="text-[10px] font-semibold text-amber-300">
+                    {t('rival_ai.summary', {
+                      conquered: summary.conqueredCount,
+                      total: summary.totalRivals,
+                    })}
+                  </span>
+                );
+              })()}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {RIVAL_AI_TARGETS.map((rival) => {
+                const isSelected = setupProps.activeSparringProfile.id === rival.id;
+                const rec = setupProps.rivalConquests?.[rival.id];
+                const wins = rec?.wins ?? 0;
+                const isConquered = Boolean(rec?.conqueredAt) || wins >= rival.targetWins;
+                return (
+                  <button
+                    key={rival.id}
+                    type="button"
+                    onClick={() => setupProps.onSelectSparringProfile(rival.id)}
+                    className={`p-2 rounded-lg border text-left transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-amber-500/15 border-amber-500/60 text-amber-200'
+                        : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] font-bold truncate">
+                        {t(rival.nameKey)}
+                      </span>
+                      <span
+                        className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-semibold ${
+                          isConquered
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                            : 'bg-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {isConquered
+                          ? t('rival_ai.conquered_badge')
+                          : t('rival_ai.progress_badge', {
+                              wins,
+                              target: rival.targetWins,
+                            })}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                      {t(rival.styleKey)}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

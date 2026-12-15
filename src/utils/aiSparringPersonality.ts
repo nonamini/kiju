@@ -15,6 +15,7 @@ import { KIND_TO_SFEN_BASE } from './positionEditor';
 import { createJkfPlayerFromTactic } from './tacticsJkfConverter';
 import { loadTacticsItems } from './tacticsStorage';
 import { parseUsiMove } from './usiFormatter';
+import { RIVAL_AI_PROFILES } from './rivalAiTargets';
 
 export type AiFormationStyle = 'balanced' | 'ibisha' | 'furibisha';
 export type AiPaceStyle = 'balanced' | 'aggressive' | 'positional';
@@ -134,9 +135,9 @@ export const BUILTIN_AI_SPARRING_PRESETS: ReadonlyArray<AiSparringProfile> = [
 export function loadAiSparringProfiles(): AiSparringProfile[] {
   try {
     const raw = getSafeStorage().getItem(AI_SPARRING_PROFILES_STORAGE_KEY);
-    if (!raw) return [...BUILTIN_AI_SPARRING_PRESETS];
+    if (!raw) return [...BUILTIN_AI_SPARRING_PRESETS, ...RIVAL_AI_PROFILES];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [...BUILTIN_AI_SPARRING_PRESETS];
+    if (!Array.isArray(parsed)) return [...BUILTIN_AI_SPARRING_PRESETS, ...RIVAL_AI_PROFILES];
     const customs = parsed.filter(
       (p): p is AiSparringProfile =>
         Boolean(p) &&
@@ -144,9 +145,9 @@ export function loadAiSparringProfiles(): AiSparringProfile[] {
         typeof (p as AiSparringProfile).id === 'string' &&
         !(p as AiSparringProfile).isBuiltin
     );
-    return [...BUILTIN_AI_SPARRING_PRESETS, ...customs];
+    return [...BUILTIN_AI_SPARRING_PRESETS, ...RIVAL_AI_PROFILES, ...customs];
   } catch {
-    return [...BUILTIN_AI_SPARRING_PRESETS];
+    return [...BUILTIN_AI_SPARRING_PRESETS, ...RIVAL_AI_PROFILES];
   }
 }
 

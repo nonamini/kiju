@@ -1,4 +1,18 @@
 {
+  "rival_ai": {
+    "section_title": "攻略ターゲットAI（ライバル）",
+    "progress_badge": "{{wins}}/{{target}}勝",
+    "conquered_badge": "攻略済",
+    "summary": "攻略済 {{conquered}}/{{total}}",
+    "bogin_name": "棒銀一筋の剛腕",
+    "bogin_style": "居飛車・急戦",
+    "shikenbisha_name": "四間飛車党の策士",
+    "shikenbisha_style": "振り飛車・美濃堅陣",
+    "yagura_name": "矢倉の番人",
+    "yagura_style": "居飛車・重厚",
+    "nakabisha_name": "ゴキゲン中飛車使い",
+    "nakabisha_style": "振り飛車・攻勢"
+  },
   "app": {
     "title": "棋樹",
     "subtitle": "定跡ツリー可視化 × 棋譜ライブラリ＆AI解析",

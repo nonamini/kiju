@@ -19,6 +19,12 @@ import {
   type GuidedStopOffset,
 } from '../utils/guidedSparring';
 import {
+  isRivalAiProfileId,
+  loadRivalConquests,
+  recordRivalMatchResult,
+  type RivalConquestRecord,
+} from '../utils/rivalAiTargets';
+import {
   BoardStage,
   StudioBoardSquare,
   StudioCandidateArrow,
@@ -354,6 +360,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [guidedStopOffset, setGuidedStopOffset] = useState<GuidedStopOffset>(0);
   const [activeGuidedConfig, setActiveGuidedConfig] =
     useState<GuidedSparringConfig | null>(null);
+  const [rivalConquests, setRivalConquests] = useState<
+    Record<string, RivalConquestRecord>
+  >(() => loadRivalConquests());
 
   const guidedTacticOptions = useMemo(() => {
     return loadTacticsItems()
@@ -1297,6 +1306,15 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         outcome === 'resign_win' ||
         outcome === 'mate_win' ||
         outcome === 'timeout_win';
+
+      if (
+        outcome !== 'sanyata_draw' &&
+        outcome !== 'impasse_draw' &&
+        isRivalAiProfileId(activeSparringProfile.id)
+      ) {
+        recordRivalMatchResult(activeSparringProfile.id, isVictory);
+        setRivalConquests(loadRivalConquests());
+      }
 
       const isPlayerSente = matchPlayerSide === 0;
       let winner: 'sente' | 'gote' | 'draw' | 'unknown' = 'unknown';
@@ -9029,6 +9047,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       guidedStopOffset,
                       onChangeGuidedTacticId: setGuidedTacticId,
                       onChangeGuidedStopOffset: setGuidedStopOffset,
+                      rivalConquests,
                       onStartMatch: handleStartMatch,
                     }}
                     hudProps={{
