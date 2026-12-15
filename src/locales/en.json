@@ -1,4 +1,17 @@
 {
+  "process_awards": {
+    "section_title": "Process Highlights",
+    "research_depth_title": "Opening Prep Executed",
+    "research_depth_desc": "Followed your studied line up to ply {{plies}}",
+    "zero_blunders_title": "Zero Major Blunders",
+    "zero_blunders_desc": "Played solidly with zero major blunders",
+    "longer_than_previous_title": "Outlasted Previous Game",
+    "longer_than_previous_desc": "Lasted {{plies}} plies, beating your previous {{prev}} plies",
+    "tenacious_fight_title": "Tenacious Fight",
+    "tenacious_fight_desc": "Fought tenaciously for {{plies}} plies",
+    "no_hints_title": "Solo Finish",
+    "no_hints_desc": "Completed the game without using any hints"
+  },
   "rival_ai": {
     "section_title": "Rival Target AIs",
     "progress_badge": "{{wins}}/{{target}} wins",

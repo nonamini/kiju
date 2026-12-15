@@ -1,4 +1,17 @@
 {
+  "process_awards": {
+    "section_title": "この対局の成長ポイント",
+    "research_depth_title": "研究ルート再現",
+    "research_depth_desc": "研究手順を{{plies}}手目まで再現しました",
+    "zero_blunders_title": "大悪手ゼロ",
+    "zero_blunders_desc": "大きなミスなく堅実に指し回しました",
+    "longer_than_previous_title": "粘りの自己ベスト更新",
+    "longer_than_previous_desc": "前回（{{prev}}手）より長い{{plies}}手まで粘りました",
+    "tenacious_fight_title": "粘り強い熱戦",
+    "tenacious_fight_desc": "{{plies}}手まで諦めずに戦い抜きました",
+    "no_hints_title": "自力完走",
+    "no_hints_desc": "ヒントを使わず自分の読みで指し切りました"
+  },
   "rival_ai": {
     "section_title": "攻略ターゲットAI（ライバル）",
     "progress_badge": "{{wins}}/{{target}}勝",
