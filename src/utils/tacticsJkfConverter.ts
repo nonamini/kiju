@@ -128,7 +128,7 @@ export function createJkfPlayerFromTactic(item: TacticsNoteItem): JKFPlayer {
   if (item.jkfJson) {
     try {
       const parsed = JSON.parse(item.jkfJson);
-      if (parsed && Array.isArray(parsed.moves) && parsed.moves.length > 0) {
+      if (parsed && Array.isArray(parsed.moves) && parsed.moves.length > 1) {
         cleanJkfFalsyPromotions(parsed.moves);
         if (item.moveComments && item.moveComments.length > 0) {
           for (const c of item.moveComments) {

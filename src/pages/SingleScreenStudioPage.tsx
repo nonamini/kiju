@@ -5227,11 +5227,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       if (!newPlayer && targetGame.rawKif) {
         newPlayer = JKFPlayer.parseKIF(targetGame.rawKif);
       }
-      if (!newPlayer && targetGame.id.startsWith('tactic_game_')) {
+      if ((!newPlayer || newPlayer.getMaxTesuu() === 0) && targetGame.id.startsWith('tactic_game_')) {
         const tacticId = targetGame.id.replace(/^tactic_game_/, '');
         const tactic = loadTacticsItems().find((tItem) => tItem.id === tacticId);
         if (tactic) {
-          newPlayer = createJkfPlayerFromTactic(tactic);
+          const fallbackPlayer = createJkfPlayerFromTactic(tactic);
+          if (!newPlayer || fallbackPlayer.getMaxTesuu() > 0) {
+            newPlayer = fallbackPlayer;
+          }
         }
       }
       if (!newPlayer) {
