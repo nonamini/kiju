@@ -9,6 +9,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResearchDivergenceResult } from '../../utils/researchDivergenceDetector';
+import type { ProcessAward } from '../../utils/processAwards';
 
 export type StudioMatchOutcome =
   | 'win'
@@ -39,6 +40,7 @@ export interface StudioMatchResultModalProps {
   divergence?: ResearchDivergenceResult | null;
   onJumpToDivergencePly?: (ply: number) => void;
   onEnqueueDivergenceToQuiz?: () => void;
+  processAwards?: ProcessAward[];
 }
 
 export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
@@ -56,6 +58,7 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
   divergence,
   onJumpToDivergencePly,
   onEnqueueDivergenceToQuiz,
+  processAwards,
 }) => {
   const { t } = useTranslation();
   const [enqueuedQuiz, setEnqueuedQuiz] = useState(false);
@@ -170,6 +173,33 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
             <span>💾</span>
             <span>{t('studio.match.result_save_success')}</span>
           </div>
+
+          {/* Process Evaluation Awards (Issue #112) */}
+          {processAwards && processAwards.length > 0 && (
+            <div className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/35 space-y-1.5 text-xs">
+              <div className="text-[11px] font-bold text-amber-300">
+                ✨ {t('process_awards.section_title')}
+              </div>
+              <div className="space-y-1">
+                {processAwards.map((award) => (
+                  <div
+                    key={award.id}
+                    className="flex items-start gap-2 text-[11px] text-slate-200"
+                  >
+                    <span className="shrink-0">{award.icon}</span>
+                    <div>
+                      <span className="font-semibold text-amber-200">
+                        {t(award.titleKey)}
+                      </span>
+                      <span className="text-slate-400 ml-1.5">
+                        {t(award.descKey, award.params)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {divergence && (
             <div className="p-2.5 rounded-xl bg-indigo-950/50 border border-indigo-500/40 space-y-1.5 text-xs">

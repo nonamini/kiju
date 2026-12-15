@@ -11,6 +11,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
+import { evaluateProcessAwards } from '../utils/processAwards';
 import { createJkfPlayerFromTactic } from '../utils/tacticsJkfConverter';
 import {
   buildGuidedSparringConfig,
@@ -9395,6 +9396,48 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         senteName={senteName}
         goteName={goteName}
         isPlayerSente={matchPlayerSide === 0}
+        processAwards={
+          isResultModalOpen
+            ? (() => {
+                const totalPlies = player.getMaxTesuu();
+                const div = detectResearchDivergence(
+                  extractUsiMovesFromJkf(player.kifu),
+                  collectResearchMoveSources(loadTacticsItems(), loadKifuRecords()),
+                  matchPlayerSide === 0
+                );
+                const priorSelf = loadKifuRecords().find(
+                  (r) => !r.deletedAt && r.gameKind === 'self' && r.id !== activeGameId
+                );
+                let userBlunderCount: number | null = null;
+                if (evalHistory.size >= 4) {
+                  let blunders = 0;
+                  for (let p = 1; p <= totalPlies; p++) {
+                    const isUserTurn =
+                      (matchPlayerSide === 0 && p % 2 === 1) ||
+                      (matchPlayerSide === 1 && p % 2 === 0);
+                    if (!isUserTurn) continue;
+                    const prevEval = evalHistory.get(p - 1);
+                    const currEval = evalHistory.get(p);
+                    if (!prevEval || !currEval) continue;
+                    const prevScore =
+                      matchPlayerSide === 0 ? prevEval.scoreCp : -prevEval.scoreCp;
+                    const currScore =
+                      matchPlayerSide === 0 ? currEval.scoreCp : -currEval.scoreCp;
+                    if (prevScore - currScore >= 300) blunders++;
+                  }
+                  userBlunderCount = blunders;
+                }
+                return evaluateProcessAwards({
+                  totalPlies,
+                  hintsUsedCount,
+                  researchDepthPlies: div ? Math.max(0, div.outOfBookPly - 1) : 0,
+                  researchReproductionPct: div?.reproductionRatePct,
+                  userBlunderCount,
+                  previousMatchPlies: priorSelf?.totalPlies ?? null,
+                });
+              })()
+            : []
+        }
         divergence={
           isResultModalOpen
             ? detectResearchDivergence(
