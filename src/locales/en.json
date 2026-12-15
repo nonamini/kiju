@@ -1,4 +1,18 @@
 {
+  "rival_ai": {
+    "section_title": "Rival Target AIs",
+    "progress_badge": "{{wins}}/{{target}} wins",
+    "conquered_badge": "Conquered",
+    "summary": "Conquered {{conquered}}/{{total}}",
+    "bogin_name": "Climbing Silver Striker",
+    "bogin_style": "Static Rook / Aggressive",
+    "shikenbisha_name": "Fourth-File Rook Tactician",
+    "shikenbisha_style": "Ranging Rook / Positional",
+    "yagura_name": "Yagura Guardian",
+    "yagura_style": "Static Rook / Solid",
+    "nakabisha_name": "Cheerful Central Rook",
+    "nakabisha_style": "Ranging Rook / Aggressive"
+  },
   "app": {
     "title": "Kiju",
     "subtitle": "Opening Tree Visualization & AI Kifu Analysis",
