@@ -97,37 +97,8 @@ export const StatsPage: React.FC = () => {
         refreshFromLocal();
       }
     });
-    useEffect(() => {
-    const missing = kifuRecords
-      .filter(
-        (r) =>
-          !r.deletedAt &&
-          r.gameKind === 'self' &&
-          r.analysisStatus === 'completed' &&
-          !r.evaluations
-      )
-      .slice(0, 20);
-    if (missing.length === 0) return;
 
-    let cancelled = false;
-    void Promise.all([
-      import('../services/firestoreKifuSync'),
-      import('../services/firebase'),
-    ]).then(([{ ensureKifuRecordPayload }, { auth }]) =>
-      Promise.all(
-        missing.map((r) => ensureKifuRecordPayload(auth?.currentUser?.uid, r.id))
-      ).then((results) => {
-        if (!cancelled && results.some(Boolean)) {
-          setKifuRecords(loadKifuRecords());
-        }
-      })
-    );
     return () => {
-      cancelled = true;
-    };
-  }, [kifuRecords]);
-
-  return () => {
       cancelled = true;
     };
   }, []);
@@ -377,37 +348,8 @@ export const StatsPage: React.FC = () => {
                 stat.progress.total > 0
                   ? Math.round((stat.progress.done / stat.progress.total) * 100)
                   : 100;
-              useEffect(() => {
-    const missing = kifuRecords
-      .filter(
-        (r) =>
-          !r.deletedAt &&
-          r.gameKind === 'self' &&
-          r.analysisStatus === 'completed' &&
-          !r.evaluations
-      )
-      .slice(0, 20);
-    if (missing.length === 0) return;
 
-    let cancelled = false;
-    void Promise.all([
-      import('../services/firestoreKifuSync'),
-      import('../services/firebase'),
-    ]).then(([{ ensureKifuRecordPayload }, { auth }]) =>
-      Promise.all(
-        missing.map((r) => ensureKifuRecordPayload(auth?.currentUser?.uid, r.id))
-      ).then((results) => {
-        if (!cancelled && results.some(Boolean)) {
-          setKifuRecords(loadKifuRecords());
-        }
-      })
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [kifuRecords]);
-
-  return (
+              return (
                 <div
                   key={stat.key}
                   className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1"
