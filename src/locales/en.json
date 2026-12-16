@@ -25,6 +25,18 @@
     "top_match_badge": "Closest Match",
     "matched_user_game": "Matched your game: {{title}}"
   },
+  "player_trace_set": {
+    "title": "Dedicated Trace Practice Set",
+    "unlocked_badge": "Trace Set Unlocked",
+    "locked_badge": "Locked",
+    "progress_label": "Collected {{current}} / {{target}} games",
+    "remaining_hint": "Collect {{remaining}} more games by this player to unlock their dedicated trace practice set.",
+    "analyzed_count": "AI analyzed: {{count}} games",
+    "start_trace_btn": "Trace in Studio",
+    "side_sente": "Sente",
+    "side_gote": "Gote",
+    "win_badge": "Win"
+  },
   "wanted_branches": {
     "title": "Wanted Branches (Missing Pro Games)",
     "subtitle": "Lines you play that have 0 pro reference games. Import pro games to strengthen your tree.",
