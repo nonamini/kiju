@@ -25,6 +25,18 @@
     "top_match_badge": "最も近い棋風",
     "matched_user_game": "一致した自分の棋譜: {{title}}"
   },
+  "player_trace_set": {
+    "title": "専用なぞり練習セット",
+    "unlocked_badge": "なぞりセット解放",
+    "locked_badge": "未解放",
+    "progress_label": "収録局数 {{current}} / {{target}}局",
+    "remaining_hint": "あと{{remaining}}局この棋士の棋譜を集めると、専用なぞり練習セットが解放されます。",
+    "analyzed_count": "AI解析済み: {{count}}局",
+    "start_trace_btn": "検討盤でなぞる",
+    "side_sente": "先手",
+    "side_gote": "後手",
+    "win_badge": "勝利譜"
+  },
   "wanted_branches": {
     "title": "手薄な分岐（指名手配）",
     "subtitle": "自戦で指しているのにプロ棋譜が0局の変化です。お手本棋譜を取り込んで研究を充実させましょう。",
