@@ -68,6 +68,7 @@ export const StatsPage: React.FC = () => {
   const [kifuRecords, setKifuRecords] = useState<KifuRecord[]>(() => loadKifuRecords());
   const hydratedAttemptedRef = useRef<Set<string>>(new Set());
   const [hydratedSelfMap, setHydratedSelfMap] = useState<Record<string, KifuRecord>>({});
+  const [authUid, setAuthUid] = useState<string | undefined>(undefined);
   const [matchRecords, setMatchRecords] = useState<MatchRecord[]>(() => loadMatchRecords());
   const [srsCards, setSrsCards] = useState<SRSReviewCard[]>(() => loadSrsCards());
   const [playerProfiles, setPlayerProfiles] = useState<ShogiPlayerProfile[]>(() =>
@@ -201,32 +202,57 @@ export const StatsPage: React.FC = () => {
   ];
 
   useEffect(() => {
+    let unsub: (() => void) | undefined;
+    let cancelled = false;
+    void Promise.all([
+      import('../services/firebase'),
+      import('firebase/auth'),
+    ])
+      .then(([{ auth }, { onAuthStateChanged }]) => {
+        if (cancelled || !auth) return;
+        setAuthUid(auth.currentUser?.uid);
+        unsub = onAuthStateChanged(auth, (u) => {
+          setAuthUid(u?.uid);
+        });
+      })
+      .catch(() => {
+        // Ignore auth subscription errors in non-browser/test environments.
+      });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, []);
+
+  useEffect(() => {
     const missing = kifuRecords
       .filter(
         (r) =>
           !r.deletedAt &&
           r.gameKind === 'self' &&
-          r.analysisStatus === 'completed' &&
-          !r.evaluations &&
+          (r.analysisStatus === 'completed' ||
+            (r.analyzedPliesCount ?? 0) >= 2 ||
+            Boolean(r.evaluationSummary)) &&
+          (!r.evaluations || Object.keys(r.evaluations).length < 2) &&
           !hydratedAttemptedRef.current.has(r.id)
       )
       .slice(0, 20);
     if (missing.length === 0) return;
 
-    missing.forEach((r) => hydratedAttemptedRef.current.add(r.id));
+    if (authUid) {
+      missing.forEach((r) => hydratedAttemptedRef.current.add(r.id));
+    }
 
     let cancelled = false;
-    void Promise.all([
-      import('../services/firestoreKifuSync'),
-      import('../services/firebase'),
-    ]).then(([{ ensureKifuRecordPayload }, { auth }]) =>
+    void import('../services/firestoreKifuSync').then(({ ensureKifuRecordPayload }) =>
       Promise.all(
-        missing.map((r) => ensureKifuRecordPayload(auth?.currentUser?.uid, r.id))
+        missing.map((r) => ensureKifuRecordPayload(authUid, r.id))
       ).then((results) => {
         if (cancelled) return;
         const updates: Record<string, KifuRecord> = {};
         for (const rec of results) {
-          if (rec) {
+          if (rec?.evaluations && Object.keys(rec.evaluations).length >= 2) {
+            hydratedAttemptedRef.current.add(rec.id);
             updates[rec.id] = rec;
           }
         }
@@ -238,7 +264,7 @@ export const StatsPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [kifuRecords]);
+  }, [kifuRecords, authUid]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans pb-16 md:pb-8">
