@@ -1,4 +1,18 @@
 {
+  "self_diagnosis": {
+    "title": "自分のクセ・敗因診断レポート",
+    "subtitle": "解析済みの自戦譜（{{count}}局）を横断集計し、悪手が出やすい局面フェーズと戦型を診断します。",
+    "empty": "解析済みの自戦譜がまだありません。対局後にAI解析を実行すると、ここに診断レポートが表示されます。",
+    "phase_opening": "序盤 (1〜25手)",
+    "phase_midgame": "中盤 (26〜65手)",
+    "phase_endgame": "終盤 (66手〜)",
+    "weakest_callout_opening": "序盤の駒組み・定跡段階で急変が多い傾向があります。",
+    "weakest_callout_midgame": "中盤の仕掛け・応接で悪手が出やすい傾向があります。",
+    "weakest_callout_endgame": "終盤の寄せ・受けで逆転を許しやすい傾向があります。",
+    "blunder_count": "{{count}}回",
+    "weak_openings_title": "課題が出やすい戦型",
+    "open_sample_btn": "棋譜を確認"
+  },
   "wanted_branches": {
     "title": "手薄な分岐（指名手配）",
     "subtitle": "自戦で指しているのにプロ棋譜が0局の変化です。お手本棋譜を取り込んで研究を充実させましょう。",

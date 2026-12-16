@@ -7,11 +7,13 @@
  * Follows Rule 2: strict TypeScript, zero any.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { MotivationDashboardSection } from '../components/dashboard/MotivationDashboardSection';
+import { SelfDiagnosisReportSection } from '../components/dashboard/SelfDiagnosisReportSection';
+import { buildSelfDiagnosisReport } from '../utils/selfDiagnosisReport';
 import {
   StudioMenuCategory,
   StudioQuickAccessMenu,
@@ -29,6 +31,7 @@ import {
   initKifuRecordStorage,
   loadKifuRecords,
 } from '../utils/kifuRecordStorage';
+
 import { loadMatchRecords } from '../utils/matchHistoryStorage';
 import { loadSrsCards } from '../utils/srsStorage';
 import { loadPlayerProfiles } from '../utils/playerStorage';
@@ -63,6 +66,9 @@ export const StatsPage: React.FC = () => {
   } = usePageQuickPins('stats', STATS_DEFAULT_QUICK_PINS);
 
   const [kifuRecords, setKifuRecords] = useState<KifuRecord[]>(() => loadKifuRecords());
+  const hydratedAttemptedRef = useRef<Set<string>>(new Set());
+  const [hydratedSelfMap, setHydratedSelfMap] = useState<Record<string, KifuRecord>>({});
+  const [authUid, setAuthUid] = useState<string | undefined>(undefined);
   const [matchRecords, setMatchRecords] = useState<MatchRecord[]>(() => loadMatchRecords());
   const [srsCards, setSrsCards] = useState<SRSReviewCard[]>(() => loadSrsCards());
   const [playerProfiles, setPlayerProfiles] = useState<ShogiPlayerProfile[]>(() =>
@@ -94,6 +100,7 @@ export const StatsPage: React.FC = () => {
         refreshFromLocal();
       }
     });
+
     return () => {
       cancelled = true;
     };
@@ -194,6 +201,71 @@ export const StatsPage: React.FC = () => {
     },
   ];
 
+  useEffect(() => {
+    let unsub: (() => void) | undefined;
+    let cancelled = false;
+    void Promise.all([
+      import('../services/firebase'),
+      import('firebase/auth'),
+    ])
+      .then(([{ auth }, { onAuthStateChanged }]) => {
+        if (cancelled || !auth) return;
+        setAuthUid(auth.currentUser?.uid);
+        unsub = onAuthStateChanged(auth, (u) => {
+          setAuthUid(u?.uid);
+        });
+      })
+      .catch(() => {
+        // Ignore auth subscription errors in non-browser/test environments.
+      });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const missing = kifuRecords
+      .filter(
+        (r) =>
+          !r.deletedAt &&
+          r.gameKind === 'self' &&
+          (r.analysisStatus === 'completed' ||
+            (r.analyzedPliesCount ?? 0) >= 2 ||
+            Boolean(r.evaluationSummary)) &&
+          (!r.evaluations || Object.keys(r.evaluations).length < 2) &&
+          !hydratedAttemptedRef.current.has(r.id)
+      )
+      .slice(0, 20);
+    if (missing.length === 0) return;
+
+    if (authUid) {
+      missing.forEach((r) => hydratedAttemptedRef.current.add(r.id));
+    }
+
+    let cancelled = false;
+    void import('../services/firestoreKifuSync').then(({ ensureKifuRecordPayload }) =>
+      Promise.all(
+        missing.map((r) => ensureKifuRecordPayload(authUid, r.id))
+      ).then((results) => {
+        if (cancelled) return;
+        const updates: Record<string, KifuRecord> = {};
+        for (const rec of results) {
+          if (rec?.evaluations && Object.keys(rec.evaluations).length >= 2) {
+            hydratedAttemptedRef.current.add(rec.id);
+            updates[rec.id] = rec;
+          }
+        }
+        if (Object.keys(updates).length > 0) {
+          setHydratedSelfMap((prev) => ({ ...prev, ...updates }));
+        }
+      })
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [kifuRecords, authUid]);
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans pb-16 md:pb-8">
       <PageHeaderShell
@@ -221,6 +293,11 @@ export const StatsPage: React.FC = () => {
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         <MotivationDashboardSection stats={activityStats} />
+        <SelfDiagnosisReportSection
+          report={buildSelfDiagnosisReport(
+            kifuRecords.map((r) => hydratedSelfMap[r.id] ?? r)
+          )}
+        />
 
         {divergencePoints.length > 0 && (
           <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3">
@@ -311,6 +388,7 @@ export const StatsPage: React.FC = () => {
                 stat.progress.total > 0
                   ? Math.round((stat.progress.done / stat.progress.total) * 100)
                   : 100;
+
               return (
                 <div
                   key={stat.key}
