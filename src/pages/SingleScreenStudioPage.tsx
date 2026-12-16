@@ -188,6 +188,7 @@ import {
 import { loadQuizPool } from '../utils/quizPoolStorage';
 import { checkSanyataRepetition, calculateImpassePoints } from '../utils/shogiEndgameJudger';
 import { useShogiEngine } from '../hooks/useShogiEngine';
+import { useBoardSession } from '../hooks/useBoardSession';
 import { useSettings } from '../contexts/SettingsContext';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -347,17 +348,29 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   });
 
   // Input KIF text and parsed JKF player (Default to clean Hirate board instead of demo game)
-  const [kifText, setKifText] = useState(HIRATE_INITIAL_KIF);
-  const [player, setPlayer] = useState<JKFPlayer>(() => JKFPlayer.parseKIF(HIRATE_INITIAL_KIF));
-  const [currentPly, setCurrentPly] = useState(0);
+  const boardSession = useBoardSession({
+    initialKif: HIRATE_INITIAL_KIF,
+    initialGameId: searchParams.get('gameId') || null,
+  });
+  const {
+    kifText,
+    setKifText,
+    player,
+    setPlayer,
+    currentPly,
+    setCurrentPly,
+    activeGameId,
+    setActiveGameId,
+    version,
+    bumpVersion,
+    isFlipped,
+    setIsFlipped,
+  } = boardSession;
   const [isManagementModalOpen, setIsManagementModalOpen] = useState(() => searchParams.get('library') === 'true');
-  const [activeGameId, setActiveGameId] = useState<string | null>(() => searchParams.get('gameId') || null);
   const [activeGameTags, setActiveGameTags] = useState<string[]>(['研究']);
   const [isTagPopoverOpen, setIsTagPopoverOpen] = useState(false);
   const [tagGroups, setTagGroups] = useState<TagCategoryGroup[]>(() => loadStructuredTagGroups());
 
-  // Trigger state counter to force React re-render when player mutates internally
-  const [version, setVersion] = useState(0);
   const [guidedTacticId, setGuidedTacticId] = useState<string>(
     () => searchParams.get('guidedTacticId') ?? ''
   );
@@ -378,10 +391,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       })
       .filter((x): x is { id: string; title: string; moveCount: number } => x !== null);
   }, []);
-  const bumpVersion = () => setVersion((v) => v + 1);
 
   // Board settings & interactions
-  const [isFlipped, setIsFlipped] = useState(false);
   const [selectedSquare, setSelectedSquare] = useState<StudioBoardSquare | null>(null);
   const [selectedPieceFromHand, setSelectedPieceFromHand] = useState<string | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotionMove | null>(null);
