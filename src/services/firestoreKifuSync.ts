@@ -18,6 +18,26 @@
  */
 
 import {
+  canAttemptFirestoreOp,
+  FirestoreQuotaBlockedError,
+  getFirestoreSyncDiagnostics,
+  isQuotaExceededError,
+  recordFirestoreError,
+  recordFirestoreRead,
+  recordFirestoreSuccess,
+  resetFirestoreQuotaGuard,
+  type FirestoreSyncDiagnostics,
+} from './firestoreQuotaGuard';
+
+export {
+  getFirestoreSyncDiagnostics,
+  isQuotaExceededError,
+  resetFirestoreQuotaGuard,
+  FirestoreQuotaBlockedError,
+  type FirestoreSyncDiagnostics,
+};
+
+import {
   collection,
   doc,
   getDoc,
@@ -273,9 +293,10 @@ export async function ensureKifuRecordPayload(
   }
 
   const db = getActiveDb();
-  if (db && userId) {
+  if (db && userId && canAttemptFirestoreOp().allowed) {
     try {
       const gameDocRef = doc(db, 'users', userId, 'games', recordId);
+      recordFirestoreRead(1);
       const snap = await withTimeout(getDoc(gameDocRef), 'getDoc');
       if (snap.exists()) {
         const decoded = firestoreDocToKifuRecord(snap.data(), snap.id);
@@ -285,6 +306,7 @@ export async function ensureKifuRecordPayload(
         }
       }
     } catch (err) {
+      recordFirestoreError('games', err);
       console.warn(`[FirestoreSync] Failed to lazy-fetch record ${recordId}:`, err);
     }
   }
@@ -1622,6 +1644,10 @@ async function executeSyncKifuRecordsWithCloud(
 ): Promise<{ pulled: number; pushed: number; migrated: number }> {
   const db = getActiveDb();
   if (!db || !userId) return { pulled: 0, pushed: 0, migrated: 0 };
+  const gate = canAttemptFirestoreOp();
+  if (!gate.allowed && gate.reason) {
+    throw new FirestoreQuotaBlockedError(gate.reason, gate.retryAfterMs);
+  }
   const subOptions: CloudSyncOptions | undefined = options?.forceFull
     ? { forceFull: true }
     : undefined;
@@ -1636,41 +1662,59 @@ async function executeSyncKifuRecordsWithCloud(
   try {
     await syncPlayersWithCloud(userId, subOptions);
   } catch (err) {
+    recordFirestoreError('players', err);
     console.warn('[FirestoreSync] Player sync failed:', err);
+    if (isQuotaExceededError(err)) throw err;
   }
   // Sync tactics & study notes across devices (PC <-> Mobile)
   try {
     await syncTacticsWithCloud(userId, subOptions);
   } catch (err) {
+    recordFirestoreError('tactics', err);
     console.warn('[FirestoreSync] Tactics sync failed:', err);
+    if (isQuotaExceededError(err)) throw err;
   }
   // Sync tsumego problems and tactical quiz pool across devices
   try {
     await syncTsumegoWithCloud(userId, subOptions);
   } catch (err) {
+    recordFirestoreError('tsumego', err);
     console.warn('[FirestoreSync] Tsumego sync failed:', err);
+    if (isQuotaExceededError(err)) throw err;
   }
   try {
     await syncQuizPoolWithCloud(userId, subOptions);
   } catch (err) {
+    recordFirestoreError('quizzes', err);
     console.warn('[FirestoreSync] Quiz pool sync failed:', err);
+    if (isQuotaExceededError(err)) throw err;
   }
   try {
     await syncFreeBoardDiagramsWithCloud(userId, subOptions);
   } catch (err) {
+    recordFirestoreError('diagrams', err);
     console.warn('[FirestoreSync] Free board diagrams sync failed:', err);
+    if (isQuotaExceededError(err)) throw err;
   }
-  const pullResult = await pullCloudRecordsToLocal(userId, subOptions);
+  let pullResult: Awaited<ReturnType<typeof pullCloudRecordsToLocal>>;
+  try {
+    pullResult = await pullCloudRecordsToLocal(userId, subOptions);
+  } catch (err) {
+    recordFirestoreError('games', err);
+    throw err;
+  }
   // Repair game -> player references that point to missing profiles (match/create by name)
   const repaired = reconcileGamePlayerRefs();
   if (repaired > 0) {
     try {
       await syncPlayersWithCloud(userId);
     } catch (err) {
+      recordFirestoreError('players', err);
       console.warn('[FirestoreSync] Player re-sync failed:', err);
     }
   }
   const pushed = await syncLocalRecordsToCloud(userId, pullResult);
+  recordFirestoreSuccess();
   const nowIso = new Date().toISOString();
   setCollectionCursor(userId, 'games', {
     pullCursor: computePullCursor(pullResult.syncStartedAtMs),
