@@ -13,6 +13,17 @@
     "weak_openings_title": "Openings Needing Attention",
     "open_sample_btn": "Review Game"
   },
+  "pro_style_match": {
+    "title": "Pro Style Similarity & Model Games",
+    "subtitle": "Matched your {{userGames}} games/tree lines against {{proCount}} pro players in the Player Directory.",
+    "empty": "No matching pro games found yet. Import pro games and record your own games or repertoire lines to see your closest pro match.",
+    "match_rate": "{{rate}}% match",
+    "compared_games": "{{count}} games compared",
+    "recommended_games": "Recommended Model Games",
+    "open_game_btn": "Open Model",
+    "view_players_btn": "Open Directory",
+    "top_match_badge": "Closest Match"
+  },
   "wanted_branches": {
     "title": "Wanted Branches (Missing Pro Games)",
     "subtitle": "Lines you play that have 0 pro reference games. Import pro games to strengthen your tree.",

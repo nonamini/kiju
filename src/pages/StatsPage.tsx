@@ -14,6 +14,8 @@ import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { MotivationDashboardSection } from '../components/dashboard/MotivationDashboardSection';
 import { SelfDiagnosisReportSection } from '../components/dashboard/SelfDiagnosisReportSection';
 import { buildSelfDiagnosisReport } from '../utils/selfDiagnosisReport';
+import { ProStyleMatchSection } from '../components/dashboard/ProStyleMatchSection';
+import { buildProStyleDiagnosis } from '../utils/proStyleMatcher';
 import {
   StudioMenuCategory,
   StudioQuickAccessMenu,
@@ -76,6 +78,10 @@ export const StatsPage: React.FC = () => {
   );
   const [maintenanceSeed, setMaintenanceSeed] = useState(0);
   const tacticsItems = useMemo(() => loadTacticsItems(), []);
+  const proStyleDiagnosis = useMemo(
+    () => buildProStyleDiagnosis(kifuRecords, playerProfiles),
+    [kifuRecords, playerProfiles]
+  );
   const divergencePoints = useMemo(
     () =>
       aggregateResearchDivergences(
@@ -298,6 +304,7 @@ export const StatsPage: React.FC = () => {
             kifuRecords.map((r) => hydratedSelfMap[r.id] ?? r)
           )}
         />
+        <ProStyleMatchSection summary={proStyleDiagnosis} />
 
         {divergencePoints.length > 0 && (
           <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3">

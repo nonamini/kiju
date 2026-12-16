@@ -13,6 +13,17 @@
     "weak_openings_title": "課題が出やすい戦型",
     "open_sample_btn": "棋譜を確認"
   },
+  "pro_style_match": {
+    "title": "棋風が近いプロ棋士診断・お手本棋譜",
+    "subtitle": "あなたの棋樹・自戦譜（{{userGames}}局）と棋士図鑑のプロ棋譜（{{proCount}}名）を照合しました。",
+    "empty": "照合できるプロ棋士の棋譜がまだありません。自戦譜や研究ツリーと、プロ棋士の棋譜を取り込むと診断が表示されます。",
+    "match_rate": "一致率 {{rate}}%",
+    "compared_games": "比較対局数: {{count}}局",
+    "recommended_games": "おすすめのお手本棋譜",
+    "open_game_btn": "お手本を見る",
+    "view_players_btn": "棋士図鑑を開く",
+    "top_match_badge": "最も近い棋風"
+  },
   "wanted_branches": {
     "title": "手薄な分岐（指名手配）",
     "subtitle": "自戦で指しているのにプロ棋譜が0局の変化です。お手本棋譜を取り込んで研究を充実させましょう。",
