@@ -17,6 +17,11 @@ export interface ProModelGameRecommendation {
   matchRatePct: number;
   matchedPlies: number;
   totalComparedPlies: number;
+  matchedUserGame?: {
+    recordId: string;
+    title: string;
+    matchedPlies: number;
+  };
 }
 
 export interface ProStyleMatchResult {
@@ -52,25 +57,37 @@ export function buildProStyleDiagnosis(
   players: ShogiPlayerProfile[],
   maxMatches = 3
 ): ProStyleDiagnosisSummary {
-  const userTransitionSet = new Set<string>();
+  const userRecordMap = new Map<string, KifuRecord>();
+  const transitionToUserIds = new Map<string, Set<string>>();
   const userOpeningNames = new Set<string>();
   let userGamesCount = 0;
 
   for (const rec of records) {
     if (rec.deletedAt) continue;
-    if (rec.gameKind !== 'self' && !rec.isIncludedInTree) continue;
+    if (
+      rec.gameKind !== 'self' &&
+      !(rec.isIncludedInTree && rec.gameKind !== 'pro' && rec.gameKind !== 'ladies')
+    ) {
+      continue;
+    }
     if (!rec.openingLine || rec.openingLine.length < 2) continue;
 
     userGamesCount += 1;
+    userRecordMap.set(rec.id, rec);
     if (rec.openingName) {
       userOpeningNames.add(rec.openingName);
     }
     for (const key of extractTransitions(rec.openingLine)) {
-      userTransitionSet.add(key);
+      let set = transitionToUserIds.get(key);
+      if (!set) {
+        set = new Set<string>();
+        transitionToUserIds.set(key, set);
+      }
+      set.add(rec.id);
     }
   }
 
-  if (userGamesCount === 0 || userTransitionSet.size === 0) {
+  if (userGamesCount === 0 || transitionToUserIds.size === 0) {
     return {
       userGamesCount: 0,
       proPlayersEvaluated: 0,
@@ -89,6 +106,7 @@ export function buildProStyleDiagnosis(
     const proGames = records.filter(
       (r) =>
         !r.deletedAt &&
+        !userRecordMap.has(r.id) &&
         (r.sentePlayerId === player.id || r.gotePlayerId === player.id) &&
         r.openingLine &&
         r.openingLine.length >= 2
@@ -103,12 +121,27 @@ export function buildProStyleDiagnosis(
       const line = game.openingLine ?? [];
       const transitions = extractTransitions(line);
       let matchedPlies = 0;
+      const userOverlapCounts = new Map<string, number>();
       for (const key of transitions) {
-        if (userTransitionSet.has(key)) {
+        const userIds = transitionToUserIds.get(key);
+        if (userIds && userIds.size > 0) {
           matchedPlies += 1;
+          for (const uid of userIds) {
+            userOverlapCounts.set(uid, (userOverlapCounts.get(uid) ?? 0) + 1);
+          }
         }
       }
       if (matchedPlies === 0) continue;
+
+      let bestUserId: string | undefined;
+      let bestUserPlies = 0;
+      for (const [uid, count] of userOverlapCounts.entries()) {
+        if (count > bestUserPlies) {
+          bestUserPlies = count;
+          bestUserId = uid;
+        }
+      }
+      const bestUserRec = bestUserId ? userRecordMap.get(bestUserId) : undefined;
 
       const matchRatePct = Math.round((matchedPlies / transitions.length) * 100);
       if (game.openingName && userOpeningNames.has(game.openingName)) {
@@ -121,6 +154,15 @@ export function buildProStyleDiagnosis(
         matchRatePct,
         matchedPlies,
         totalComparedPlies: transitions.length,
+        ...(bestUserRec
+          ? {
+              matchedUserGame: {
+                recordId: bestUserRec.id,
+                title: bestUserRec.title,
+                matchedPlies: bestUserPlies,
+              },
+            }
+          : {}),
       });
     }
 

@@ -22,7 +22,8 @@
     "recommended_games": "おすすめのお手本棋譜",
     "open_game_btn": "お手本を見る",
     "view_players_btn": "棋士図鑑を開く",
-    "top_match_badge": "最も近い棋風"
+    "top_match_badge": "最も近い棋風",
+    "matched_user_game": "一致した自分の棋譜: {{title}}"
   },
   "wanted_branches": {
     "title": "手薄な分岐（指名手配）",

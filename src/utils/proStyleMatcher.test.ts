@@ -110,7 +110,36 @@ describe('buildProStyleDiagnosis', () => {
     expect(summary.matches[0]?.matchRatePct).toBe(100);
     expect(summary.matches[0]?.sharedOpenings).toEqual(['矢倉']);
     expect(summary.matches[0]?.recommendedGames[0]?.recordId).toBe('pro-a-game-1');
+    expect(summary.matches[0]?.recommendedGames[0]?.matchedUserGame).toEqual({
+      recordId: 'user-self-1',
+      title: 'Sample Game',
+      matchedPlies: 4,
+    });
     expect(summary.matches[1]?.playerId).toBe('pro-b');
     expect(summary.matches[1]?.matchRatePct).toBe(25);
+  });
+
+  it('excludes pro games with isIncludedInTree from user games so they do not self-match 100%', () => {
+    const proLine = [
+      makeMove('7g7f', 'sfen-1'),
+      makeMove('8c8d', 'sfen-2'),
+    ];
+    const records: KifuRecord[] = [
+      makeRecord({
+        id: 'pro-tree-game',
+        title: 'Pro Tree Game',
+        gameKind: 'pro',
+        isIncludedInTree: true,
+        sentePlayerId: 'pro-a',
+        openingLine: proLine,
+      }),
+    ];
+    const players: ShogiPlayerProfile[] = [
+      makePlayer({ id: 'pro-a', name: 'Pro A' }),
+    ];
+
+    const summary = buildProStyleDiagnosis(records, players);
+    expect(summary.userGamesCount).toBe(0);
+    expect(summary.matches).toEqual([]);
   });
 });

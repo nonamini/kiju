@@ -22,7 +22,8 @@
     "recommended_games": "Recommended Model Games",
     "open_game_btn": "Open Model",
     "view_players_btn": "Open Directory",
-    "top_match_badge": "Closest Match"
+    "top_match_badge": "Closest Match",
+    "matched_user_game": "Matched your game: {{title}}"
   },
   "wanted_branches": {
     "title": "Wanted Branches (Missing Pro Games)",

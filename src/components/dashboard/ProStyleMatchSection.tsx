@@ -120,6 +120,23 @@ export const ProStyleMatchSection: React.FC<ProStyleMatchSectionProps> = ({
                             {game.openingName} · {game.matchRatePct}% (
                             {game.matchedPlies}/{game.totalComparedPlies})
                           </div>
+                          {game.matchedUserGame && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(
+                                  `/studio?gameId=${encodeURIComponent(
+                                    game.matchedUserGame!.recordId
+                                  )}`
+                                )
+                              }
+                              className="mt-0.5 text-[10px] text-amber-300/90 hover:text-amber-200 underline decoration-dotted truncate max-w-full text-left cursor-pointer"
+                            >
+                              {t('pro_style_match.matched_user_game', {
+                                title: game.matchedUserGame.title,
+                              })}
+                            </button>
+                          )}
                         </div>
                         <button
                           type="button"
