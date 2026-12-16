@@ -7,7 +7,7 @@
  * Follows Rule 2: strict TypeScript, zero any.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
@@ -66,6 +66,8 @@ export const StatsPage: React.FC = () => {
   } = usePageQuickPins('stats', STATS_DEFAULT_QUICK_PINS);
 
   const [kifuRecords, setKifuRecords] = useState<KifuRecord[]>(() => loadKifuRecords());
+  const hydratedAttemptedRef = useRef<Set<string>>(new Set());
+  const [hydratedSelfMap, setHydratedSelfMap] = useState<Record<string, KifuRecord>>({});
   const [matchRecords, setMatchRecords] = useState<MatchRecord[]>(() => loadMatchRecords());
   const [srsCards, setSrsCards] = useState<SRSReviewCard[]>(() => loadSrsCards());
   const [playerProfiles, setPlayerProfiles] = useState<ShogiPlayerProfile[]>(() =>
@@ -205,10 +207,13 @@ export const StatsPage: React.FC = () => {
           !r.deletedAt &&
           r.gameKind === 'self' &&
           r.analysisStatus === 'completed' &&
-          !r.evaluations
+          !r.evaluations &&
+          !hydratedAttemptedRef.current.has(r.id)
       )
       .slice(0, 20);
     if (missing.length === 0) return;
+
+    missing.forEach((r) => hydratedAttemptedRef.current.add(r.id));
 
     let cancelled = false;
     void Promise.all([
@@ -218,8 +223,15 @@ export const StatsPage: React.FC = () => {
       Promise.all(
         missing.map((r) => ensureKifuRecordPayload(auth?.currentUser?.uid, r.id))
       ).then((results) => {
-        if (!cancelled && results.some(Boolean)) {
-          setKifuRecords(loadKifuRecords());
+        if (cancelled) return;
+        const updates: Record<string, KifuRecord> = {};
+        for (const rec of results) {
+          if (rec) {
+            updates[rec.id] = rec;
+          }
+        }
+        if (Object.keys(updates).length > 0) {
+          setHydratedSelfMap((prev) => ({ ...prev, ...updates }));
         }
       })
     );
@@ -256,7 +268,9 @@ export const StatsPage: React.FC = () => {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         <MotivationDashboardSection stats={activityStats} />
         <SelfDiagnosisReportSection
-          report={buildSelfDiagnosisReport(kifuRecords)}
+          report={buildSelfDiagnosisReport(
+            kifuRecords.map((r) => hydratedSelfMap[r.id] ?? r)
+          )}
         />
 
         {divergencePoints.length > 0 && (
