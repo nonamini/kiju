@@ -92,6 +92,8 @@ import {
   getLastSyncInfo,
   LastSyncInfo,
   syncKifuRecordsWithCloud,
+  getFirestoreSyncDiagnostics,
+  isQuotaExceededError,
 } from '../../services/firestoreKifuSync';
 import {
   getActiveFirebaseConfig,
@@ -2032,9 +2034,13 @@ const SettingsAccountTab: React.FC = () => {
           migrated: result.migrated,
         })
       );
-    } catch {
+    } catch (err) {
       setIsSyncError(true);
-      setSyncMessage(t('settings.account.sync_failed'));
+      setSyncMessage(
+        isQuotaExceededError(err)
+          ? t('settings.account.sync_quota_exceeded')
+          : t('settings.account.sync_failed')
+      );
     } finally {
       setIsSyncing(false);
     }
@@ -2111,6 +2117,41 @@ const SettingsAccountTab: React.FC = () => {
             {syncMessage}
           </p>
         )}
+
+        {(() => {
+          const diag = getFirestoreSyncDiagnostics();
+          return (
+            <div className="pt-2 border-t border-slate-800/80 space-y-1 text-[11px] text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {t('settings.account.sync_diag_reads', {
+                    reads: diag.sessionReads,
+                    budget: diag.sessionBudget,
+                  })}
+                </span>
+                {diag.isBlocked && diag.retryAfterMs > 0 && (
+                  <span className="text-amber-300 font-semibold">
+                    {t('settings.account.sync_diag_backoff', {
+                      seconds: Math.ceil(diag.retryAfterMs / 1000),
+                    })}
+                  </span>
+                )}
+              </div>
+              {diag.recentErrors.length > 0 && (
+                <div className="space-y-0.5 text-[10px] text-rose-300/90 font-mono">
+                  <div className="text-slate-400 font-sans">
+                    {t('settings.account.sync_diag_errors_title')}
+                  </div>
+                  {diag.recentErrors.slice(0, 3).map((e, idx) => (
+                    <div key={`${e.collection}-${idx}`} className="truncate">
+                      [{e.collection}] {e.message}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Custom Firebase configuration (BYOF: Bring Your Own Firebase) */}
