@@ -113,6 +113,7 @@ import {
   DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE,
   MAX_STUDIO_QUICK_PINS_BY_DEVICE,
   resolveStudioQuickPinsForDevice,
+  shouldAutoSaveFinishedMatch,
 } from '../utils/appSettingsStorage';
 import { useDeviceLayout } from '../hooks/useDeviceLayout';
 import {
@@ -1404,11 +1405,19 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         rawKif: serializedMatchKif,
       };
 
-      saveStudioGame(savedMatch);
-      setActiveGameId(targetId);
-      setActiveGameTitle(title);
-      if (serializedMatchKif) {
-        setKifText(serializedMatchKif);
+      if (
+        shouldAutoSaveFinishedMatch(
+          player.getMaxTesuu(),
+          settings.matchAutoSaveMode ?? 'always',
+          settings.matchAutoSaveMinPlies ?? 4
+        )
+      ) {
+        saveStudioGame(savedMatch);
+        setActiveGameId(targetId);
+        setActiveGameTitle(title);
+        if (serializedMatchKif) {
+          setKifText(serializedMatchKif);
+        }
       }
     } catch (err) {
       console.warn('Failed to auto-save match result:', err);

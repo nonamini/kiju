@@ -103,7 +103,20 @@ export interface AppSettings {
   studioQuickPins?: string[];
   studioQuickPinsByDevice?: StudioQuickPinsByDevice;
   pageQuickPinsByDevice?: Record<string, StudioQuickPinsByDevice>;
+  matchAutoSaveMode?: MatchAutoSaveMode;
+  matchAutoSaveMinPlies?: number;
   updatedAt: string; // ISO 8601
+}
+
+export type MatchAutoSaveMode = 'always' | 'manual';
+
+export function shouldAutoSaveFinishedMatch(
+  totalPlies: number,
+  mode: MatchAutoSaveMode,
+  minPlies: number
+): boolean {
+  if (mode === 'manual') return false;
+  return totalPlies >= Math.max(0, minPlies);
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -140,6 +153,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     desktop: [...DEFAULT_STUDIO_QUICK_PINS_BY_DEVICE.desktop],
   },
   pageQuickPinsByDevice: {},
+  matchAutoSaveMode: 'always',
+  matchAutoSaveMinPlies: 4,
   updatedAt: new Date(0).toISOString(),
 };
 
@@ -403,6 +418,16 @@ export function loadAppSettings(): AppSettings {
       studioQuickPins: resolvedLegacyPins,
       studioQuickPinsByDevice: resolvedByDevice,
       pageQuickPinsByDevice: sanitizePageQuickPinsByDevice(parsed.pageQuickPinsByDevice),
+      matchAutoSaveMode:
+        parsed.matchAutoSaveMode === 'manual' || parsed.matchAutoSaveMode === 'always'
+          ? parsed.matchAutoSaveMode
+          : DEFAULT_APP_SETTINGS.matchAutoSaveMode,
+      matchAutoSaveMinPlies:
+        typeof parsed.matchAutoSaveMinPlies === 'number' &&
+        Number.isFinite(parsed.matchAutoSaveMinPlies) &&
+        parsed.matchAutoSaveMinPlies >= 0
+          ? parsed.matchAutoSaveMinPlies
+          : DEFAULT_APP_SETTINGS.matchAutoSaveMinPlies,
       updatedAt:
         typeof parsed.updatedAt === 'string' ? parsed.updatedAt : DEFAULT_APP_SETTINGS.updatedAt,
     };

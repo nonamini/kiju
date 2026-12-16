@@ -37,6 +37,17 @@
     "side_gote": "Gote",
     "win_badge": "Win"
   },
+  "match_autosave": {
+    "title": "Match Auto-Save",
+    "desc": "Configure whether finished sparring/match games are automatically saved to your Kifu Library.",
+    "mode_always": "Auto-save finished games (Recommended)",
+    "mode_manual": "Manual save only",
+    "min_plies_label": "Minimum plies to auto-save",
+    "min_0": "0+ plies (include start position)",
+    "min_4": "4+ plies (skip instant quits)",
+    "min_10": "10+ plies",
+    "min_20": "20+ plies"
+  },
   "wanted_branches": {
     "title": "Wanted Branches (Missing Pro Games)",
     "subtitle": "Lines you play that have 0 pro reference games. Import pro games to strengthen your tree.",

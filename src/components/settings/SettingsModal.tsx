@@ -425,6 +425,48 @@ const SettingsGeneralTab: React.FC = () => {
         </select>
       </div>
 
+      {/* Match Auto-Save Settings (Issue #161) */}
+      <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2.5 text-xs">
+        <div>
+          <p className="text-sm font-semibold text-slate-200">
+            {t('match_autosave.title')}
+          </p>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            {t('match_autosave.desc')}
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <select
+            value={settings.matchAutoSaveMode ?? 'always'}
+            onChange={(e) =>
+              updateSettings({
+                matchAutoSaveMode: e.target.value as 'always' | 'manual',
+              })
+            }
+            className="w-full rounded-lg border border-slate-700 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500/60"
+          >
+            <option value="always">{t('match_autosave.mode_always')}</option>
+            <option value="manual">{t('match_autosave.mode_manual')}</option>
+          </select>
+          <select
+            value={settings.matchAutoSaveMinPlies ?? 4}
+            disabled={(settings.matchAutoSaveMode ?? 'always') === 'manual'}
+            onChange={(e) =>
+              updateSettings({
+                matchAutoSaveMinPlies: Number(e.target.value),
+              })
+            }
+            aria-label={t('match_autosave.min_plies_label')}
+            className="w-full rounded-lg border border-slate-700 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 disabled:opacity-40 focus:outline-none focus:border-amber-500/60"
+          >
+            <option value={0}>{t('match_autosave.min_0')}</option>
+            <option value={4}>{t('match_autosave.min_4')}</option>
+            <option value={10}>{t('match_autosave.min_10')}</option>
+            <option value={20}>{t('match_autosave.min_20')}</option>
+          </select>
+        </div>
+      </div>
+
       {/* Configurable External Reference Links */}
       <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2.5 text-xs">
         <div>
