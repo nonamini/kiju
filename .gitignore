@@ -48,3 +48,6 @@ Thumbs.db
 
 # Cloud analysis engine assets (fetched at runtime, never committed)
 engine/
+
+playwright-report/
+test-results/
