@@ -64,6 +64,22 @@
     "ply_counter": "{{current}} / {{max}} 手",
     "home_card_btn": "2画面盤面検討"
   },
+  "cloud_asset_sync": {
+    "title": "エンジン・定跡ブックのクラウド同期（BYOK任意）",
+    "subtitle": "ご自身のFirebase Storage（BYOK）へ評価関数（.nnue/.bin）や定跡DB（.db/.sbk）をバックアップ・同期できます。",
+    "byok_required_notice": "この機能は「アカウント」タブで自前クラウド（BYOK）と storageBucket を設定し、ログインしている場合のみ利用できます。",
+    "quota_warning": "大容量ファイル（50MB超）は Firebase Spark プランの無料枠（保存5GB・転送1GB/日）を圧迫する可能性があります。最大200MBまで対応しています。",
+    "upload_engine": "エンジンファイルを同期",
+    "upload_book": "定跡ブックを同期",
+    "refresh": "一覧を更新",
+    "download": "DL",
+    "delete": "削除",
+    "empty": "クラウドに同期されたファイルはありません。",
+    "size_warn_confirm": "ファイルサイズが {{size}} あります。無料枠の容量・転送量を消費しますがアップロードしますか？",
+    "error_too_large": "ファイルサイズが上限（200MB）を超えています。",
+    "error_upload": "アップロードに失敗しました。",
+    "uploading": "アップロード中..."
+  },
   "ai_coach_report": {
     "title": "AIコーチ 上達レポート",
     "subtitle": "直近の対局・定跡復習・悪手傾向を前期間と比較して振り返ります。",

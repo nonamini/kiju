@@ -8,6 +8,7 @@
  * Follows Rule 2: strict TypeScript, zero any.
  */
 
+import { CloudAssetSyncCard } from './CloudAssetSyncCard';
 import {
   getFolderSyncOptions,
   saveFolderSyncOptions,
@@ -2883,7 +2884,10 @@ export const SettingsModal: React.FC = () => {
           ) : activeTab === 'appearance' ? (
             <SettingsAppearanceTab />
           ) : activeTab === 'ai' ? (
-            <SettingsAiTab />
+            <div className="space-y-6">
+              <SettingsAiTab />
+              <CloudAssetSyncCard />
+            </div>
           ) : activeTab === 'data' ? (
             <SettingsDataTab />
           ) : activeTab === 'account' ? (

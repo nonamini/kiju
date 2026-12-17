@@ -64,6 +64,22 @@
     "ply_counter": "Ply {{current}} / {{max}}",
     "home_card_btn": "Dual-Board Study"
   },
+  "cloud_asset_sync": {
+    "title": "Engine & Opening Book Cloud Sync (Optional BYOK)",
+    "subtitle": "Back up and sync engine weights (.nnue/.bin) or opening books (.db/.sbk) to your own Firebase Storage.",
+    "byok_required_notice": "Requires your own Firebase project (BYOK) with storageBucket configured in the Account tab and an active sign-in.",
+    "quota_warning": "Large files (>50 MB) may consume Firebase Spark free tier quotas (5 GB storage / 1 GB daily egress). Max 200 MB per file.",
+    "upload_engine": "Sync Engine File",
+    "upload_book": "Sync Opening Book",
+    "refresh": "Refresh",
+    "download": "Download",
+    "delete": "Delete",
+    "empty": "No engine or book files synced in cloud storage.",
+    "size_warn_confirm": "This file is {{size}}. Uploading may consume your free-tier storage/bandwidth quota. Continue?",
+    "error_too_large": "File exceeds the 200 MB upload limit.",
+    "error_upload": "Upload failed.",
+    "uploading": "Uploading..."
+  },
   "ai_coach_report": {
     "title": "AI Coach Growth Report",
     "subtitle": "Compare recent games, blunder rate, and SRS reviews against the previous period.",
