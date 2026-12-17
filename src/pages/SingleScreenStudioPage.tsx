@@ -6218,6 +6218,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       onClick: () => navigate('/tree'),
                     },
                     {
+                      id: 'dual-studio',
+                      icon: '🪞',
+                      label: t('dual_studio.title'),
+                      onClick: () => navigate('/dual-studio'),
+                    },
+                    {
                       id: 'players',
                       icon: '🏯',
                       label: t('players_page.nav_label'),
