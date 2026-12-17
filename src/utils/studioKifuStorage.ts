@@ -1,5 +1,6 @@
 /**
- * Saved Kifu Game Record for Studio Library.
+ * @deprecated Legacy compatibility adapter for Studio Library (`SavedStudioGame`, Issue #120).
+ * Delegates persistence to `kifuRecordStorage.ts` (`KifuRecord`). New code should use `kifuRecordStorage.ts` directly.
  * Follows Rule 1: strictly English code, comments, and identifiers.
  * Follows Rule 2: strict TypeScript, zero any.
  */
