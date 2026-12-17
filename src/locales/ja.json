@@ -3305,7 +3305,17 @@
     "matched_ply": "第{{ply}}手目",
     "next_move": "次の手: {{move}}",
     "current_game_badge": "現在表示中",
-    "jump_btn": "該当手数へジャンプ"
+    "jump_btn": "該当手数へジャンプ",
+    "tab_all": "すべて",
+    "tab_my_games": "自戦譜",
+    "tab_pro_games": "プロ棋譜",
+    "tab_study": "研究・定跡",
+    "tab_tactics": "定跡ノート",
+    "next_moves_summary": "この局面からの次の一手傾向",
+    "open_tactic_note": "ノートを開く",
+    "tactics_empty": "この局面や一致棋譜に関連する定跡・手筋ノートは見つかりませんでした。",
+    "matched_by_sfen": "局面一致",
+    "matched_by_kifu": "棋譜リンク一致"
   },
   "bod_paste": {
     "btn_label": "BOD/SFEN貼付",

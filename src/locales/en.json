@@ -3302,7 +3302,17 @@
     "matched_ply": "Move {{ply}}",
     "next_move": "Next: {{move}}",
     "current_game_badge": "Current",
-    "jump_btn": "Jump to Move"
+    "jump_btn": "Jump to Move",
+    "tab_all": "All",
+    "tab_my_games": "My Games",
+    "tab_pro_games": "Pro Games",
+    "tab_study": "Study / Joseki",
+    "tab_tactics": "Tactics Notes",
+    "next_moves_summary": "Next Move Trends from This Position",
+    "open_tactic_note": "Open Note",
+    "tactics_empty": "No tactics or joseki notes matched this position or its games.",
+    "matched_by_sfen": "Position Match",
+    "matched_by_kifu": "Linked Kifu"
   },
   "bod_paste": {
     "btn_label": "Paste BOD/SFEN",
