@@ -460,3 +460,22 @@ export type TacticsNoteBlock =
 export const FREE_BOARD_DIAGRAMS_KEY = 'joseki_tree_free_board_diagrams_v1';
 export const TSUMEGO_IMPORTED_HASHES_KEY = 'joseki_tree_tsumego_imported_hashes_v1';
 ```
+
+---
+
+## Phase E: Canonical Data Model & Tree Architecture (Issue #120)
+
+### 1. Canonical Kifu Record Entities
+| Entity | Storage | Role & Status |
+| :--- | :--- | :--- |
+| `KifuRecord` | `kifuRecordStorage.ts` (IndexedDB + Firestore) | **Single Source of Truth** for all studio, tree, and imported games. |
+| `MatchRecord` | `matchHistoryStorage.ts` | Lightweight sparring/match result log (outcome, opponent, timestamps). |
+| `SavedStudioGame` | `studioKifuStorage.ts` | `@deprecated` compatibility adapter delegating to `kifuRecordStorage.ts`. Use `KifuRecord` for all new code. |
+| `IngestedGame` | `ingestedGamesStorage.ts` | `@deprecated` compatibility adapter retained only for `kifuRecordMigration.ts`. |
+
+### 2. Three Tree Representations
+| Type | Module | Responsibility |
+| :--- | :--- | :--- |
+| `OpeningTreeIndexNode` | `openingTreeIndex.ts` | Lightweight metadata-only opening tree built from `KifuRecord.openingLine` (no full `jkfJson` hydration). |
+| `MergedKifuTree` | `treeMerger.ts` | Deep JKF move-tree merger for full-game branch analysis and export. |
+| `VisualTreeNode` | `JosekiTreeVisualizer.tsx` | UI layout/render projection derived for interactive SVG/canvas tree visualization. |

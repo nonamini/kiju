@@ -1,5 +1,6 @@
 /**
- * Storage adapter for tree-ingested games (Issue #42c).
+ * @deprecated Legacy compatibility adapter for tree-ingested games (Issue #42c / #120).
+ * Retained only for `kifuRecordMigration.ts`; new code should use `kifuRecordStorage.ts` (`KifuRecord`) directly.
  *
  * Persistence backend is now the unified KifuRecord store
  * (joseki_tree_kifu_records, source === 'tree'). The public API still
