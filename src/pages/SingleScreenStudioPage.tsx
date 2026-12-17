@@ -333,8 +333,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isEmbeddedPane = searchParams.get('embedded') === '1';
-  const embeddedPaneId = searchParams.get('pane');
+  const embeddedPaneId =
+    window.name === 'dual-studio-left'
+      ? 'left'
+      : window.name === 'dual-studio-right'
+        ? 'right'
+        : searchParams.get('pane');
+  const isEmbeddedPane =
+    embeddedPaneId === 'left' || embeddedPaneId === 'right';
   const prevEmbeddedPlyRef = useRef<number>(0);
   const suppressSyncEmitRef = useRef<boolean>(false);
   const lastStudioLocationKeyRef = useRef<string | null>(null);

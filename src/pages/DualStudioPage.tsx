@@ -89,7 +89,9 @@ export const DualStudioPage: React.FC = () => {
                   : 'bg-slate-800 border-slate-700 text-slate-300'
               }`}
             >
-              {t('dual_studio.sync_plies')}
+              {syncPlies
+                ? t('dual_studio.sync_plies_on')
+                : t('dual_studio.sync_plies_off')}
             </button>
           </div>
         }
@@ -98,12 +100,14 @@ export const DualStudioPage: React.FC = () => {
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-1 bg-slate-900">
         <iframe
           ref={leftIframeRef}
+          name="dual-studio-left"
           title="Left Study Board"
           src="/studio?embedded=1&pane=left&new=true"
           className="w-full h-[calc(100vh-58px)] border-0 bg-slate-950"
         />
         <iframe
           ref={rightIframeRef}
+          name="dual-studio-right"
           title="Right Study Board"
           src="/studio?embedded=1&pane=right&new=true"
           className="w-full h-[calc(100vh-58px)] border-0 bg-slate-950"
