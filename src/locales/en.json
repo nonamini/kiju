@@ -48,6 +48,22 @@
     "min_10": "10+ plies",
     "min_20": "20+ plies"
   },
+  "dual_studio": {
+    "title": "Dual-Board Study",
+    "subtitle": "Compare two games side-by-side, explore branches, or create tactical problems.",
+    "pane_left": "Left Board",
+    "pane_right": "Right Board",
+    "select_kifu": "Select Kifu (Hirate Start)",
+    "sync_plies_on": "Sync Plies ON",
+    "sync_plies_off": "Sync Plies OFF",
+    "copy_left_to_right": "Copy Left → Right",
+    "flip_board": "Flip",
+    "reset_board": "Reset",
+    "open_in_studio": "Open in Studio",
+    "save_as_diagram": "Diagram / Problem Editor",
+    "ply_counter": "Ply {{current}} / {{max}}",
+    "home_card_btn": "Dual-Board Study"
+  },
   "wanted_branches": {
     "title": "Wanted Branches (Missing Pro Games)",
     "subtitle": "Lines you play that have 0 pro reference games. Import pro games to strengthen your tree.",
