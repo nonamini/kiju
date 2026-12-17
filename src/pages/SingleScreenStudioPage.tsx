@@ -227,6 +227,7 @@ import {
   generateGameTitle,
   getTreeBranchStats,
   saveLastStudioSession,
+  saveDualStudioPaneState,
   loadLastStudioSession,
   recordRecentlyOpenedGame,
   saveStudioDraft,
@@ -839,16 +840,35 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           ? `${player.kifu.header['先手']} vs ${player.kifu.header['後手']}`
           : player.kifu.header['戦型'] || t('studio.free_study'));
 
-      saveLastStudioSession({
-        gameId: activeGameId,
-        gameTitle: gTitle,
-        currentPly,
-        totalPlies: maxPly,
-        activeMode,
-        senteName: player.kifu.header['先手'],
-        goteName: player.kifu.header['後手'],
-        updatedAt: new Date().toISOString(),
-      });
+      if (isEmbeddedPane && (embeddedPaneId === 'left' || embeddedPaneId === 'right')) {
+        const dualSession = saveDualStudioPaneState(embeddedPaneId, {
+          gameId: activeGameId,
+          gameTitle: gTitle,
+          currentPly,
+          totalPlies: maxPly,
+        });
+        const dualTitle = `${dualSession.left?.gameTitle || t('studio.free_study')} / ${dualSession.right?.gameTitle || t('studio.free_study')}`;
+        saveLastStudioSession({
+          gameId: activeGameId,
+          gameTitle: dualTitle,
+          currentPly,
+          totalPlies: maxPly,
+          activeMode,
+          isDualStudio: true,
+          updatedAt: new Date().toISOString(),
+        });
+      } else {
+        saveLastStudioSession({
+          gameId: activeGameId,
+          gameTitle: gTitle,
+          currentPly,
+          totalPlies: maxPly,
+          activeMode,
+          senteName: player.kifu.header['先手'],
+          goteName: player.kifu.header['後手'],
+          updatedAt: new Date().toISOString(),
+        });
+      }
 
       // Backup current working board & full tree only when modified from initial/saved state
       if (maxPly > 0) {

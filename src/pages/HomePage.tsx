@@ -523,6 +523,11 @@ export const HomePage: React.FC = () => {
                     <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                       {t(`home.mode_label.${lastSession.activeMode}`)}
                     </span>
+                    {lastSession.isDualStudio && (
+                      <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                        🪞 {t('dual_studio.title')}
+                      </span>
+                    )}
                     {lastSession.senteName && lastSession.goteName && (
                       <span className="text-slate-400">
                         ☗ {lastSession.senteName} vs ☖ {lastSession.goteName}
@@ -533,7 +538,13 @@ export const HomePage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => navigate('/studio?resume=true')}
+                  onClick={() =>
+                    navigate(
+                      lastSession.isDualStudio
+                        ? '/dual-studio?resume=true'
+                        : '/studio?resume=true'
+                    )
+                  }
                   className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-900/30 transition active:scale-95 flex items-center justify-center gap-2 shrink-0"
                 >
                   <span>⚡</span>

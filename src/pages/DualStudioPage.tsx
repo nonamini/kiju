@@ -7,10 +7,24 @@
  * Strict TypeScript, zero any (Rule 2).
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { useSmartBack } from '../hooks/useSmartBack';
+import {
+  DualStudioPaneSnapshot,
+  loadDualStudioSession,
+} from '../utils/studioKifuStorage';
+
+function buildPaneSrc(
+  pane: 'left' | 'right',
+  snap?: DualStudioPaneSnapshot
+): string {
+  if (snap?.gameId) {
+    return `/studio?embedded=1&pane=${pane}&gameId=${encodeURIComponent(snap.gameId)}&ply=${snap.currentPly}`;
+  }
+  return `/studio?embedded=1&pane=${pane}&new=true`;
+}
 
 export const DualStudioPage: React.FC = () => {
   const { t } = useTranslation();
@@ -18,6 +32,14 @@ export const DualStudioPage: React.FC = () => {
   const leftIframeRef = useRef<HTMLIFrameElement | null>(null);
   const rightIframeRef = useRef<HTMLIFrameElement | null>(null);
   const [syncPlies, setSyncPlies] = useState(false);
+
+  const { leftSrc, rightSrc } = useMemo(() => {
+    const saved = loadDualStudioSession();
+    return {
+      leftSrc: buildPaneSrc('left', saved?.left),
+      rightSrc: buildPaneSrc('right', saved?.right),
+    };
+  }, []);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -102,14 +124,14 @@ export const DualStudioPage: React.FC = () => {
           ref={leftIframeRef}
           name="dual-studio-left"
           title="Left Study Board"
-          src="/studio?embedded=1&pane=left&new=true"
+          src={leftSrc}
           className="w-full h-[calc(100vh-58px)] border-0 bg-slate-950"
         />
         <iframe
           ref={rightIframeRef}
           name="dual-studio-right"
           title="Right Study Board"
-          src="/studio?embedded=1&pane=right&new=true"
+          src={rightSrc}
           className="w-full h-[calc(100vh-58px)] border-0 bg-slate-950"
         />
       </main>
