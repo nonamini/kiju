@@ -64,6 +64,13 @@
     "ply_counter": "{{current}} / {{max}} 手",
     "home_card_btn": "2画面盤面検討"
   },
+  "tree_heatmap": {
+    "mode_default": "標準",
+    "mode_win_rate": "勝率",
+    "mode_mastery": "習熟度",
+    "mode_blunder_rate": "悪手率",
+    "wanted_badge_toggle": "指名手配"
+  },
   "wanted_branches": {
     "title": "手薄な分岐（指名手配）",
     "subtitle": "自戦で指しているのにプロ棋譜が0局の変化です。お手本棋譜を取り込んで研究を充実させましょう。",

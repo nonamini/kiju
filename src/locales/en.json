@@ -64,6 +64,13 @@
     "ply_counter": "Ply {{current}} / {{max}}",
     "home_card_btn": "Dual-Board Study"
   },
+  "tree_heatmap": {
+    "mode_default": "Default",
+    "mode_win_rate": "Win Rate",
+    "mode_mastery": "Mastery",
+    "mode_blunder_rate": "Blunder Rate",
+    "wanted_badge_toggle": "Wanted"
+  },
   "wanted_branches": {
     "title": "Wanted Branches (Missing Pro Games)",
     "subtitle": "Lines you play that have 0 pro reference games. Import pro games to strengthen your tree.",

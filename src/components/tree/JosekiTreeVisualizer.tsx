@@ -25,6 +25,12 @@ import {
   saveTreeNodeBookmark,
   TreeNodeBookmark,
 } from '../../utils/treeBookmarkStorage';
+import { loadKifuRecords } from '../../utils/kifuRecordStorage';
+import {
+  buildBlunderCountMap,
+  computeNodeHeatmapStyle,
+  type TreeHeatmapMode,
+} from '../../utils/treeHeatmap';
 
 export interface VisualTreeNode {
   id: string;
@@ -321,6 +327,12 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
   const [depthLimit, setDepthLimit] = useState<number>(maxPlyLimit);
   const [scope, setScope] = useState<TreeGameKindScope>(
     () => loadAppSettings().treeDefaultGameKindScope ?? 'pro'
+  );
+  const [heatmapMode, setHeatmapMode] = useState<TreeHeatmapMode>('default');
+  const [showWantedBadges, setShowWantedBadges] = useState<boolean>(true);
+  const blunderCountByGameId = useMemo(
+    () => buildBlunderCountMap(loadKifuRecords()),
+    [games]
   );
   const [selectedNode, setSelectedNode] = useState<VisualTreeNode | null>(null);
   const [hoveredNode, setHoveredNode] = useState<VisualTreeNode | null>(null);
@@ -652,6 +664,41 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
             </div>
           )}
 
+          <div className="flex items-center gap-1 bg-slate-950/90 px-1.5 py-1 rounded-xl border border-slate-800 shrink-0">
+            {(
+              [
+                { id: 'default', label: t('tree_heatmap.mode_default') },
+                { id: 'win_rate', label: t('tree_heatmap.mode_win_rate') },
+                { id: 'mastery', label: t('tree_heatmap.mode_mastery') },
+                { id: 'blunder_rate', label: t('tree_heatmap.mode_blunder_rate') },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setHeatmapMode(m.id)}
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                  heatmapMode === m.id
+                    ? 'bg-emerald-500/20 border border-emerald-500/50 text-emerald-200'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setShowWantedBadges((v) => !v)}
+              className={`ml-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                showWantedBadges
+                  ? 'bg-rose-500/20 border-rose-500/50 text-rose-200'
+                  : 'border-slate-700 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              ! {t('tree_heatmap.wanted_badge_toggle')}
+            </button>
+          </div>
+
           <div className="flex items-center gap-1 sm:gap-2 bg-slate-950 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl border border-slate-800 shrink-0">
             <span className="text-slate-400 font-semibold text-[11px] sm:text-xs">
               {t('tree.visualizer.display_label', '表示:')}
@@ -913,29 +960,74 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
                       filter="url(#glow)"
                     />
                   ) : (
-                    <circle
-                      r={radius}
-                      fill={
+                    (() => {
+                      const heatmapStyle = computeNodeHeatmapStyle(
+                        node,
+                        heatmapMode,
+                        blunderCountByGameId
+                      );
+                      const defaultFill =
                         scope === 'all'
                           ? overlayFill
                           : sentePct > 0.6
                             ? '#b45309'
                             : sentePct < 0.4
                               ? '#0369a1'
-                              : '#1e293b'
-                      }
-                      stroke={
-                        isSelected
-                          ? '#f59e0b'
-                          : scope === 'all'
-                            ? overlayStroke
-                            : isBranch
-                              ? '#fbbf24'
-                              : '#64748b'
-                      }
-                      strokeWidth={isHovered || isSelected ? 3 : isBranch ? 2.5 : 1.5}
-                      filter={isBranch || node.isMainline ? 'url(#glow)' : undefined}
-                    />
+                              : '#1e293b';
+                      const defaultStroke =
+                        scope === 'all'
+                          ? overlayStroke
+                          : isBranch
+                            ? '#fbbf24'
+                            : '#64748b';
+
+                      return (
+                        <>
+                          <circle
+                            r={radius}
+                            fill={
+                              heatmapMode !== 'default'
+                                ? heatmapStyle.fill
+                                : defaultFill
+                            }
+                            stroke={
+                              isSelected
+                                ? '#f59e0b'
+                                : heatmapMode !== 'default'
+                                  ? heatmapStyle.stroke
+                                  : defaultStroke
+                            }
+                            strokeWidth={
+                              isHovered || isSelected ? 3 : isBranch ? 2.5 : 1.5
+                            }
+                            filter={
+                              isBranch || node.isMainline
+                                ? 'url(#glow)'
+                                : undefined
+                            }
+                          />
+                          {showWantedBadges && heatmapStyle.isWanted && (
+                            <g transform={`translate(${radius}, ${-radius})`}>
+                              <circle
+                                r={6}
+                                fill="#e11d48"
+                                stroke="#fff1f2"
+                                strokeWidth={1.2}
+                              />
+                              <text
+                                textAnchor="middle"
+                                dy="0.35em"
+                                fill="#ffffff"
+                                fontSize={8}
+                                fontWeight="bold"
+                              >
+                                !
+                              </text>
+                            </g>
+                          )}
+                        </>
+                      );
+                    })()
                   )}
 
                   {/* Node Label: Move Kanji Text */}
