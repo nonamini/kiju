@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { MotivationDashboardSection } from '../components/dashboard/MotivationDashboardSection';
+import { AiCoachReportSection } from '../components/dashboard/AiCoachReportSection';
 import { SelfDiagnosisReportSection } from '../components/dashboard/SelfDiagnosisReportSection';
 import { buildSelfDiagnosisReport } from '../utils/selfDiagnosisReport';
 import { ProStyleMatchSection } from '../components/dashboard/ProStyleMatchSection';
@@ -299,6 +300,12 @@ export const StatsPage: React.FC = () => {
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         <MotivationDashboardSection stats={activityStats} />
+        <AiCoachReportSection
+          kifuRecords={kifuRecords}
+          matchRecords={matchRecords}
+          srsCards={srsCards}
+        />
+
         <SelfDiagnosisReportSection
           report={buildSelfDiagnosisReport(
             kifuRecords.map((r) => hydratedSelfMap[r.id] ?? r)
