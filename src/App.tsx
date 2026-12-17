@@ -29,6 +29,11 @@ const PlayersPage = lazy(() =>
     default: m.PlayersPage,
   }))
 );
+const DualStudioPage = lazy(() =>
+  import('./pages/DualStudioPage').then((m) => ({
+    default: m.DualStudioPage,
+  }))
+);
 const RulebookPage = lazy(() =>
   import('./pages/RulebookPage').then((m) => ({
     default: m.RulebookPage,
@@ -122,6 +127,7 @@ const AppShell: React.FC = () => {
               <Route path="/guide/:topic" element={<GuidePage />} />
               <Route path="/tree" element={<JosekiTreePage />} />
               <Route path="/stats" element={<StatsPage />} />
+              <Route path="/dual-studio" element={<DualStudioPage />} />
               <Route path="*" element={<HomePage />} />
             </Routes>
           </Suspense>

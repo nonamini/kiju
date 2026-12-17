@@ -48,6 +48,22 @@
     "min_10": "10手以上",
     "min_20": "20手以上"
   },
+  "dual_studio": {
+    "title": "2画面盤面検討",
+    "subtitle": "2つの棋譜・局面を並べて比較検討や作問を行えます。",
+    "pane_left": "左盤面",
+    "pane_right": "右盤面",
+    "select_kifu": "棋譜を選択（平手初期局面）",
+    "sync_plies_on": "手数同期 ON",
+    "sync_plies_off": "手数同期 OFF",
+    "copy_left_to_right": "左→右へ局面コピー",
+    "flip_board": "反転",
+    "reset_board": "初期化",
+    "open_in_studio": "検討盤で開く",
+    "save_as_diagram": "自由局面・作問エディタ",
+    "ply_counter": "{{current}} / {{max}} 手",
+    "home_card_btn": "2画面盤面検討"
+  },
   "wanted_branches": {
     "title": "手薄な分岐（指名手配）",
     "subtitle": "自戦で指しているのにプロ棋譜が0局の変化です。お手本棋譜を取り込んで研究を充実させましょう。",

@@ -1,0 +1,140 @@
+/**
+ * PC Dual-Board Study Workspace (/dual-studio, Issue #203).
+ * Embeds two full SingleScreenStudioPage instances side-by-side via same-origin
+ * iframes with a postMessage bridge for synchronized ply stepping and
+ * left-to-right position cloning.
+ * Strictly English code, comments, and identifiers (Rule 1).
+ * Strict TypeScript, zero any (Rule 2).
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { PageHeaderShell } from '../components/layout/PageHeaderShell';
+import { useSmartBack } from '../hooks/useSmartBack';
+import {
+  DualStudioPaneSnapshot,
+  loadDualStudioSession,
+} from '../utils/studioKifuStorage';
+
+function buildPaneSrc(
+  pane: 'left' | 'right',
+  snap?: DualStudioPaneSnapshot
+): string {
+  if (snap?.gameId) {
+    return `/studio?embedded=1&pane=${pane}&gameId=${encodeURIComponent(snap.gameId)}&ply=${snap.currentPly}`;
+  }
+  return `/studio?embedded=1&pane=${pane}&new=true`;
+}
+
+export const DualStudioPage: React.FC = () => {
+  const { t } = useTranslation();
+  const goBack = useSmartBack('/');
+  const leftIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const rightIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [syncPlies, setSyncPlies] = useState(false);
+
+  const { leftSrc, rightSrc } = useMemo(() => {
+    const saved = loadDualStudioSession();
+    return {
+      leftSrc: buildPaneSrc('left', saved?.left),
+      rightSrc: buildPaneSrc('right', saved?.right),
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as Record<string, unknown> | null;
+      if (!data || typeof data.type !== 'string') return;
+
+      if (data.type === 'DUAL_STUDIO_STATE' && data.pane === 'left') {
+        rightIframeRef.current?.contentWindow?.postMessage(
+          {
+            type: 'DUAL_STUDIO_LOAD_JKF',
+            jkfJson: data.jkfJson,
+            activeGameId: data.activeGameId,
+            currentPly: data.currentPly,
+          },
+          window.location.origin
+        );
+      } else if (data.type === 'DUAL_STUDIO_PLY_CHANGED') {
+        if (syncPlies && typeof data.delta === 'number' && data.delta !== 0) {
+          const targetRef =
+            data.pane === 'left' ? rightIframeRef : leftIframeRef;
+          targetRef.current?.contentWindow?.postMessage(
+            {
+              type: 'DUAL_STUDIO_STEP_PLY',
+              delta: data.delta,
+            },
+            window.location.origin
+          );
+        }
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [syncPlies]);
+
+  const handleCopyLeftToRight = useCallback(() => {
+    leftIframeRef.current?.contentWindow?.postMessage(
+      { type: 'DUAL_STUDIO_GET_STATE' },
+      window.location.origin
+    );
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+      <PageHeaderShell
+        onBack={goBack}
+        icon="🪞"
+        title={t('dual_studio.title')}
+        titleClassName="text-base sm:text-lg font-bold text-slate-100"
+        subtitle={t('dual_studio.subtitle')}
+        maxWidthClassName="max-w-full"
+        className="z-20 px-4 sm:px-6 py-2.5"
+        actions={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyLeftToRight}
+              className="px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-xs font-bold text-indigo-200 transition cursor-pointer"
+            >
+              {t('dual_studio.copy_left_to_right')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSyncPlies((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                syncPlies
+                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                  : 'bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+            >
+              {syncPlies
+                ? t('dual_studio.sync_plies_on')
+                : t('dual_studio.sync_plies_off')}
+            </button>
+          </div>
+        }
+      />
+
+      <main className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-1 bg-slate-900">
+        <iframe
+          ref={leftIframeRef}
+          name="dual-studio-left"
+          title="Left Study Board"
+          src={leftSrc}
+          className="w-full h-[calc(100vh-58px)] border-0 bg-slate-950"
+        />
+        <iframe
+          ref={rightIframeRef}
+          name="dual-studio-right"
+          title="Right Study Board"
+          src={rightSrc}
+          className="w-full h-[calc(100vh-58px)] border-0 bg-slate-950"
+        />
+      </main>
+    </div>
+  );
+};

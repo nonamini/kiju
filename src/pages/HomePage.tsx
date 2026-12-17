@@ -407,6 +407,12 @@ export const HomePage: React.FC = () => {
                       onClick: () => navigate('/studio'),
                     },
                     {
+                      id: 'dual-studio',
+                      icon: '🪞',
+                      label: t('dual_studio.title'),
+                      onClick: () => navigate('/dual-studio'),
+                    },
+                    {
                       id: 'library',
                       icon: '📚',
                       label: t('library_page.nav_label'),
@@ -517,6 +523,11 @@ export const HomePage: React.FC = () => {
                     <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                       {t(`home.mode_label.${lastSession.activeMode}`)}
                     </span>
+                    {lastSession.isDualStudio && (
+                      <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                        🪞 {t('dual_studio.title')}
+                      </span>
+                    )}
                     {lastSession.senteName && lastSession.goteName && (
                       <span className="text-slate-400">
                         ☗ {lastSession.senteName} vs ☖ {lastSession.goteName}
@@ -527,7 +538,13 @@ export const HomePage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => navigate('/studio?resume=true')}
+                  onClick={() =>
+                    navigate(
+                      lastSession.isDualStudio
+                        ? '/dual-studio?resume=true'
+                        : '/studio?resume=true'
+                    )
+                  }
                   className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-900/30 transition active:scale-95 flex items-center justify-center gap-2 shrink-0"
                 >
                   <span>⚡</span>
@@ -650,14 +667,24 @@ export const HomePage: React.FC = () => {
                     </p>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('/studio?new=true')}
-                  className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-amber-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition flex items-center justify-center gap-1.5 border border-slate-700 hover:border-amber-500"
-                >
-                  <span>➕</span>
-                  <span className="truncate">{t('home.cards.study_btn')}</span>
-                </button>
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/studio?new=true')}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-amber-600 hover:text-slate-950 text-slate-200 text-xs font-bold transition flex items-center justify-center gap-1.5 border border-slate-700 hover:border-amber-500"
+                  >
+                    <span>➕</span>
+                    <span className="truncate">{t('home.cards.study_btn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/dual-studio')}
+                    className="w-full py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-indigo-600/20 text-indigo-300 text-[11px] font-bold transition flex items-center justify-center gap-1.5 border border-indigo-500/30 hover:border-indigo-400/60"
+                  >
+                    <span>🪞</span>
+                    <span className="truncate">{t('dual_studio.title')}</span>
+                  </button>
+                </div>
               </div>
 
               {/* Card 2: AI Sparring Match */}

@@ -51,6 +51,7 @@ export interface SavedStudioGame {
 export const STUDIO_GAMES_STORAGE_KEY = 'joseki_tree_studio_saved_games';
 export const STUDIO_GAMES_LEGACY_KEY = 'joseki_tree_studio_games';
 export const STUDIO_LAST_SESSION_KEY = 'joseki_tree_last_session';
+export const STUDIO_DUAL_SESSION_KEY = 'joseki_tree_dual_studio_session';
 export const STUDIO_DRAFT_KEY = 'joseki_tree_studio_draft_backup';
 export const RECENTLY_OPENED_GAMES_KEY = 'joseki_tree_recently_opened_games_v1';
 
@@ -108,9 +109,54 @@ export interface StudioLastSession {
   currentPly: number;
   totalPlies: number;
   activeMode: 'STUDY' | 'SHOGI_TRACE' | 'AI_MATCH' | 'QUIZ' | 'TSUMEGO' | 'RESIGN_MATE';
+  isDualStudio?: boolean;
   senteName?: string;
   goteName?: string;
   updatedAt: string; // ISO 8601
+}
+
+export interface DualStudioPaneSnapshot {
+  gameId?: string | null;
+  gameTitle: string;
+  currentPly: number;
+  totalPlies: number;
+}
+
+export interface DualStudioSession {
+  left?: DualStudioPaneSnapshot;
+  right?: DualStudioPaneSnapshot;
+  updatedAt: string;
+}
+
+export function loadDualStudioSession(): DualStudioSession | null {
+  try {
+    const storage = getStorage();
+    const raw = storage.getItem(STUDIO_DUAL_SESSION_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as DualStudioSession;
+  } catch (err) {
+    console.warn('Failed to load dual studio session:', err);
+    return null;
+  }
+}
+
+export function saveDualStudioPaneState(
+  pane: 'left' | 'right',
+  snapshot: DualStudioPaneSnapshot
+): DualStudioSession {
+  const existing = loadDualStudioSession();
+  const next: DualStudioSession = {
+    left: pane === 'left' ? snapshot : existing?.left,
+    right: pane === 'right' ? snapshot : existing?.right,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    const storage = getStorage();
+    storage.setItem(STUDIO_DUAL_SESSION_KEY, JSON.stringify(next));
+  } catch (err) {
+    console.warn('Failed to save dual studio session:', err);
+  }
+  return next;
 }
 
 /**

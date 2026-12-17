@@ -227,6 +227,7 @@ import {
   generateGameTitle,
   getTreeBranchStats,
   saveLastStudioSession,
+  saveDualStudioPaneState,
   loadLastStudioSession,
   recordRecentlyOpenedGame,
   saveStudioDraft,
@@ -333,6 +334,16 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const embeddedPaneId =
+    window.name === 'dual-studio-left'
+      ? 'left'
+      : window.name === 'dual-studio-right'
+        ? 'right'
+        : searchParams.get('pane');
+  const isEmbeddedPane =
+    embeddedPaneId === 'left' || embeddedPaneId === 'right';
+  const prevEmbeddedPlyRef = useRef<number>(0);
+  const suppressSyncEmitRef = useRef<boolean>(false);
   const lastStudioLocationKeyRef = useRef<string | null>(null);
   const wasRouteActiveRef = useRef<boolean>(isRouteActive);
   const pendingQuizDeepLinkIdRef = useRef<string | null>(null);
@@ -366,6 +377,60 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     isFlipped,
     setIsFlipped,
   } = boardSession;
+
+  useEffect(() => {
+    if (!isEmbeddedPane) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as Record<string, unknown> | null;
+      if (!data || typeof data.type !== 'string') return;
+      if (data.type === 'DUAL_STUDIO_GET_STATE') {
+        window.parent.postMessage(
+          {
+            type: 'DUAL_STUDIO_STATE',
+            pane: embeddedPaneId,
+            jkfJson: JSON.stringify(boardSession.player.kifu),
+            activeGameId: boardSession.activeGameId,
+            currentPly: boardSession.currentPly,
+          },
+          window.location.origin
+        );
+      } else if (data.type === 'DUAL_STUDIO_LOAD_JKF') {
+        suppressSyncEmitRef.current = true;
+        boardSession.loadJkfJson(
+          String(data.jkfJson ?? ''),
+          typeof data.activeGameId === 'string' ? data.activeGameId : null,
+          typeof data.currentPly === 'number' ? data.currentPly : 0
+        );
+      } else if (data.type === 'DUAL_STUDIO_STEP_PLY') {
+        if (typeof data.delta === 'number' && data.delta !== 0) {
+          suppressSyncEmitRef.current = true;
+          boardSession.gotoPly(boardSession.player.tesuu + data.delta);
+        }
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [isEmbeddedPane, embeddedPaneId, boardSession]);
+
+  useEffect(() => {
+    const delta = currentPly - prevEmbeddedPlyRef.current;
+    prevEmbeddedPlyRef.current = currentPly;
+    if (suppressSyncEmitRef.current) {
+      suppressSyncEmitRef.current = false;
+      return;
+    }
+    if (isEmbeddedPane && delta !== 0 && window.parent !== window) {
+      window.parent.postMessage(
+        {
+          type: 'DUAL_STUDIO_PLY_CHANGED',
+          pane: embeddedPaneId,
+          delta,
+        },
+        window.location.origin
+      );
+    }
+  }, [isEmbeddedPane, embeddedPaneId, currentPly]);
   const [isManagementModalOpen, setIsManagementModalOpen] = useState(() => searchParams.get('library') === 'true');
   const [activeGameTags, setActiveGameTags] = useState<string[]>(['研究']);
   const [isTagPopoverOpen, setIsTagPopoverOpen] = useState(false);
@@ -775,16 +840,35 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           ? `${player.kifu.header['先手']} vs ${player.kifu.header['後手']}`
           : player.kifu.header['戦型'] || t('studio.free_study'));
 
-      saveLastStudioSession({
-        gameId: activeGameId,
-        gameTitle: gTitle,
-        currentPly,
-        totalPlies: maxPly,
-        activeMode,
-        senteName: player.kifu.header['先手'],
-        goteName: player.kifu.header['後手'],
-        updatedAt: new Date().toISOString(),
-      });
+      if (isEmbeddedPane && (embeddedPaneId === 'left' || embeddedPaneId === 'right')) {
+        const dualSession = saveDualStudioPaneState(embeddedPaneId, {
+          gameId: activeGameId,
+          gameTitle: gTitle,
+          currentPly,
+          totalPlies: maxPly,
+        });
+        const dualTitle = `${dualSession.left?.gameTitle || t('studio.free_study')} / ${dualSession.right?.gameTitle || t('studio.free_study')}`;
+        saveLastStudioSession({
+          gameId: activeGameId,
+          gameTitle: dualTitle,
+          currentPly,
+          totalPlies: maxPly,
+          activeMode,
+          isDualStudio: true,
+          updatedAt: new Date().toISOString(),
+        });
+      } else {
+        saveLastStudioSession({
+          gameId: activeGameId,
+          gameTitle: gTitle,
+          currentPly,
+          totalPlies: maxPly,
+          activeMode,
+          senteName: player.kifu.header['先手'],
+          goteName: player.kifu.header['後手'],
+          updatedAt: new Date().toISOString(),
+        });
+      }
 
       // Backup current working board & full tree only when modified from initial/saved state
       if (maxPly > 0) {
@@ -6216,6 +6300,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       label: t('studio.header.view_tree'),
                       tooltip: t('studio.header.view_tree_tooltip'),
                       onClick: () => navigate('/tree'),
+                    },
+                    {
+                      id: 'dual-studio',
+                      icon: '🪞',
+                      label: t('dual_studio.title'),
+                      onClick: () => navigate('/dual-studio'),
                     },
                     {
                       id: 'players',
