@@ -64,6 +64,40 @@
     "ply_counter": "Ply {{current}} / {{max}}",
     "home_card_btn": "Dual-Board Study"
   },
+  "keyboard_shortcuts": {
+    "title": "Keyboard Shortcuts",
+    "subtitle": "Press ? anytime to toggle this reference.",
+    "close": "Close",
+    "group_board": "Board & Playback",
+    "group_nav": "Global Navigation",
+    "prev_move": "Previous Move",
+    "next_move": "Next Move",
+    "first_move": "Jump to Start",
+    "last_move": "Jump to End",
+    "open_help": "Toggle Shortcuts Help",
+    "nav_home": "Go to Home",
+    "nav_studio": "Go to Study Board",
+    "nav_dual": "Go to Dual-Board Studio",
+    "nav_library": "Go to Kifu Library",
+    "nav_tree": "Go to Joseki Tree",
+    "nav_stats": "Go to Stats & Reports"
+  },
+  "onboarding_wizard": {
+    "title": "Welcome to Kiju",
+    "step1_title": "1. Unify Kifu & Openings",
+    "step1_body": "Import your games or pro kifu (KIF/CSA) to automatically build your opening tree and track win rates.",
+    "step2_title": "2. Offline Wasm AI & Dual-Board",
+    "step2_body": "Analyze positions, spar against built-in Wasm AI offline, or compare two boards side-by-side on PC.",
+    "step3_title": "3. Retain with SRS Drills",
+    "step3_body": "Turn key positions into spaced-repetition drills to lock in your opening repertoire.",
+    "btn_skip": "Skip",
+    "btn_prev": "Back",
+    "btn_next": "Next",
+    "btn_finish": "Get Started",
+    "quick_study": "Open Study Board",
+    "quick_import": "Import Kifu",
+    "quick_match": "Play AI Match"
+  },
   "offline_banner": {
     "message": "You are offline. Local kifu, tactics, and Wasm AI remain available; cloud sync will resume when reconnected."
   },
