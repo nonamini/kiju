@@ -68,6 +68,8 @@
     "title": "Engine & Opening Book Cloud Sync (Optional BYOK)",
     "subtitle": "Back up and sync engine weights (.nnue/.bin) or opening books (.db/.sbk) to your own Firebase Storage.",
     "byok_required_notice": "Requires your own Firebase project (BYOK) with storageBucket configured in the Account tab and an active sign-in.",
+    "login_required_notice": "Please sign in from the Account tab to use cloud sync.",
+    "bucket_missing_notice": "storageBucket is missing in your Firebase config. Please add storageBucket in the Account tab.",
     "quota_warning": "Large files (>50 MB) may consume Firebase Spark free tier quotas (5 GB storage / 1 GB daily egress). Max 200 MB per file.",
     "upload_engine": "Sync Engine File",
     "upload_book": "Sync Opening Book",

@@ -17,7 +17,7 @@ import {
   auth,
   getActiveFirebaseConfig,
   getAppInstance,
-  getCustomFirebaseConfig,
+  isFirebaseConfigured,
 } from './firebase';
 import {
   buildCloudAssetPath,
@@ -33,10 +33,9 @@ export interface CloudSyncedAsset {
 }
 
 function getByokStorageOrThrow() {
-  const custom = getCustomFirebaseConfig();
   const active = getActiveFirebaseConfig();
   const app = getAppInstance();
-  if (!custom || !active.storageBucket || !app) {
+  if (!isFirebaseConfigured() || !active.storageBucket || !app) {
     throw new Error('BYOK Firebase Storage is not configured.');
   }
   return getStorage(app);

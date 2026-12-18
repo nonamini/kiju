@@ -68,6 +68,8 @@
     "title": "エンジン・定跡ブックのクラウド同期（BYOK任意）",
     "subtitle": "ご自身のFirebase Storage（BYOK）へ評価関数（.nnue/.bin）や定跡DB（.db/.sbk）をバックアップ・同期できます。",
     "byok_required_notice": "この機能は「アカウント」タブで自前クラウド（BYOK）と storageBucket を設定し、ログインしている場合のみ利用できます。",
+    "login_required_notice": "クラウド同期を利用するには「アカウント」タブでログインしてください。",
+    "bucket_missing_notice": "Firebase 設定に storageBucket が含まれていません。「アカウント」タブの Firebase 設定に storageBucket を追加してください。",
     "quota_warning": "大容量ファイル（50MB超）は Firebase Spark プランの無料枠（保存5GB・転送1GB/日）を圧迫する可能性があります。最大200MBまで対応しています。",
     "upload_engine": "エンジンファイルを同期",
     "upload_book": "定跡ブックを同期",

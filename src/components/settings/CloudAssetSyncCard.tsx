@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import {
   auth,
   getActiveFirebaseConfig,
-  getCustomFirebaseConfig,
+  isFirebaseConfigured,
 } from '../../services/firebase';
 import {
   deleteCloudAsset,
@@ -33,10 +33,18 @@ export const CloudAssetSyncCard: React.FC = () => {
   const engineInputRef = useRef<HTMLInputElement | null>(null);
   const bookInputRef = useRef<HTMLInputElement | null>(null);
 
-  const hasByokConfig = Boolean(getCustomFirebaseConfig());
+  const hasByokConfig = isFirebaseConfigured();
   const hasStorageBucket = Boolean(getActiveFirebaseConfig().storageBucket);
   const isSignedIn = Boolean(auth?.currentUser);
   const canUseSync = hasByokConfig && hasStorageBucket && isSignedIn;
+
+  const missingNotice = !hasByokConfig
+    ? t('cloud_asset_sync.byok_required_notice')
+    : !isSignedIn
+      ? t('cloud_asset_sync.login_required_notice')
+      : !hasStorageBucket
+        ? t('cloud_asset_sync.bucket_missing_notice')
+        : null;
 
   const refreshList = useCallback(async () => {
     if (!canUseSync) {
@@ -142,7 +150,7 @@ export const CloudAssetSyncCard: React.FC = () => {
 
       {!canUseSync ? (
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px] text-slate-400">
-          {t('cloud_asset_sync.byok_required_notice')}
+          {missingNotice}
         </div>
       ) : (
         <>
