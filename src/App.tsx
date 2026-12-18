@@ -11,6 +11,7 @@ import { shouldShowTabletNavRail } from './config/navigation';
 import { useDeviceLayout } from './hooks/useDeviceLayout';
 import { HomePage } from './pages/HomePage';
 import { AuthProvider } from './contexts/AuthContext';
+import { OfflineStatusBanner } from './components/layout/OfflineStatusBanner';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { KifuShareImportModal } from './components/kifu/KifuShareImportModal';
 
@@ -104,6 +105,7 @@ const AppShell: React.FC = () => {
 
   return (
     <>
+      <OfflineStatusBanner />
       <LazySettingsHost />
       <KifuShareImportModal />
       {shouldRenderStudio && (

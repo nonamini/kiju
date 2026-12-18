@@ -5,12 +5,14 @@
  * - Uses Cache-First for immutable hashed assets, Wasm engine files, and NNUE models.
  */
 
-const CACHE_NAME = 'joseki-tree-pwa-v3';
+const CACHE_NAME = 'joseki-tree-pwa-v4';
 const APP_SHELL_URLS = [
   './',
   './manifest.webmanifest',
   './icon.svg',
   './pwa-192x192.png',
+  './pwa-512x512.png',
+  './apple-touch-icon.png',
 ];
 
 function isSafariOrIosUserAgent(ua) {
