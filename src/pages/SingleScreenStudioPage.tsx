@@ -6589,7 +6589,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             mobileActiveTab === 'board' ? 'flex' : 'hidden lg:flex'
           } ${
             isZenMode
-              ? 'p-0 w-full h-full justify-center'
+              ? 'pt-11 sm:pt-2 px-0 pb-0 w-full h-full justify-start sm:justify-center'
               : isCompactLayout
                 ? 'px-0.5 py-0.5 md:p-1.5 justify-start lg:justify-between'
                 : 'px-0.5 py-0.5 md:p-3 justify-start lg:justify-between'
