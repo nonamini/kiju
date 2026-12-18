@@ -1,20 +1,18 @@
 /**
- * Optional BYOK Cloud Sync Card for Engine & Opening Book files (Issue #207).
- * Displays cloud-synced files (Download / Delete / Refresh) and quota warnings.
+ * Optional Google Drive Cloud Sync Card for Engine & Opening Book files (Issue #207).
+ * Displays Drive connection status, cloud-synced files (Download / Delete / Refresh), and quota warnings.
  * Strictly English code, comments, and identifiers (Rule 1).
  * Strict TypeScript, zero any (Rule 2).
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { auth, isFirebaseConfigured } from '../../services/firebase';
 import {
-  auth,
-  getActiveFirebaseConfig,
-  isFirebaseConfigured,
-} from '../../services/firebase';
-import {
+  connectGoogleDrive,
   deleteCloudAsset,
   downloadCloudAssetBytes,
+  hasDriveAccessToken,
   listCloudAssets,
   type CloudSyncedAsset,
 } from '../../services/cloudAssetStorage';
@@ -30,23 +28,23 @@ export const CloudAssetSyncCard: React.FC<CloudAssetSyncCardProps> = ({
   const { t } = useTranslation();
   const [assets, setAssets] = useState<CloudSyncedAsset[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isConnected, setIsConnected] = useState(() => hasDriveAccessToken());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const hasByokConfig = isFirebaseConfigured();
-  const hasStorageBucket = Boolean(getActiveFirebaseConfig().storageBucket);
+  const hasFirebase = isFirebaseConfigured();
   const isSignedIn = Boolean(auth?.currentUser);
-  const canUseSync = hasByokConfig && hasStorageBucket && isSignedIn;
+  const canUseSync = hasFirebase && isSignedIn;
 
-  const missingNotice = !hasByokConfig
+  const missingNotice = !hasFirebase
     ? t('cloud_asset_sync.byok_required_notice')
     : !isSignedIn
       ? t('cloud_asset_sync.login_required_notice')
-      : !hasStorageBucket
-        ? t('cloud_asset_sync.bucket_missing_notice')
-        : null;
+      : null;
 
   const refreshList = useCallback(async () => {
-    if (!canUseSync) {
+    const connected = hasDriveAccessToken();
+    setIsConnected(connected);
+    if (!canUseSync || !connected) {
       setAssets([]);
       return;
     }
@@ -65,6 +63,17 @@ export const CloudAssetSyncCard: React.FC<CloudAssetSyncCardProps> = ({
   useEffect(() => {
     void refreshList();
   }, [refreshList, refreshTrigger]);
+
+  const handleConnectDrive = async () => {
+    setErrorMsg(null);
+    try {
+      await connectGoogleDrive();
+      setIsConnected(true);
+      await refreshList();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const handleDownload = async (asset: CloudSyncedAsset) => {
     try {
@@ -103,14 +112,26 @@ export const CloudAssetSyncCard: React.FC<CloudAssetSyncCardProps> = ({
           </p>
         </div>
         {canUseSync && (
-          <button
-            type="button"
-            disabled={isLoading}
-            onClick={() => void refreshList()}
-            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 transition cursor-pointer shrink-0"
-          >
-            {t('cloud_asset_sync.refresh')}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isConnected ? (
+              <button
+                type="button"
+                onClick={() => void handleConnectDrive()}
+                className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-[11px] font-bold text-sky-200 transition cursor-pointer"
+              >
+                {t('cloud_asset_sync.connect_drive')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => void refreshList()}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 transition cursor-pointer"
+              >
+                {t('cloud_asset_sync.refresh')}
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -130,7 +151,11 @@ export const CloudAssetSyncCard: React.FC<CloudAssetSyncCardProps> = ({
             </div>
           )}
 
-          {assets.length === 0 ? (
+          {!isConnected ? (
+            <div className="text-[11px] text-slate-400 py-1">
+              {t('cloud_asset_sync.drive_not_connected_hint')}
+            </div>
+          ) : assets.length === 0 ? (
             <div className="text-[11px] text-slate-500 py-1">
               {t('cloud_asset_sync.empty')}
             </div>

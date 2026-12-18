@@ -9,7 +9,11 @@
  */
 
 import { CloudAssetSyncCard } from './CloudAssetSyncCard';
-import { uploadCloudAsset } from '../../services/cloudAssetStorage';
+import {
+  connectGoogleDrive,
+  hasDriveAccessToken,
+  uploadCloudAsset,
+} from '../../services/cloudAssetStorage';
 import {
   formatAssetSizeMb,
   validateCloudAssetUpload,
@@ -715,10 +719,7 @@ const SettingsAiTab: React.FC = () => {
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const [cloudRefreshTrigger, setCloudRefreshTrigger] = useState<number>(0);
 
-  const canCloudSync =
-    isFirebaseConfigured() &&
-    Boolean(getActiveFirebaseConfig().storageBucket) &&
-    Boolean(auth?.currentUser);
+  const canCloudSync = isFirebaseConfigured() && Boolean(auth?.currentUser);
 
   const performInlineCloudUpload = async (
     itemId: string,
@@ -728,7 +729,7 @@ const SettingsAiTab: React.FC = () => {
     const validation = validateCloudAssetUpload(
       file.size,
       isFirebaseConfigured(),
-      Boolean(getActiveFirebaseConfig().storageBucket)
+      true
     );
     if (!validation.allowed) {
       setCloudSyncError(
@@ -749,6 +750,9 @@ const SettingsAiTab: React.FC = () => {
     setCloudSyncingId(itemId);
     setCloudSyncError(null);
     try {
+      if (!hasDriveAccessToken()) {
+        await connectGoogleDrive();
+      }
       await uploadCloudAsset(kind, file);
       setCloudRefreshTrigger((n) => n + 1);
     } catch (err) {
