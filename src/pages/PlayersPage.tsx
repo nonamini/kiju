@@ -47,6 +47,7 @@ import {
 import {
   deletePlayerProfile,
   isProtectedPlayerProfile,
+  mergePlayerProfiles,
   loadPlayerProfiles,
   upsertPlayerProfile,
 } from '../utils/playerStorage';
@@ -112,6 +113,8 @@ export const PlayersPage: React.FC = () => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isDedupOpen, setIsDedupOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [isMergePanelOpen, setIsMergePanelOpen] = useState(false);
+  const [mergeTargetId, setMergeTargetId] = useState<string>('');
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -775,13 +778,31 @@ export const PlayersPage: React.FC = () => {
             {selectedIds.size > 0 && (
               <div className="flex items-center gap-1.5">
                 {!showTrash ? (
-                  <button
-                    type="button"
-                    onClick={handleBatchTrash}
-                    className="px-2.5 py-1 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-semibold text-[11px] transition"
-                  >
-                    🗑️ {t('players_page.batch_trash_btn', { count: selectedIds.size })}
-                  </button>
+                  <>
+                    {selectedIds.size >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ids = Array.from(selectedIds);
+                          const protectedId = ids.find((id) =>
+                            isProtectedPlayerProfile(id)
+                          );
+                          setMergeTargetId(protectedId ?? ids[0] ?? '');
+                          setIsMergePanelOpen((v) => !v);
+                        }}
+                        className="px-2.5 py-1 rounded bg-indigo-950/70 hover:bg-indigo-900 text-indigo-200 border border-indigo-600/60 font-semibold text-[11px] transition cursor-pointer"
+                      >
+                        🔗 {t('players_page.batch_merge_btn', { count: selectedIds.size })}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleBatchTrash}
+                      className="px-2.5 py-1 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-semibold text-[11px] transition"
+                    >
+                      🗑️ {t('players_page.batch_trash_btn', { count: selectedIds.size })}
+                    </button>
+                  </>
                 ) : (
                   <>
                     <button
@@ -803,6 +824,60 @@ export const PlayersPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          {isMergePanelOpen && selectedIds.size >= 2 && !showTrash && (
+            <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-bold text-indigo-200">
+                  🔗 {t('players_page.merge_confirm_title')}
+                </span>
+                <label className="text-slate-300 text-[11px]">
+                  {t('players_page.merge_target_label')}:
+                </label>
+                <select
+                  value={mergeTargetId}
+                  onChange={(e) => setMergeTargetId(e.target.value)}
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-100"
+                >
+                  {Array.from(selectedIds).map((id) => {
+                    const prof = profiles.find((p) => p.id === id);
+                    if (!prof) return null;
+                    return (
+                      <option key={id} value={id}>
+                        {prof.name}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsMergePanelOpen(false)}
+                  className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer"
+                >
+                  {t('players_page.merge_cancel_btn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!mergeTargetId) return;
+                    const res = mergePlayerProfiles(
+                      mergeTargetId,
+                      Array.from(selectedIds)
+                    );
+                    setProfiles(res.profiles);
+                    setRecords(loadKifuRecords());
+                    setSelectedIds(new Set());
+                    setIsMergePanelOpen(false);
+                  }}
+                  className="px-3 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-bold text-xs cursor-pointer"
+                >
+                  {t('players_page.merge_execute_btn')}
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Player Cards Grid */}

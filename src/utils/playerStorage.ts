@@ -11,6 +11,7 @@
  */
 
 import { PlayerCategory, ShogiPlayerProfile } from '../types/player';
+import { loadKifuRecords, saveKifuRecords } from './kifuRecordStorage';
 
 export const PLAYERS_STORAGE_KEY = 'joseki_tree_players';
 
@@ -410,4 +411,74 @@ export function resolveOrRegisterPlayer(
   });
 
   return { profile: created, isNewlyCreated: true };
+}
+
+export function mergePlayerProfiles(
+  targetId: string,
+  sourceIds: string[]
+): { profiles: ShogiPlayerProfile[]; updatedGamesCount: number } {
+  const profiles = loadPlayerProfiles();
+  const target = profiles.find((p) => p.id === targetId && !p.deletedAt);
+  if (!target) {
+    return { profiles, updatedGamesCount: 0 };
+  }
+
+  const validSourceIds = new Set(
+    sourceIds.filter((id) => id !== targetId && !isProtectedPlayerProfile(id))
+  );
+  if (validSourceIds.size === 0) {
+    return { profiles, updatedGamesCount: 0 };
+  }
+
+  const nowIso = new Date().toISOString();
+  const aliasSet = new Set(target.aliases ?? []);
+
+  const updatedProfiles = profiles.map((p) => {
+    if (!validSourceIds.has(p.id)) return p;
+    if (p.name && p.name !== target.name) {
+      aliasSet.add(p.name);
+    }
+    for (const a of p.aliases ?? []) {
+      if (a && a !== target.name) {
+        aliasSet.add(a);
+      }
+    }
+    return {
+      ...p,
+      deletedAt: nowIso,
+      updatedAt: nowIso,
+    };
+  });
+
+  const finalProfiles = updatedProfiles.map((p) =>
+    p.id === targetId
+      ? {
+          ...p,
+          aliases: Array.from(aliasSet),
+          updatedAt: nowIso,
+        }
+      : p
+  );
+  savePlayerProfiles(finalProfiles);
+
+  const records = loadKifuRecords();
+  let updatedGamesCount = 0;
+  const updatedRecords = records.map((rec) => {
+    const matchSente =
+      rec.sentePlayerId && validSourceIds.has(rec.sentePlayerId);
+    const matchGote = rec.gotePlayerId && validSourceIds.has(rec.gotePlayerId);
+    if (!matchSente && !matchGote) return rec;
+    updatedGamesCount += 1;
+    return {
+      ...rec,
+      ...(matchSente ? { sentePlayerId: targetId } : {}),
+      ...(matchGote ? { gotePlayerId: targetId } : {}),
+      updatedAt: nowIso,
+    };
+  });
+  if (updatedGamesCount > 0) {
+    saveKifuRecords(updatedRecords);
+  }
+
+  return { profiles: finalProfiles, updatedGamesCount };
 }

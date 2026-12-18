@@ -166,9 +166,17 @@ function matchesAnalysisFilter(
   return status === filterValue;
 }
 
+export function normalizeComparableDate(raw: string): string {
+  const trimmed = raw.trim();
+  const m = trimmed.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
+  if (m) {
+    return `${m[1]}-${m[2]!.padStart(2, '0')}-${m[3]!.padStart(2, '0')}`;
+  }
+  return trimmed.slice(0, 10);
+}
+
 function getComparableDate(rec: KifuRecord): string {
-  const raw = rec.matchDate || rec.createdAt || '';
-  return raw.slice(0, 10);
+  return normalizeComparableDate(rec.matchDate || rec.createdAt || '');
 }
 
 function getActiveFilterRules(filter: KifuLibraryFilterState): KifuFilterRule[] {
