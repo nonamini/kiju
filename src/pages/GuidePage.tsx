@@ -33,6 +33,39 @@ interface GuideTopicMeta {
   accentClass: string;
 }
 
+const TOPIC_SCREENSHOTS: Partial<
+  Record<GuideTopicId, { src: string; captionKey: string }>
+> = {
+  quickstart: {
+    src: './about/manual/images/01-home.png',
+    captionKey: 'guide.screenshot_captions.home',
+  },
+  study: {
+    src: './about/manual/images/02-studio.png',
+    captionKey: 'guide.screenshot_captions.study',
+  },
+  library: {
+    src: './about/manual/images/04-library.png',
+    captionKey: 'guide.screenshot_captions.library',
+  },
+  import: {
+    src: './about/manual/images/04-library.png',
+    captionKey: 'guide.screenshot_captions.library',
+  },
+  tree: {
+    src: './about/manual/images/05-tree.png',
+    captionKey: 'guide.screenshot_captions.tree',
+  },
+  tactics: {
+    src: './about/manual/images/06-tactics.png',
+    captionKey: 'guide.screenshot_captions.tactics',
+  },
+  training: {
+    src: './about/manual/images/07-stats.png',
+    captionKey: 'guide.screenshot_captions.stats',
+  },
+};
+
 interface GuideCardSpec {
   id: string;
   icon: string;
@@ -1156,6 +1189,20 @@ export const GuidePage: React.FC = () => {
                   {t(`guide.topics.${activeTopicId}.short_desc`)}
                 </p>
               </div>
+
+              {TOPIC_SCREENSHOTS[activeTopicId] && (
+                <figure className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 space-y-2">
+                  <img
+                    src={TOPIC_SCREENSHOTS[activeTopicId]!.src}
+                    alt={t(TOPIC_SCREENSHOTS[activeTopicId]!.captionKey)}
+                    className="w-full rounded-lg border border-slate-800"
+                    loading="lazy"
+                  />
+                  <figcaption className="text-[11px] text-slate-400 text-center">
+                    {t(TOPIC_SCREENSHOTS[activeTopicId]!.captionKey)}
+                  </figcaption>
+                </figure>
+              )}
 
               {renderTopicContent(activeTopicId)}
 

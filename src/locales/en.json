@@ -3079,6 +3079,14 @@
     "all_topics": "Topics",
     "prev_topic": "Previous",
     "next_topic": "Next",
+    "screenshot_captions": {
+      "home": "Home Portal: Resume previous session and access all tools",
+      "study": "Study Board: Board, branch tree, AI analysis, and cross-reference",
+      "library": "Kifu Library: Search, filter, and batch AI analysis",
+      "tree": "Joseki Tree: Heatmap modes and wanted-branch badges",
+      "tactics": "Tactics Notes: Organize castles, openings, and tesuji",
+      "stats": "Stats & Reports: AI Coach weekly/monthly growth report"
+    },
     "hub_quickstart_badge": "Recommended · Start Here",
     "hub_quickstart_btn": "Open Quickstart",
     "hub_topics_heading": "Detailed Guides by Feature",
