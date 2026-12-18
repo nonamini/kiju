@@ -73,6 +73,7 @@ import {
   KifuFilterRule,
   KifuLibraryFilterState,
   paginateKifuRecords,
+  normalizeComparableDate,
 } from '../utils/kifuLibraryFilter';
 import {
   getFilterRuleFieldLabel,
@@ -156,8 +157,10 @@ export function sortKifuRecords(
     } else if (field === 'title') {
       cmp = (a.title || '').localeCompare(b.title || '');
     } else if (field === 'matchDate') {
-      cmp = (a.matchDate || a.createdAt || '').localeCompare(
-        b.matchDate || b.createdAt || ''
+      cmp = normalizeComparableDate(
+        a.matchDate || a.createdAt || ''
+      ).localeCompare(
+        normalizeComparableDate(b.matchDate || b.createdAt || '')
       );
     } else if (field === 'source') {
       cmp = (a.source || '').localeCompare(b.source || '');
