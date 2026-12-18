@@ -105,6 +105,21 @@ export async function removeBookProfile(id: string): Promise<void> {
   await idbSet(`${YANEURA_BOOK_HANDLE_IDB_KEY}_${id}`, null);
 }
 
+export async function getBookFileByProfileId(id: string): Promise<File | null> {
+  const handle = await idbGet<BookFileHandleLike>(
+    `${YANEURA_BOOK_HANDLE_IDB_KEY}_${id}`
+  );
+  if (!handle) return null;
+  if (handle.queryPermission && handle.requestPermission) {
+    const status = await handle.queryPermission({ mode: 'read' });
+    if (status !== 'granted') {
+      const req = await handle.requestPermission({ mode: 'read' });
+      if (req !== 'granted') return null;
+    }
+  }
+  return handle.getFile();
+}
+
 export async function loadBookByProfileId(
   id: string
 ): Promise<{ fileName: string; book: Map<string, YaneuraBookEntry[]> } | null> {
