@@ -80,7 +80,14 @@
     "size_warn_confirm": "ファイルサイズが {{size}} あります。無料枠の容量・転送量を消費しますがアップロードしますか？",
     "error_too_large": "ファイルサイズが上限（200MB）を超えています。",
     "error_upload": "アップロードに失敗しました。",
-    "uploading": "アップロード中..."
+    "uploading": "アップロード中...",
+    "registered_books_title": "登録済みの定跡ブック（クリックで同期）",
+    "registered_engines_title": "登録済みのローカル評価関数（クリックで同期）",
+    "cloud_files_title": "クラウド保存済みファイル",
+    "sync_btn": "☁️ 同期",
+    "synced_badge": "同期済",
+    "no_registered_items": "登録済みのアイテムはありません。",
+    "error_file_not_found": "ローカルファイルが見つからないか、読み取り権限がありません。"
   },
   "ai_coach_report": {
     "title": "AIコーチ 上達レポート",

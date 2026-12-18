@@ -1,10 +1,11 @@
 /**
  * Optional BYOK Cloud Sync Card for Engine & Opening Book files (Issue #207).
+ * Allows one-click syncing of already-registered local Opening Books and Custom Engines.
  * Strictly English code, comments, and identifiers (Rule 1).
  * Strict TypeScript, zero any (Rule 2).
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   auth,
@@ -23,15 +24,30 @@ import {
   validateCloudAssetUpload,
   type CloudAssetKind,
 } from '../../utils/cloudAssetSyncPolicy';
+import {
+  getBookFileByProfileId,
+  loadBookProfiles,
+  type BookProfile,
+} from '../../utils/yaneuraBookDb';
+import {
+  getAllEngineProfiles,
+  resolveEngineDisplayName,
+} from '../../engine/engineConfig';
+import { loadCustomEngineModelBinary } from '../../engine/customEngineModelStore';
 
 export const CloudAssetSyncCard: React.FC = () => {
   const { t } = useTranslation();
   const [assets, setAssets] = useState<CloudSyncedAsset[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const engineInputRef = useRef<HTMLInputElement | null>(null);
-  const bookInputRef = useRef<HTMLInputElement | null>(null);
+
+  const registeredBooks = useMemo(() => loadBookProfiles(), []);
+  const registeredCustomEngines = useMemo(
+    () =>
+      getAllEngineProfiles().filter((p) => p.transportType === 'custom-nnue'),
+    []
+  );
 
   const hasByokConfig = isFirebaseConfigured();
   const hasStorageBucket = Boolean(getActiveFirebaseConfig().storageBucket);
@@ -45,6 +61,11 @@ export const CloudAssetSyncCard: React.FC = () => {
       : !hasStorageBucket
         ? t('cloud_asset_sync.bucket_missing_notice')
         : null;
+
+  const syncedNames = useMemo(
+    () => new Set(assets.map((a) => `${a.kind}:${a.name}`)),
+    [assets]
+  );
 
   const refreshList = useCallback(async () => {
     if (!canUseSync) {
@@ -67,12 +88,11 @@ export const CloudAssetSyncCard: React.FC = () => {
     void refreshList();
   }, [refreshList]);
 
-  const handleFileSelected = async (
+  const performUpload = async (
+    itemId: string,
     kind: CloudAssetKind,
-    file: File | undefined
+    file: File
   ) => {
-    if (!file) return;
-    setErrorMsg(null);
     const validation = validateCloudAssetUpload(
       file.size,
       hasByokConfig,
@@ -95,7 +115,8 @@ export const CloudAssetSyncCard: React.FC = () => {
       if (!ok) return;
     }
 
-    setIsUploading(true);
+    setUploadingId(itemId);
+    setErrorMsg(null);
     try {
       await uploadCloudAsset(kind, file);
       await refreshList();
@@ -104,8 +125,29 @@ export const CloudAssetSyncCard: React.FC = () => {
         err instanceof Error ? err.message : t('cloud_asset_sync.error_upload')
       );
     } finally {
-      setIsUploading(false);
+      setUploadingId(null);
     }
+  };
+
+  const handleSyncBook = async (book: BookProfile) => {
+    setErrorMsg(null);
+    const file = await getBookFileByProfileId(book.id);
+    if (!file) {
+      setErrorMsg(t('cloud_asset_sync.error_file_not_found'));
+      return;
+    }
+    await performUpload(book.id, 'book', file);
+  };
+
+  const handleSyncEngine = async (engineId: string, customModelId?: string) => {
+    setErrorMsg(null);
+    const stored = await loadCustomEngineModelBinary(customModelId || engineId);
+    if (!stored) {
+      setErrorMsg(t('cloud_asset_sync.error_file_not_found'));
+      return;
+    }
+    const file = new File([stored.nnBuffer], stored.nnFileName);
+    await performUpload(engineId, 'engine', file);
   };
 
   const handleDownload = async (asset: CloudSyncedAsset) => {
@@ -134,14 +176,26 @@ export const CloudAssetSyncCard: React.FC = () => {
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
-      <div>
-        <h4 className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
-          <span>☁️</span>
-          <span>{t('cloud_asset_sync.title')}</span>
-        </h4>
-        <p className="text-[11px] text-slate-400 mt-0.5">
-          {t('cloud_asset_sync.subtitle')}
-        </p>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h4 className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
+            <span>☁️</span>
+            <span>{t('cloud_asset_sync.title')}</span>
+          </h4>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            {t('cloud_asset_sync.subtitle')}
+          </p>
+        </div>
+        {canUseSync && (
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => void refreshList()}
+            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 transition cursor-pointer shrink-0"
+          >
+            {t('cloud_asset_sync.refresh')}
+          </button>
+        )}
       </div>
 
       <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
@@ -153,71 +207,99 @@ export const CloudAssetSyncCard: React.FC = () => {
           {missingNotice}
         </div>
       ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={engineInputRef}
-              type="file"
-              accept=".nnue,.bin"
-              className="hidden"
-              onChange={(e) => {
-                void handleFileSelected('engine', e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
-            <input
-              ref={bookInputRef}
-              type="file"
-              accept=".db,.sbk"
-              className="hidden"
-              onChange={(e) => {
-                void handleFileSelected('book', e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
-            <button
-              type="button"
-              disabled={isUploading}
-              onClick={() => engineInputRef.current?.click()}
-              className="px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-xs font-bold text-indigo-200 transition cursor-pointer disabled:opacity-50"
-            >
-              {isUploading
-                ? t('cloud_asset_sync.uploading')
-                : t('cloud_asset_sync.upload_engine')}
-            </button>
-            <button
-              type="button"
-              disabled={isUploading}
-              onClick={() => bookInputRef.current?.click()}
-              className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-bold text-emerald-200 transition cursor-pointer disabled:opacity-50"
-            >
-              {isUploading
-                ? t('cloud_asset_sync.uploading')
-                : t('cloud_asset_sync.upload_book')}
-            </button>
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => void refreshList()}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300 transition cursor-pointer"
-            >
-              {t('cloud_asset_sync.refresh')}
-            </button>
-          </div>
-
+        <div className="space-y-3">
           {errorMsg && (
             <div className="text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-1.5">
               {errorMsg}
             </div>
           )}
 
-          {assets.length === 0 ? (
-            <div className="text-[11px] text-slate-500 py-1">
-              {t('cloud_asset_sync.empty')}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold text-slate-300">
+              {t('cloud_asset_sync.registered_books_title')}
             </div>
-          ) : (
-            <div className="space-y-1.5">
-              {assets.map((asset) => (
+            {registeredBooks.length === 0 ? (
+              <div className="text-[11px] text-slate-500">
+                {t('cloud_asset_sync.no_registered_items')}
+              </div>
+            ) : (
+              registeredBooks.map((book) => {
+                const isSynced = syncedNames.has(`book:${book.fileName}`);
+                return (
+                  <div
+                    key={book.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-xs"
+                  >
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="text-slate-200 truncate">
+                        {book.name} ({book.fileName})
+                      </span>
+                      {isSynced && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] shrink-0">
+                          ✓ {t('cloud_asset_sync.synced_badge')}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={uploadingId !== null}
+                      onClick={() => void handleSyncBook(book)}
+                      className="px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-[11px] font-bold text-emerald-200 cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {uploadingId === book.id
+                        ? t('cloud_asset_sync.uploading')
+                        : t('cloud_asset_sync.sync_btn')}
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold text-slate-300">
+              {t('cloud_asset_sync.registered_engines_title')}
+            </div>
+            {registeredCustomEngines.length === 0 ? (
+              <div className="text-[11px] text-slate-500">
+                {t('cloud_asset_sync.no_registered_items')}
+              </div>
+            ) : (
+              registeredCustomEngines.map((engine) => (
+                <div
+                  key={engine.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-xs"
+                >
+                  <span className="text-slate-200 truncate">
+                    {resolveEngineDisplayName(engine, t)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={uploadingId !== null}
+                    onClick={() =>
+                      void handleSyncEngine(engine.id, engine.customModelId)
+                    }
+                    className="px-2.5 py-1 rounded bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-[11px] font-bold text-indigo-200 cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {uploadingId === engine.id
+                      ? t('cloud_asset_sync.uploading')
+                      : t('cloud_asset_sync.sync_btn')}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+            <div className="text-[11px] font-bold text-slate-300">
+              {t('cloud_asset_sync.cloud_files_title')}
+            </div>
+            {assets.length === 0 ? (
+              <div className="text-[11px] text-slate-500 py-1">
+                {t('cloud_asset_sync.empty')}
+              </div>
+            ) : (
+              assets.map((asset) => (
                 <div
                   key={asset.fullPath}
                   className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs"
@@ -248,10 +330,10 @@ export const CloudAssetSyncCard: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </>
+              ))
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

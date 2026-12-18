@@ -80,7 +80,14 @@
     "size_warn_confirm": "This file is {{size}}. Uploading may consume your free-tier storage/bandwidth quota. Continue?",
     "error_too_large": "File exceeds the 200 MB upload limit.",
     "error_upload": "Upload failed.",
-    "uploading": "Uploading..."
+    "uploading": "Uploading...",
+    "registered_books_title": "Registered Opening Books (Click to Sync)",
+    "registered_engines_title": "Registered Local Engines (Click to Sync)",
+    "cloud_files_title": "Cloud Synced Files",
+    "sync_btn": "☁️ Sync",
+    "synced_badge": "Synced",
+    "no_registered_items": "No registered items found.",
+    "error_file_not_found": "Local file not found or read permission denied."
   },
   "ai_coach_report": {
     "title": "AI Coach Growth Report",
