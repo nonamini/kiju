@@ -724,7 +724,8 @@ const SettingsAiTab: React.FC = () => {
   const performInlineCloudUpload = async (
     itemId: string,
     kind: 'book' | 'engine',
-    file: File
+    file: File,
+    displayLabel?: string
   ) => {
     const validation = validateCloudAssetUpload(
       file.size,
@@ -753,7 +754,7 @@ const SettingsAiTab: React.FC = () => {
       if (!hasDriveAccessToken()) {
         await connectGoogleDrive();
       }
-      await uploadCloudAsset(kind, file);
+      await uploadCloudAsset(kind, file, displayLabel);
       setCloudRefreshTrigger((n) => n + 1);
     } catch (err) {
       setCloudSyncError(
@@ -771,7 +772,7 @@ const SettingsAiTab: React.FC = () => {
       setCloudSyncError(t('cloud_asset_sync.error_file_not_found'));
       return;
     }
-    await performInlineCloudUpload(bp.id, 'book', file);
+    await performInlineCloudUpload(bp.id, 'book', file, bp.name);
   };
 
   const handleSyncEngineToCloud = async (eng: EngineProfile) => {
@@ -784,7 +785,12 @@ const SettingsAiTab: React.FC = () => {
       return;
     }
     const file = new File([stored.nnBuffer], stored.nnFileName);
-    await performInlineCloudUpload(eng.id, 'engine', file);
+    await performInlineCloudUpload(
+      eng.id,
+      'engine',
+      file,
+      resolveEngineDisplayName(eng, t)
+    );
   };
   const [editMeta, setEditMeta] = useState<EngineMetadataFormValues>({
     name: '',

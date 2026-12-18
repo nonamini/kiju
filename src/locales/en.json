@@ -66,7 +66,7 @@
   },
   "cloud_asset_sync": {
     "title": "Engine & Opening Book Cloud Sync (Optional BYOK)",
-    "subtitle": "Back up and sync engine weights (.nnue/.bin) or opening books (.db/.sbk) to your own Firebase Storage.",
+    "subtitle": "Back up and sync engine weights (.nnue/.bin) or opening books (.db/.sbk) to your Google Drive (kiju-assets folder, free on Spark plan).",
     "byok_required_notice": "Requires your own Firebase project (BYOK) with storageBucket configured in the Account tab and an active sign-in.",
     "login_required_notice": "Please sign in from the Account tab to use cloud sync.",
     "bucket_missing_notice": "storageBucket is missing in your Firebase config. Please add storageBucket in the Account tab.",

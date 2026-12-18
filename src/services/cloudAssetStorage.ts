@@ -10,6 +10,7 @@ import type { CloudAssetKind } from '../utils/cloudAssetSyncPolicy';
 export interface CloudSyncedAsset {
   fullPath: string; // Google Drive file ID
   name: string;
+  displayLabel?: string;
   kind: CloudAssetKind;
   sizeBytes: number;
   updatedAt?: string;
@@ -118,12 +119,13 @@ export async function listCloudAssets(): Promise<CloudSyncedAsset[]> {
       name: string;
       size?: string;
       modifiedTime?: string;
-      appProperties?: { kijuKind?: string };
+      appProperties?: { kijuKind?: string; kijuLabel?: string };
     }>;
   };
   return (data.files ?? []).map((f) => ({
     fullPath: f.id,
     name: f.name,
+    displayLabel: f.appProperties?.kijuLabel || undefined,
     kind: f.appProperties?.kijuKind === 'engine' ? 'engine' : 'book',
     sizeBytes: Number(f.size ?? 0),
     updatedAt: f.modifiedTime,
@@ -132,7 +134,8 @@ export async function listCloudAssets(): Promise<CloudSyncedAsset[]> {
 
 export async function uploadCloudAsset(
   kind: CloudAssetKind,
-  file: File
+  file: File,
+  displayLabel?: string
 ): Promise<void> {
   const token = await getValidToken();
   const folderId = await ensureKijuAssetsFolder(token);
@@ -148,7 +151,10 @@ export async function uploadCloudAsset(
       body: JSON.stringify({
         name: file.name,
         parents: [folderId],
-        appProperties: { kijuKind: kind },
+        appProperties: {
+          kijuKind: kind,
+          ...(displayLabel ? { kijuLabel: displayLabel } : {}),
+        },
       }),
     }
   );

@@ -66,7 +66,7 @@
   },
   "cloud_asset_sync": {
     "title": "エンジン・定跡ブックのクラウド同期（BYOK任意）",
-    "subtitle": "ご自身のFirebase Storage（BYOK）へ評価関数（.nnue/.bin）や定跡DB（.db/.sbk）をバックアップ・同期できます。",
+    "subtitle": "ご自身の Google Drive（kiju-assets フォルダ）へ評価関数（.nnue/.bin）や定跡DB（.db/.sbk）をバックアップ・同期できます（Sparkプラン無料利用可）。",
     "byok_required_notice": "この機能は「アカウント」タブで自前クラウド（BYOK）と storageBucket を設定し、ログインしている場合のみ利用できます。",
     "login_required_notice": "クラウド同期を利用するには「アカウント」タブでログインしてください。",
     "bucket_missing_notice": "Firebase 設定に storageBucket が含まれていません。「アカウント」タブの Firebase 設定に storageBucket を追加してください。",

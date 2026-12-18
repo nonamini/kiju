@@ -170,7 +170,11 @@ export const CloudAssetSyncCard: React.FC<CloudAssetSyncCardProps> = ({
                     <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-300">
                       {asset.kind}
                     </span>
-                    <span className="text-slate-200 truncate">{asset.name}</span>
+                    <span className="text-slate-200 truncate">
+                      {asset.displayLabel
+                        ? `${asset.displayLabel} (${asset.name})`
+                        : asset.name}
+                    </span>
                     <span className="text-[10px] font-mono text-slate-400 shrink-0">
                       {formatAssetSizeMb(asset.sizeBytes)}
                     </span>
