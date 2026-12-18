@@ -64,6 +64,9 @@
     "ply_counter": "Ply {{current}} / {{max}}",
     "home_card_btn": "Dual-Board Study"
   },
+  "offline_banner": {
+    "message": "You are offline. Local kifu, tactics, and Wasm AI remain available; cloud sync will resume when reconnected."
+  },
   "cloud_asset_sync": {
     "title": "Engine & Opening Book Cloud Sync (Optional BYOK)",
     "subtitle": "Back up and sync engine weights (.nnue/.bin) or opening books (.db/.sbk) to your Google Drive (kiju-assets folder, free on Spark plan).",

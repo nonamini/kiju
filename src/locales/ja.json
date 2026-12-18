@@ -64,6 +64,9 @@
     "ply_counter": "{{current}} / {{max}} 手",
     "home_card_btn": "2画面盤面検討"
   },
+  "offline_banner": {
+    "message": "現在オフラインです（ローカル棋譜・定跡・Wasm AI は引き続き利用可能。クラウド同期は再接続後に再開されます）"
+  },
   "cloud_asset_sync": {
     "title": "エンジン・定跡ブックのクラウド同期（BYOK任意）",
     "subtitle": "ご自身の Google Drive（kiju-assets フォルダ）へ評価関数（.nnue/.bin）や定跡DB（.db/.sbk）をバックアップ・同期できます（Sparkプラン無料利用可）。",
