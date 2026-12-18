@@ -9,6 +9,11 @@
  */
 
 import { CloudAssetSyncCard } from './CloudAssetSyncCard';
+import { uploadCloudAsset } from '../../services/cloudAssetStorage';
+import {
+  formatAssetSizeMb,
+  validateCloudAssetUpload,
+} from '../../utils/cloudAssetSyncPolicy';
 import {
   getFolderSyncOptions,
   saveFolderSyncOptions,
@@ -28,6 +33,7 @@ import {
   pickBookFileHandleOnly,
   saveRegisteredBookProfile,
   removeBookProfile,
+  getBookFileByProfileId,
   isBookFilePickerSupported,
 } from '../../utils/yaneuraBookDb';
 
@@ -81,6 +87,7 @@ import {
 import {
   deleteCustomEngineModelBinary,
   saveCustomEngineModelBinary,
+  loadCustomEngineModelBinary,
 } from '../../engine/customEngineModelStore';
 import {
   pickLocalUsiExecutable,
@@ -97,7 +104,9 @@ import {
   isQuotaExceededError,
 } from '../../services/firestoreKifuSync';
 import {
+  auth,
   getActiveFirebaseConfig,
+  isFirebaseConfigured,
   getCustomFirebaseConfig,
   saveCustomFirebaseConfig,
   clearCustomFirebaseConfig,
@@ -702,6 +711,77 @@ const SettingsAiTab: React.FC = () => {
 
   // Existing custom engine inline tag/credit editor state
   const [editingEngineId, setEditingEngineId] = useState<string | null>(null);
+  const [cloudSyncingId, setCloudSyncingId] = useState<string | null>(null);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [cloudRefreshTrigger, setCloudRefreshTrigger] = useState<number>(0);
+
+  const canCloudSync =
+    isFirebaseConfigured() &&
+    Boolean(getActiveFirebaseConfig().storageBucket) &&
+    Boolean(auth?.currentUser);
+
+  const performInlineCloudUpload = async (
+    itemId: string,
+    kind: 'book' | 'engine',
+    file: File
+  ) => {
+    const validation = validateCloudAssetUpload(
+      file.size,
+      isFirebaseConfigured(),
+      Boolean(getActiveFirebaseConfig().storageBucket)
+    );
+    if (!validation.allowed) {
+      setCloudSyncError(
+        validation.reason === 'too_large'
+          ? t('cloud_asset_sync.error_too_large')
+          : t('cloud_asset_sync.byok_required_notice')
+      );
+      return;
+    }
+    if (validation.requiresWarningConfirm) {
+      const ok = window.confirm(
+        t('cloud_asset_sync.size_warn_confirm', {
+          size: formatAssetSizeMb(file.size),
+        })
+      );
+      if (!ok) return;
+    }
+    setCloudSyncingId(itemId);
+    setCloudSyncError(null);
+    try {
+      await uploadCloudAsset(kind, file);
+      setCloudRefreshTrigger((n) => n + 1);
+    } catch (err) {
+      setCloudSyncError(
+        err instanceof Error ? err.message : t('cloud_asset_sync.error_upload')
+      );
+    } finally {
+      setCloudSyncingId(null);
+    }
+  };
+
+  const handleSyncBookToCloud = async (bp: BookProfile) => {
+    setCloudSyncError(null);
+    const file = await getBookFileByProfileId(bp.id);
+    if (!file) {
+      setCloudSyncError(t('cloud_asset_sync.error_file_not_found'));
+      return;
+    }
+    await performInlineCloudUpload(bp.id, 'book', file);
+  };
+
+  const handleSyncEngineToCloud = async (eng: EngineProfile) => {
+    setCloudSyncError(null);
+    const stored = await loadCustomEngineModelBinary(
+      eng.customModelId || eng.id
+    );
+    if (!stored) {
+      setCloudSyncError(t('cloud_asset_sync.error_file_not_found'));
+      return;
+    }
+    const file = new File([stored.nnBuffer], stored.nnFileName);
+    await performInlineCloudUpload(eng.id, 'engine', file);
+  };
   const [editMeta, setEditMeta] = useState<EngineMetadataFormValues>({
     name: '',
     author: '',
@@ -1125,16 +1205,29 @@ const SettingsAiTab: React.FC = () => {
                     ({bp.fileName})
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await removeBookProfile(bp.id);
-                    setBookProfiles(loadBookProfiles());
-                  }}
-                  className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-rose-900/50 text-slate-300 hover:text-rose-300 text-[11px]"
-                >
-                  ✕
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {canCloudSync && (
+                    <button
+                      type="button"
+                      disabled={cloudSyncingId !== null}
+                      onClick={() => void handleSyncBookToCloud(bp)}
+                      className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                      title={t('cloud_asset_sync.sync_btn')}
+                    >
+                      {cloudSyncingId === bp.id ? '...' : '☁️'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await removeBookProfile(bp.id);
+                      setBookProfiles(loadBookProfiles());
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-rose-900/50 text-slate-300 hover:text-rose-300 text-[11px]"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -1181,6 +1274,17 @@ const SettingsAiTab: React.FC = () => {
 
                   {!eng.isBuiltin && (
                     <div className="flex items-center gap-1.5 pr-2.5 shrink-0">
+                      {canCloudSync && eng.transportType === 'custom-nnue' && (
+                        <button
+                          type="button"
+                          disabled={cloudSyncingId !== null}
+                          onClick={() => void handleSyncEngineToCloud(eng)}
+                          className="px-2 py-1 rounded border bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-500/40 text-indigo-200 text-[10px] font-bold disabled:opacity-50 cursor-pointer"
+                          title={t('cloud_asset_sync.sync_btn')}
+                        >
+                          {cloudSyncingId === eng.id ? '...' : '☁️'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleStartEditMeta(eng)}
@@ -1591,6 +1695,14 @@ const SettingsAiTab: React.FC = () => {
           }}
         />
       </div>
+
+      {cloudSyncError && (
+        <div className="text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
+          {cloudSyncError}
+        </div>
+      )}
+
+      <CloudAssetSyncCard refreshTrigger={cloudRefreshTrigger} />
     </div>
   );
 };
@@ -2884,10 +2996,7 @@ export const SettingsModal: React.FC = () => {
           ) : activeTab === 'appearance' ? (
             <SettingsAppearanceTab />
           ) : activeTab === 'ai' ? (
-            <div className="space-y-6">
-              <SettingsAiTab />
-              <CloudAssetSyncCard />
-            </div>
+            <SettingsAiTab />
           ) : activeTab === 'data' ? (
             <SettingsDataTab />
           ) : activeTab === 'account' ? (
