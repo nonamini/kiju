@@ -64,6 +64,40 @@
     "ply_counter": "{{current}} / {{max}} 手",
     "home_card_btn": "2画面盤面検討"
   },
+  "keyboard_shortcuts": {
+    "title": "キーボードショートカット",
+    "subtitle": "? キーでいつでもこの一覧を開閉できます。",
+    "close": "閉じる",
+    "group_board": "盤面・棋譜再生",
+    "group_nav": "グローバル移動",
+    "prev_move": "1手戻る",
+    "next_move": "1手進む",
+    "first_move": "開始局面へ",
+    "last_move": "最終局面へ",
+    "open_help": "ショートカット一覧を表示",
+    "nav_home": "ホームへ移動",
+    "nav_studio": "検討盤へ移動",
+    "nav_dual": "2画面検討へ移動",
+    "nav_library": "棋譜ライブラリへ移動",
+    "nav_tree": "棋樹（定跡ツリー）へ移動",
+    "nav_stats": "戦績・レポートへ移動"
+  },
+  "onboarding_wizard": {
+    "title": "棋樹（Kiju）へようこそ",
+    "step1_title": "1. 棋譜と定跡をひとつのツリーに",
+    "step1_body": "自戦譜やプロ棋譜（KIF/CSA）を取り込むと、定跡ツリーや勝率・悪手傾向が自動で可視化されます。",
+    "step2_title": "2. ブラウザ内AIと2画面検討",
+    "step2_body": "オフライン対応のWasm AI解析・対局や、PC向けの2画面並列検討（/dual-studio）ですぐに研究を始められます。",
+    "step3_title": "3. 忘却曲線ドリルで定着",
+    "step3_body": "間違えた局面や覚えたい定跡をSRSドリルに登録して、無理なく実戦力を伸ばしましょう。",
+    "btn_skip": "スキップ",
+    "btn_prev": "戻る",
+    "btn_next": "次へ",
+    "btn_finish": "始める",
+    "quick_study": "検討盤を開く",
+    "quick_import": "棋譜を取り込む",
+    "quick_match": "AIと対局する"
+  },
   "offline_banner": {
     "message": "現在オフラインです（ローカル棋譜・定跡・Wasm AI は引き続き利用可能。クラウド同期は再接続後に再開されます）"
   },

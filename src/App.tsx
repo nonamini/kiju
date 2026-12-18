@@ -12,6 +12,8 @@ import { useDeviceLayout } from './hooks/useDeviceLayout';
 import { HomePage } from './pages/HomePage';
 import { AuthProvider } from './contexts/AuthContext';
 import { OfflineStatusBanner } from './components/layout/OfflineStatusBanner';
+import { KeyboardShortcutsModal } from './components/layout/KeyboardShortcutsModal';
+import { OnboardingWizardModal } from './components/onboarding/OnboardingWizardModal';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { KifuShareImportModal } from './components/kifu/KifuShareImportModal';
 
@@ -106,6 +108,8 @@ const AppShell: React.FC = () => {
   return (
     <>
       <OfflineStatusBanner />
+      <KeyboardShortcutsModal />
+      <OnboardingWizardModal />
       <LazySettingsHost />
       <KifuShareImportModal />
       {shouldRenderStudio && (
