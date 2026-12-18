@@ -45,7 +45,7 @@
         max-width: 1200px;
         margin: 0 auto;
         display: grid;
-        grid-template-columns: 240px 1fr;
+        grid-template-columns: 260px 1fr;
         gap: 28px;
         padding: 28px 20px 64px;
       }
@@ -79,7 +79,7 @@
       main {
         display: flex;
         flex-direction: column;
-        gap: 36px;
+        gap: 32px;
       }
       section {
         background: var(--panel);
@@ -88,13 +88,31 @@
         padding: 24px;
       }
       section h2 {
-        margin: 0 0 8px;
+        margin: 0 0 10px;
         font-size: 20px;
         color: #fcd34d;
+      }
+      section h3 {
+        margin: 18px 0 6px;
+        font-size: 15px;
+        color: #e2e8f0;
       }
       section p, section li {
         font-size: 14px;
         color: #cbd5e1;
+      }
+      section ul, section ol {
+        padding-left: 20px;
+        margin: 6px 0 12px;
+      }
+      .tip {
+        background: rgba(245, 158, 11, 0.08);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 13px;
+        color: #fde68a;
+        margin-top: 12px;
       }
       figure {
         margin: 16px 0 0;
@@ -112,12 +130,8 @@
         text-align: center;
       }
       @media (max-width: 860px) {
-        .layout {
-          grid-template-columns: 1fr;
-        }
-        aside {
-          position: static;
-        }
+        .layout { grid-template-columns: 1fr; }
+        aside { position: static; }
       }
     </style>
   </head>
@@ -134,21 +148,39 @@
       <aside>
         <h2>目次</h2>
         <nav>
+          <a href="#beginner">0. はじめての方へ（初心者ガイド）</a>
           <a href="#home">1. ホーム＆ポータル</a>
-          <a href="#studio">2. 検討盤＆局面横断リファレンス</a>
-          <a href="#dual-studio">3. PC 2画面盤面検討</a>
-          <a href="#library">4. 棋譜ライブラリ＆一括解析</a>
-          <a href="#tree">5. ヒートマップ棋樹</a>
-          <a href="#tactics">6. 定跡・手筋ノート</a>
-          <a href="#stats">7. AIコーチ上達レポート</a>
-          <a href="#players">8. 棋士図鑑＆同期・ショートカット</a>
+          <a href="#studio">2. 検討盤・棋譜編集・局面照合</a>
+          <a href="#match">3. 対局モード（AIスパーリング）</a>
+          <a href="#dual-studio">4. PC 2画面盤面検討</a>
+          <a href="#library">5. 棋譜ライブラリ＆一括AI解析</a>
+          <a href="#tree">6. ヒートマップ棋樹（定跡ツリー）</a>
+          <a href="#tactics">7. 定跡・手筋ノート＆特訓ドリル</a>
+          <a href="#stats">8. AIコーチ上達レポート＆棋士図鑑</a>
+          <a href="#settings">9. 設定・Google Drive同期・ショートカット</a>
         </nav>
       </aside>
 
       <main>
+        <section id="beginner">
+          <h2>0. はじめての方へ（初心者クイックガイド）</h2>
+          <p>棋樹は、将棋の「指す・振り返る・覚える」をひとつのアプリで完結できる研究ポータルです。まずは次の3ステップから始めるのがおすすめです。</p>
+          <ol>
+            <li><strong>対局または棋譜取り込み</strong>：ホーム画面の「AI対局」で1局指すか、「棋譜ライブラリ」からお手持ちの KIF/CSA 棋譜を取り込みます。</li>
+            <li><strong>検討盤でAI解析</strong>：検討盤の「AI解析」を実行すると、悪手や好手が形勢グラフとともに自動で見つかります。</li>
+            <li><strong>定跡ドリルで定着</strong>：覚えたい手順や間違えた局面を「SRSドリル」に登録すると、忘却曲線に沿って毎日復習できます。</li>
+          </ol>
+          <div class="tip">💡 <strong>初心者向けの機能：</strong>AI対局では「初心者向け（緩手多め・優しめ）」や「級位者向け」の棋風を選べるほか、駒の動かし方や反則を確認できる「ルールブック」も内蔵しています。</div>
+        </section>
+
         <section id="home">
           <h2>1. ホーム＆ポータル</h2>
-          <p>前回の研究・対局の続き（1画面 / 2画面どちらも対応）をワンクリックで再開できるほか、自由研究・AI対局・特訓ドリル・棋譜ライブラリへ素早くアクセスできます。</p>
+          <p>アプリを開くと最初に表示されるポータル画面です。前回の続きの再開と、各機能への入り口が整理されています。</p>
+          <ul>
+            <li><strong>前回の研究・対局の続き</strong>：1画面検討・2画面検討のどちらで中断していても、「今すぐ再開する」から前回の棋譜・手数をそのまま復元できます。</li>
+            <li><strong>コックピットカード</strong>：自由研究・実戦対局・特訓ドリル・棋譜ライブラリへワンクリックで移動できます。</li>
+            <li><strong>最近の棋譜</strong>：直近で開いた棋譜や研究データにすぐ戻れます。</li>
+          </ul>
           <figure>
             <img src="./images/01-home.png" alt="ホーム画面" />
             <figcaption>ホーム画面：再開バナーと各機能へのコックピットカード</figcaption>
@@ -156,17 +188,43 @@
         </section>
 
         <section id="studio">
-          <h2>2. 検討盤＆局面横断リファレンス</h2>
-          <p>多段階分岐に対応した将棋盤で、ブラウザ内Wasm AI解析・評価値グラフ・AIスパーリング・SRSドリル・詰将棋を利用できます。局面逆引き検索（🔍）からは、自戦譜・プロ棋譜・定跡ノートを横断して合流局面や次の一手傾向を照合できます。</p>
+          <h2>2. 検討盤・棋譜編集・局面横断リファレンス</h2>
+          <p>多段階の分岐手順をそのまま保持できる高機能な検討盤です。</p>
+          <h3>棋譜の編集・分岐管理</h3>
+          <ul>
+            <li><strong>分岐の追加</strong>：任意の局面で別の手を指すと、自動的に新しい分岐ブランチが作成され、左側の棋譜ツリーからいつでも切り替えられます。</li>
+            <li><strong>局面の編集・BOD/SFEN貼付</strong>：メニューから自由局面エディタを開き、駒の配置や持ち駒を自由に編集して詰将棋や次の一手問題を作れます。</li>
+            <li><strong>指し手コメント・しおり</strong>：重要な局面にメモを残したり、よく見返す局面にブックマークを付けられます。</li>
+          </ul>
+          <h3>AI解析＆局面横断リファレンス</h3>
+          <ul>
+            <li><strong>ブラウザ内Wasm AI解析</strong>：オフラインでも動作する組み込みエンジンで、候補手（MultiPV）・読み筋・形勢推移グラフを表示します。</li>
+            <li><strong>局面横断リファレンス（🔍）</strong>：現在の盤面と同一の局面（手数違いの合流を含む）を「自戦譜 / プロ棋譜 / 研究・定跡 / 定跡ノート」から横断検索し、次の一手の採用頻度や勝率を確認できます。</li>
+          </ul>
           <figure>
             <img src="./images/02-studio.png" alt="検討盤画面" />
             <figcaption>検討盤：盤面・分岐ツリー・AI解析・局面横断リファレンス</figcaption>
           </figure>
         </section>
 
+        <section id="match">
+          <h2>3. 対局モード（AIスパーリング・棋風・持ち時間）</h2>
+          <p>検討盤から「対局」モードへ切り替えることで、実戦形式の練習ができます。</p>
+          <ul>
+            <li><strong>AI棋風プリセット</strong>：全力・本気だけでなく、「初心者向け」「級位者向け」「居飛車・急戦派」「振り飛車・持久戦派」など多彩な棋風と対戦できます。</li>
+            <li><strong>誘導スパーリング</strong>：自分が研究している定跡の途中局面からAIと対局を開始し、実戦での指し回しをテストできます。</li>
+            <li><strong>持ち時間・駒落ち</strong>：秒読みや切れ負け、駒落ち設定にも対応しています。対局終了後はそのまま検討盤で振り返り・AI解析へ移れます。</li>
+          </ul>
+        </section>
+
         <section id="dual-studio">
-          <h2>3. PC 2画面盤面検討（/dual-studio）</h2>
-          <p>検討盤そのものを左右に2面並べて比較検討できます。ライブラリからの棋譜読み込みやAI解析も左右独立して動作し、「左→右へ局面コピー」「手数同期 ON/OFF」も利用できます。</p>
+          <h2>4. PC 2画面盤面検討</h2>
+          <p>PCの広い画面を活かし、通常の検討盤を左右に2面並べて比較検討できるワークスペースです。</p>
+          <ul>
+            <li><strong>独立した2つの検討盤</strong>：左右それぞれでライブラリから別々の棋譜を開いたり、AI解析・ツリー表示・自由局面編集を行えます。</li>
+            <li><strong>左→右へ局面コピー</strong>：左盤面で開いている棋譜と現在手数を、右盤面へそのまま複製して別変化を検討できます。</li>
+            <li><strong>手数同期 ON/OFF</strong>：ONにすると、片方で1手進める／戻すと反対側の盤面も連動して動きます。</li>
+          </ul>
           <figure>
             <img src="./images/03-dual-studio.png" alt="2画面盤面検討" />
             <figcaption>PC 2画面盤面検討：左右2面の検討盤と同期・コピーコントロール</figcaption>
@@ -174,8 +232,13 @@
         </section>
 
         <section id="library">
-          <h2>4. 棋譜ライブラリ＆一括解析（/library）</h2>
-          <p>KIF/CSA/JKF形式の棋譜を一括取り込みし、戦型タグ・棋士・解析状況で絞り込みできます。未解析棋譜のAI一括解析にも対応しています。</p>
+          <h2>5. 棋譜ライブラリ＆一括AI解析</h2>
+          <p>保存したすべての自戦譜・プロ棋譜・定跡研究を一元管理できます。</p>
+          <ul>
+            <li><strong>一括取り込み</strong>：KIF / CSA / JKF ファイルをまとめてドラッグ＆ドロップで取り込み、戦型・棋士・勝敗を自動抽出します。</li>
+            <li><strong>絞り込み＆タグ管理</strong>：戦型タグ・対局者・種別（自戦 / プロ / 定跡）・AI解析済みかどうかで素早く検索できます。</li>
+            <li><strong>AI一括解析</strong>：未解析の棋譜を複数選択してまとめてAI解析し、悪手数や一致率を算出できます。</li>
+          </ul>
           <figure>
             <img src="./images/04-library.png" alt="棋譜ライブラリ" />
             <figcaption>棋譜ライブラリ：検索・フィルタ・一括AI解析</figcaption>
@@ -183,8 +246,13 @@
         </section>
 
         <section id="tree">
-          <h2>5. ヒートマップ棋樹（/tree）</h2>
-          <p>保存した棋譜から序盤定跡ツリーを自動構築します。ツールバーから「標準 / 勝率 / 習熟度 / 悪手率」ヒートマップや「! 指名手配」バッジ（自戦あり・プロ棋譜0局の分岐）を切り替えられます。</p>
+          <h2>6. ヒートマップ棋樹（定跡ツリー）</h2>
+          <p>ライブラリ内の棋譜を合流させて、序盤の定跡ツリーをインタラクティブに可視化します。</p>
+          <ul>
+            <li><strong>対象スコープ切替</strong>：「プロ棋譜 / 自戦譜 / すべて（一致・プロ・自分を色分け）」をワンクリックで切り替えられます。</li>
+            <li><strong>ヒートマップ表示</strong>：「標準 / 勝率 / 習熟度（通過局数）/ 悪手率」の4モードでノードの色を切り替え、得意・不得意な変化を一目で把握できます。</li>
+            <li><strong>! 指名手配バッジ</strong>：自戦譜はあるのにプロ棋譜が0局の分岐に赤い <code>!</code> バッジを表示し、研究が手薄な変化を発見できます。</li>
+          </ul>
           <figure>
             <img src="./images/05-tree.png" alt="ヒートマップ棋樹" />
             <figcaption>棋樹（定跡ツリー）：ヒートマップ配色と指名手配バッジ</figcaption>
@@ -192,8 +260,13 @@
         </section>
 
         <section id="tactics">
-          <h2>6. 定跡・手筋ノート（/tactics）</h2>
-          <p>囲い・戦法・手筋のポイントを、テキスト・部分図・棋譜リンクを組み合わせて整理できる専用ノートです。</p>
+          <h2>7. 定跡・手筋ノート＆特訓ドリル</h2>
+          <p>戦法・囲い・手筋のポイントを自分だけの教科書としてまとめ、ドリルで反復練習できます。</p>
+          <ul>
+            <li><strong>定跡・手筋ノート</strong>：テキスト解説・部分図・棋譜リンク・長所/弱点を自由に組み合わせてノートを作成できます。</li>
+            <li><strong>SRS（忘却曲線）ドリル</strong>：正解・不正解に応じて出題間隔が自動調整され、効率よく定跡を暗記できます。</li>
+            <li><strong>詰将棋＆プロ手順なぞり</strong>：詰将棋問題やプロ棋士の名局なぞりセットで終盤力・大局観を鍛えられます。</li>
+          </ul>
           <figure>
             <img src="./images/06-tactics.png" alt="定跡・手筋ノート" />
             <figcaption>定跡・手筋ノート一覧</figcaption>
@@ -201,21 +274,30 @@
         </section>
 
         <section id="stats">
-          <h2>7. AIコーチ上達レポート＆戦績（/stats）</h2>
-          <p>週次（7日間）/ 月次（30日間）の対局数・勝率・平均悪手数・SRS復習数を前期間と比較し、AIコーチが次の改善アクションを提案します。</p>
+          <h2>8. AIコーチ上達レポート＆棋士図鑑</h2>
+          <p>蓄積した対局・解析データをもとに、客観的な振り返りと棋風診断を行います。</p>
+          <ul>
+            <li><strong>AIコーチ上達レポート</strong>：週次（7日間）/ 月次（30日間）の対局数・勝率・平均悪手数・SRS復習数を前期間と比較し、次の改善アクションを提案します。</li>
+            <li><strong>自分のクセ・敗因診断</strong>：序盤・中盤・終盤のどのフェーズやどの戦型で悪手が出やすいかを自動集計します。</li>
+            <li><strong>棋士図鑑＆棋風診断</strong>：自分の棋譜とプロ棋士の棋譜を照合し、棋風が近いプロ棋士やおすすめのお手本棋譜を提案します。</li>
+          </ul>
           <figure>
             <img src="./images/07-stats.png" alt="AIコーチ上達レポート" />
             <figcaption>戦績・分析：AIコーチ上達レポートと自己診断</figcaption>
           </figure>
-        </section>
-
-        <section id="players">
-          <h2>8. 棋士図鑑＆Google Drive同期・ショートカット</h2>
-          <p>棋士図鑑（/players）で自分の棋風に近いプロ棋士を診断できます。設定画面からは Google Drive（kiju-assets フォルダ）への評価関数・定跡DBの任意同期にも対応。また、どこでも <code>?</code> キーでショートカット一覧、<code>Alt + 1〜6</code> で主要画面へ移動できます。</p>
           <figure>
             <img src="./images/08-players.png" alt="棋士図鑑" />
             <figcaption>棋士図鑑：棋風診断とお手本棋譜</figcaption>
           </figure>
+        </section>
+
+        <section id="settings">
+          <h2>9. 設定・Google Drive同期・オフラインPWA・ショートカット</h2>
+          <ul>
+            <li><strong>Google Drive 任意同期</strong>：設定の「AI・エンジン」タブで、登録済みの定跡DBやローカル評価関数の横にある <code>☁️</code> ボタンから、ご自身の Google Drive（<code>kiju-assets</code> フォルダ）へバックアップ・同期できます（完全無料・50MB超は確認表示）。</li>
+            <li><strong>オフラインPWA対応</strong>：スマホやPCにアプリとしてインストールでき、オフライン時でもローカル棋譜・定跡・Wasm AIがそのまま動作します。</li>
+            <li><strong>キーボードショートカット</strong>：アプリ内のどこでも <code>?</code> キーでショートカット一覧を表示し、<code>Alt + 1〜6</code> で主要画面へ即座に移動できます。</li>
+          </ul>
         </section>
       </main>
     </div>
