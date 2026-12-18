@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>棋樹（Kiju）機能別ユーザーマニュアル</title>
+    <link rel="icon" type="image/svg+xml" href="../../icon.svg" />
+    <style>
+      :root {
+        --bg: #020617;
+        --panel: #0f172a;
+        --border: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #f59e0b;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        line-height: 1.7;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(2, 6, 23, 0.92);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+        padding: 12px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      header a {
+        color: var(--accent);
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .layout {
+        max-width: 1200px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: 240px 1fr;
+        gap: 28px;
+        padding: 28px 20px 64px;
+      }
+      aside {
+        position: sticky;
+        top: 72px;
+        align-self: start;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px;
+      }
+      aside h2 {
+        font-size: 12px;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 0 0 10px;
+      }
+      aside nav a {
+        display: block;
+        padding: 6px 8px;
+        border-radius: 8px;
+        color: var(--text);
+        text-decoration: none;
+        font-size: 13px;
+      }
+      aside nav a:hover {
+        background: #1e293b;
+        color: var(--accent);
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        gap: 36px;
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+      }
+      section h2 {
+        margin: 0 0 8px;
+        font-size: 20px;
+        color: #fcd34d;
+      }
+      section p, section li {
+        font-size: 14px;
+        color: #cbd5e1;
+      }
+      figure {
+        margin: 16px 0 0;
+      }
+      figure img {
+        width: 100%;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        display: block;
+      }
+      figcaption {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--muted);
+        text-align: center;
+      }
+      @media (max-width: 860px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        aside {
+          position: static;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>🌳 <strong>棋樹（Kiju）</strong> 機能別ユーザーマニュアル</div>
+      <div style="display:flex;gap:16px;">
+        <a href="../">About に戻る</a>
+        <a href="../../">アプリを開く →</a>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside>
+        <h2>目次</h2>
+        <nav>
+          <a href="#home">1. ホーム＆ポータル</a>
+          <a href="#studio">2. 検討盤＆局面横断リファレンス</a>
+          <a href="#dual-studio">3. PC 2画面盤面検討</a>
+          <a href="#library">4. 棋譜ライブラリ＆一括解析</a>
+          <a href="#tree">5. ヒートマップ棋樹</a>
+          <a href="#tactics">6. 定跡・手筋ノート</a>
+          <a href="#stats">7. AIコーチ上達レポート</a>
+          <a href="#players">8. 棋士図鑑＆同期・ショートカット</a>
+        </nav>
+      </aside>
+
+      <main>
+        <section id="home">
+          <h2>1. ホーム＆ポータル</h2>
+          <p>前回の研究・対局の続き（1画面 / 2画面どちらも対応）をワンクリックで再開できるほか、自由研究・AI対局・特訓ドリル・棋譜ライブラリへ素早くアクセスできます。</p>
+          <figure>
+            <img src="./images/01-home.png" alt="ホーム画面" />
+            <figcaption>ホーム画面：再開バナーと各機能へのコックピットカード</figcaption>
+          </figure>
+        </section>
+
+        <section id="studio">
+          <h2>2. 検討盤＆局面横断リファレンス</h2>
+          <p>多段階分岐に対応した将棋盤で、ブラウザ内Wasm AI解析・評価値グラフ・AIスパーリング・SRSドリル・詰将棋を利用できます。局面逆引き検索（🔍）からは、自戦譜・プロ棋譜・定跡ノートを横断して合流局面や次の一手傾向を照合できます。</p>
+          <figure>
+            <img src="./images/02-studio.png" alt="検討盤画面" />
+            <figcaption>検討盤：盤面・分岐ツリー・AI解析・局面横断リファレンス</figcaption>
+          </figure>
+        </section>
+
+        <section id="dual-studio">
+          <h2>3. PC 2画面盤面検討（/dual-studio）</h2>
+          <p>検討盤そのものを左右に2面並べて比較検討できます。ライブラリからの棋譜読み込みやAI解析も左右独立して動作し、「左→右へ局面コピー」「手数同期 ON/OFF」も利用できます。</p>
+          <figure>
+            <img src="./images/03-dual-studio.png" alt="2画面盤面検討" />
+            <figcaption>PC 2画面盤面検討：左右2面の検討盤と同期・コピーコントロール</figcaption>
+          </figure>
+        </section>
+
+        <section id="library">
+          <h2>4. 棋譜ライブラリ＆一括解析（/library）</h2>
+          <p>KIF/CSA/JKF形式の棋譜を一括取り込みし、戦型タグ・棋士・解析状況で絞り込みできます。未解析棋譜のAI一括解析にも対応しています。</p>
+          <figure>
+            <img src="./images/04-library.png" alt="棋譜ライブラリ" />
+            <figcaption>棋譜ライブラリ：検索・フィルタ・一括AI解析</figcaption>
+          </figure>
+        </section>
+
+        <section id="tree">
+          <h2>5. ヒートマップ棋樹（/tree）</h2>
+          <p>保存した棋譜から序盤定跡ツリーを自動構築します。ツールバーから「標準 / 勝率 / 習熟度 / 悪手率」ヒートマップや「! 指名手配」バッジ（自戦あり・プロ棋譜0局の分岐）を切り替えられます。</p>
+          <figure>
+            <img src="./images/05-tree.png" alt="ヒートマップ棋樹" />
+            <figcaption>棋樹（定跡ツリー）：ヒートマップ配色と指名手配バッジ</figcaption>
+          </figure>
+        </section>
+
+        <section id="tactics">
+          <h2>6. 定跡・手筋ノート（/tactics）</h2>
+          <p>囲い・戦法・手筋のポイントを、テキスト・部分図・棋譜リンクを組み合わせて整理できる専用ノートです。</p>
+          <figure>
+            <img src="./images/06-tactics.png" alt="定跡・手筋ノート" />
+            <figcaption>定跡・手筋ノート一覧</figcaption>
+          </figure>
+        </section>
+
+        <section id="stats">
+          <h2>7. AIコーチ上達レポート＆戦績（/stats）</h2>
+          <p>週次（7日間）/ 月次（30日間）の対局数・勝率・平均悪手数・SRS復習数を前期間と比較し、AIコーチが次の改善アクションを提案します。</p>
+          <figure>
+            <img src="./images/07-stats.png" alt="AIコーチ上達レポート" />
+            <figcaption>戦績・分析：AIコーチ上達レポートと自己診断</figcaption>
+          </figure>
+        </section>
+
+        <section id="players">
+          <h2>8. 棋士図鑑＆Google Drive同期・ショートカット</h2>
+          <p>棋士図鑑（/players）で自分の棋風に近いプロ棋士を診断できます。設定画面からは Google Drive（kiju-assets フォルダ）への評価関数・定跡DBの任意同期にも対応。また、どこでも <code>?</code> キーでショートカット一覧、<code>Alt + 1〜6</code> で主要画面へ移動できます。</p>
+          <figure>
+            <img src="./images/08-players.png" alt="棋士図鑑" />
+            <figcaption>棋士図鑑：棋風診断とお手本棋譜</figcaption>
+          </figure>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
