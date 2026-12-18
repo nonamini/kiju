@@ -819,6 +819,32 @@ function shouldPushItemByCursor(
   return pushCursorMs === null || localUpdatedMs > pushCursorMs;
 }
 
+export function serializeTacticForFirestore(
+  item: TacticsNoteItem
+): Record<string, unknown> {
+  const copy = JSON.parse(JSON.stringify(item)) as Record<string, unknown>;
+  if (Array.isArray(copy.boardRows)) {
+    copy.boardRowsJson = JSON.stringify(copy.boardRows);
+    delete copy.boardRows;
+  }
+  return copy;
+}
+
+export function deserializeTacticFromFirestore(
+  raw: Record<string, unknown>
+): TacticsNoteItem {
+  const copy: Record<string, unknown> = { ...raw };
+  if (typeof copy.boardRowsJson === 'string' && !Array.isArray(copy.boardRows)) {
+    try {
+      copy.boardRows = JSON.parse(copy.boardRowsJson);
+    } catch {
+      // ignore malformed boardRowsJson
+    }
+    delete copy.boardRowsJson;
+  }
+  return copy as unknown as TacticsNoteItem;
+}
+
 function isWithinAutoTacticsCooldown(userId: string): boolean {
   const now = Date.now();
   const memTs = lastTacticsSyncByUser.get(userId);
@@ -895,7 +921,9 @@ async function executeSyncTacticsWithCloud(
   const snapshot = await withTimeout(getDocs(target), 'getDocs(tactics)');
   const cloudMap = new Map<string, TacticsNoteItem>();
   snapshot.forEach((d) => {
-    const data = d.data() as TacticsNoteItem;
+    const data = deserializeTacticFromFirestore(
+      d.data() as Record<string, unknown>
+    );
     if (data && data.id && !stillPendingDeletes.has(data.id)) {
       cloudMap.set(data.id, data);
     }
@@ -941,7 +969,7 @@ async function executeSyncTacticsWithCloud(
     for (const item of toPush) {
       batch.set(
         doc(db, 'users', userId, 'tactics', item.id),
-        JSON.parse(JSON.stringify(item))
+        serializeTacticForFirestore(item)
       );
     }
     await withTimeout(batch.commit(), 'batch.commit(tactics)');
