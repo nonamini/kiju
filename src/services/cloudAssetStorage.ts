@@ -5,8 +5,6 @@
  * Strict TypeScript, zero any (Rule 2).
  */
 
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { auth } from './firebase';
 import type { CloudAssetKind } from '../utils/cloudAssetSyncPolicy';
 
 export interface CloudSyncedAsset {
@@ -20,36 +18,45 @@ export interface CloudSyncedAsset {
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
 const DRIVE_FOLDER_NAME = 'kiju-assets';
-const TOKEN_TTL_MS = 50 * 60 * 1000;
+const DRIVE_TOKEN_STORAGE_KEY = 'joseki_tree_drive_token';
 
-let cachedAccessToken: string | null = null;
-let tokenExpiresAt = 0;
+function readStoredToken(): string | null {
+  try {
+    const raw = sessionStorage.getItem(DRIVE_TOKEN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token?: string; expiresAt?: number };
+    if (
+      parsed.token &&
+      typeof parsed.expiresAt === 'number' &&
+      Date.now() < parsed.expiresAt
+    ) {
+      return parsed.token;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
 
 export function hasDriveAccessToken(): boolean {
-  return Boolean(cachedAccessToken && Date.now() < tokenExpiresAt);
+  return Boolean(readStoredToken());
 }
 
 export async function connectGoogleDrive(): Promise<string> {
-  if (!auth) {
-    throw new Error('Firebase Auth is not initialized.');
-  }
-  const provider = new GoogleAuthProvider();
-  provider.addScope('https://www.googleapis.com/auth/drive.file');
-  const result = await signInWithPopup(auth, provider);
-  const credential = GoogleAuthProvider.credentialFromResult(result);
-  const token = credential?.accessToken;
-  if (!token) {
-    throw new Error('Failed to obtain Google Drive access token.');
-  }
-  cachedAccessToken = token;
-  tokenExpiresAt = Date.now() + TOKEN_TTL_MS;
-  return token;
+  const existing = readStoredToken();
+  if (existing) return existing;
+  const next = `${window.location.pathname}${window.location.search}`;
+  window.location.assign(
+    `/login.html?scope=drive&next=${encodeURIComponent(next)}`
+  );
+  return new Promise(() => {
+    // Navigating away to /login.html
+  });
 }
 
 async function getValidToken(): Promise<string> {
-  if (cachedAccessToken && Date.now() < tokenExpiresAt) {
-    return cachedAccessToken;
-  }
+  const token = readStoredToken();
+  if (token) return token;
   return connectGoogleDrive();
 }
 

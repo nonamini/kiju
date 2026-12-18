@@ -25,6 +25,7 @@ const target =
   nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
     ? nextParam
     : '/';
+const isDriveScope = params.get('scope') === 'drive';
 const rawTauriCallback = params.get('tauri_callback');
 const tauriCallback =
   rawTauriCallback && /^http:\/\/127\.0\.0\.1:\d+\/callback$/.test(rawTauriCallback)
@@ -43,7 +44,7 @@ if (!isFirebaseConfigured() || !auth) {
   statusEl.innerHTML = '⚠️ Firebase が設定されていません（オフライン環境）';
 } else {
   onAuthStateChanged(auth, (user) => {
-    if (user && !tauriCallback) {
+    if (user && !tauriCallback && !isDriveScope) {
       statusEl.innerHTML = '✨ ログイン完了！アプリへ移動中...';
       goBack();
       return;
@@ -62,7 +63,24 @@ if (!isFirebaseConfigured() || !auth) {
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
+      if (isDriveScope) {
+        provider.addScope('https://www.googleapis.com/auth/drive.file');
+      }
       const result = await signInWithPopup(auth, provider);
+      if (isDriveScope) {
+        const cred = GoogleAuthProvider.credentialFromResult(result);
+        const accessToken = cred?.accessToken;
+        if (!accessToken) {
+          throw new Error('Google Drive アクセストークンを取得できませんでした');
+        }
+        sessionStorage.setItem(
+          'joseki_tree_drive_token',
+          JSON.stringify({
+            token: accessToken,
+            expiresAt: Date.now() + 50 * 60 * 1000,
+          })
+        );
+      }
       if (tauriCallback) {
         const cred = GoogleAuthProvider.credentialFromResult(result);
         const idToken = cred?.idToken;
