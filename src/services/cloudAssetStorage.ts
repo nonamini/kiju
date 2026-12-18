@@ -47,8 +47,9 @@ export async function connectGoogleDrive(): Promise<string> {
   const existing = readStoredToken();
   if (existing) return existing;
   const next = `${window.location.pathname}${window.location.search}`;
+  const base = import.meta.env.BASE_URL || '/';
   window.location.assign(
-    `/login.html?scope=drive&next=${encodeURIComponent(next)}`
+    `${base}login.html?scope=drive&next=${encodeURIComponent(next)}`
   );
   return new Promise(() => {
     // Navigating away to /login.html
