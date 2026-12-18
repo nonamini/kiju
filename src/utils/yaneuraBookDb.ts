@@ -11,6 +11,7 @@ import { idbGet, idbSet } from './idbKeyVal';
 
 export const YANEURA_BOOK_IDB_KEY = 'joseki_tree_yaneura_book_db_v1';
 export const YANEURA_BOOK_HANDLE_IDB_KEY = 'joseki_tree_yaneura_book_file_handle_v1';
+export const YANEURA_BOOK_BLOB_IDB_KEY = 'joseki_tree_yaneura_book_blob_v1';
 export const YANEURA_BOOK_PROFILES_KEY = 'joseki_tree_yaneura_book_profiles_v1';
 
 export interface BookProfile {
@@ -103,21 +104,44 @@ export async function removeBookProfile(id: string): Promise<void> {
   const next = loadBookProfiles().filter((p) => p.id !== id);
   saveBookProfiles(next);
   await idbSet(`${YANEURA_BOOK_HANDLE_IDB_KEY}_${id}`, null);
+  await idbSet(`${YANEURA_BOOK_BLOB_IDB_KEY}_${id}`, null);
+}
+
+export async function saveBookBlobProfile(
+  fileName: string,
+  buffer: ArrayBuffer,
+  customName?: string
+): Promise<BookProfile> {
+  const id = `book_${Date.now()}`;
+  const profile: BookProfile = {
+    id,
+    name: customName?.trim() || fileName.replace(/\.(db|sbk|txt)$/i, ''),
+    fileName,
+  };
+  await idbSet(`${YANEURA_BOOK_BLOB_IDB_KEY}_${id}`, new Blob([buffer]));
+  const next = [...loadBookProfiles(), profile];
+  saveBookProfiles(next);
+  return profile;
 }
 
 export async function getBookFileByProfileId(id: string): Promise<File | null> {
   const handle = await idbGet<BookFileHandleLike>(
     `${YANEURA_BOOK_HANDLE_IDB_KEY}_${id}`
   );
-  if (!handle) return null;
-  if (handle.queryPermission && handle.requestPermission) {
-    const status = await handle.queryPermission({ mode: 'read' });
-    if (status !== 'granted') {
-      const req = await handle.requestPermission({ mode: 'read' });
-      if (req !== 'granted') return null;
+  if (handle) {
+    if (handle.queryPermission && handle.requestPermission) {
+      const status = await handle.queryPermission({ mode: 'read' });
+      if (status !== 'granted') {
+        const req = await handle.requestPermission({ mode: 'read' });
+        if (req !== 'granted') return null;
+      }
     }
+    return handle.getFile();
   }
-  return handle.getFile();
+  const blob = await idbGet<Blob>(`${YANEURA_BOOK_BLOB_IDB_KEY}_${id}`);
+  if (!blob) return null;
+  const profile = loadBookProfiles().find((p) => p.id === id);
+  return new File([blob], profile?.fileName || 'book.db');
 }
 
 export async function loadBookByProfileId(
@@ -125,16 +149,8 @@ export async function loadBookByProfileId(
 ): Promise<{ fileName: string; book: Map<string, YaneuraBookEntry[]> } | null> {
   const profile = loadBookProfiles().find((p) => p.id === id);
   if (!profile) return null;
-  const handle = await idbGet<BookFileHandleLike>(`${YANEURA_BOOK_HANDLE_IDB_KEY}_${id}`);
-  if (!handle) return null;
-  if (handle.queryPermission && handle.requestPermission) {
-    const status = await handle.queryPermission({ mode: 'read' });
-    if (status !== 'granted') {
-      const req = await handle.requestPermission({ mode: 'read' });
-      if (req !== 'granted') return null;
-    }
-  }
-  const file = await handle.getFile();
+  const file = await getBookFileByProfileId(id);
+  if (!file) return null;
   const book = await parseYaneuraBookDbFile(file);
   setInMemoryYaneuraBook(profile.name, book);
   return { fileName: profile.name, book };

@@ -1712,7 +1712,13 @@ const SettingsAiTab: React.FC = () => {
         </div>
       )}
 
-      <CloudAssetSyncCard refreshTrigger={cloudRefreshTrigger} />
+      <CloudAssetSyncCard
+        refreshTrigger={cloudRefreshTrigger}
+        onAssetInstalled={() => {
+          setBookProfiles(loadBookProfiles());
+          setEngines(getAllEngineProfiles());
+        }}
+      />
     </div>
   );
 };
