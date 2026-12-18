@@ -1,6 +1,6 @@
 /**
  * Optional Google Drive Cloud Sync Card for Engine & Opening Book files (Issue #207).
- * Displays Drive connection status, cloud-synced files (Download / Delete / Refresh), and quota warnings.
+ * Downloads from Google Drive and automatically registers into IndexedDB + app profiles.
  * Strictly English code, comments, and identifiers (Rule 1).
  * Strict TypeScript, zero any (Rule 2).
  */
@@ -17,19 +17,29 @@ import {
   type CloudSyncedAsset,
 } from '../../services/cloudAssetStorage';
 import { formatAssetSizeMb } from '../../utils/cloudAssetSyncPolicy';
+import { saveBookBlobProfile } from '../../utils/yaneuraBookDb';
+import {
+  formatEngineSizeBytes,
+  saveCustomEngineProfile,
+} from '../../engine/engineConfig';
+import { saveCustomEngineModelBinary } from '../../engine/customEngineModelStore';
 
 export interface CloudAssetSyncCardProps {
   refreshTrigger?: number;
+  onAssetInstalled?: () => void;
 }
 
 export const CloudAssetSyncCard: React.FC<CloudAssetSyncCardProps> = ({
   refreshTrigger = 0,
+  onAssetInstalled,
 }) => {
   const { t } = useTranslation();
   const [assets, setAssets] = useState<CloudSyncedAsset[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [installingPath, setInstallingPath] = useState<string | null>(null);
   const [isConnected, setIsConnected] = useState(() => hasDriveAccessToken());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const hasFirebase = isFirebaseConfigured();
   const isSignedIn = Boolean(auth?.currentUser);
@@ -75,18 +85,42 @@ export const CloudAssetSyncCard: React.FC<CloudAssetSyncCardProps> = ({
     }
   };
 
-  const handleDownload = async (asset: CloudSyncedAsset) => {
+  const handleInstallAsset = async (asset: CloudSyncedAsset) => {
+    setInstallingPath(asset.fullPath);
+    setErrorMsg(null);
+    setSuccessMsg(null);
     try {
       const bytes = await downloadCloudAssetBytes(asset.fullPath);
-      const blob = new Blob([bytes]);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = asset.name;
-      a.click();
-      URL.revokeObjectURL(url);
+      const label = asset.displayLabel || asset.name;
+      if (asset.kind === 'engine') {
+        const modelId = `cloud_nnue_${Date.now()}`;
+        await saveCustomEngineModelBinary({
+          id: modelId,
+          nnFileName: asset.name,
+          nnBuffer: bytes,
+          sizeBytes: bytes.byteLength,
+          createdAt: new Date().toISOString(),
+        });
+        saveCustomEngineProfile({
+          id: modelId,
+          displayName: label,
+          author: 'Cloud Sync',
+          architecture: 'NNUE',
+          transportType: 'custom-nnue',
+          customModelId: modelId,
+          sizeBytes: bytes.byteLength,
+          sizeFormatted: formatEngineSizeBytes(bytes.byteLength),
+          createdAt: new Date().toISOString(),
+        });
+      } else {
+        await saveBookBlobProfile(asset.name, bytes, asset.displayLabel);
+      }
+      onAssetInstalled?.();
+      setSuccessMsg(t('cloud_asset_sync.installed_success', { name: label }));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInstallingPath(null);
     }
   };
 
@@ -150,6 +184,11 @@ export const CloudAssetSyncCard: React.FC<CloudAssetSyncCardProps> = ({
               {errorMsg}
             </div>
           )}
+          {successMsg && (
+            <div className="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-1.5">
+              ✓ {successMsg}
+            </div>
+          )}
 
           {!isConnected ? (
             <div className="text-[11px] text-slate-400 py-1">
@@ -182,10 +221,13 @@ export const CloudAssetSyncCard: React.FC<CloudAssetSyncCardProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => void handleDownload(asset)}
-                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300 cursor-pointer"
+                      disabled={installingPath !== null}
+                      onClick={() => void handleInstallAsset(asset)}
+                      className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-[11px] font-bold text-sky-200 cursor-pointer disabled:opacity-50"
                     >
-                      {t('cloud_asset_sync.download')}
+                      {installingPath === asset.fullPath
+                        ? t('cloud_asset_sync.installing')
+                        : t('cloud_asset_sync.download')}
                     </button>
                     <button
                       type="button"
