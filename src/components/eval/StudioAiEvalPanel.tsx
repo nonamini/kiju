@@ -15,7 +15,7 @@ import { EngineId, EngineProfile, resolveEngineDisplayName } from '../../engine/
 import { EngineSearchInfo, EngineStatus } from '../../engine/types';
 import { MoveEvaluation, MultiPvCandidate } from '../../types/shogi';
 import { formatEvalScore, clampEvalForChart } from '../../utils/evalChartHelper';
-import { formatUsiToJapanese } from '../../utils/usiFormatter';
+import { formatUsiToJapanese, UsiShogiBoardLike } from '../../utils/usiFormatter';
 import { useSettings } from '../../contexts/SettingsContext';
 
 export interface StudioAiEvalPanelProps {
@@ -37,7 +37,7 @@ export interface StudioAiEvalPanelProps {
   currentPly: number;
   totalPlies: number;
   currentTurn: 0 | 1;
-  shogiInstance?: unknown;
+  shogiInstance?: UsiShogiBoardLike;
   onAnalyzeCurrent: (depth?: number) => void;
   onBatchAnalyzeGame?: (forceRestart?: boolean, depth?: number) => void;
   batchProgress?: { current: number; total: number } | { currentPly: number; totalPlies: number } | null;

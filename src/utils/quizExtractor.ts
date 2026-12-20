@@ -214,7 +214,6 @@ export function extractQuizCards(
   const createdAt = nowIso ?? new Date().toISOString();
   const moves = game.moves;
 
-  console.log('[QuizExtractor] Starting extraction for game:', game.gameId, 'moves:', moves.length);
 
   // Step 1: Collect all raw turning point candidates
   const candidates: RawCandidate[] = [];
@@ -223,37 +222,23 @@ export function extractQuizCards(
     const curMove = moves[n - 1];
     const prevMove = moves[n - 2];
     if (!curMove || !prevMove) {
-      if (n <= 10) console.log(`[QuizExtractor] Ply ${n}: skipped - no moves`);
       continue;
     }
 
     const cur = curMove.evaluation;
     const prev = prevMove.evaluation;
     if (!cur || !prev) {
-      if (n <= 10) console.log(`[QuizExtractor] Ply ${n}: skipped - no evaluation`);
       continue;
     }
 
     if (!cur.bestMove || !cur.pv || cur.pv.length === 0) {
-      if (n <= 10) console.log(`[QuizExtractor] Ply ${n}: skipped - no bestMove or pv, bestMove=${cur.bestMove}, pvLen=${cur.pv?.length}`);
       continue;
     }
     if (cur.bestMove === 'none' || cur.bestMove === 'resign') {
-      if (n <= 10) console.log(`[QuizExtractor] Ply ${n}: skipped - bestMove is ${cur.bestMove}`);
       continue;
     }
 
     const detection = detectTurningPoint(moves, n, cfg);
-
-    // Debug: log evaluation values for first few plies and any significant changes
-    if (n <= 10 || n % 10 === 0 || (cur.scoreCp - prev.scoreCp > 100 || cur.scoreCp - prev.scoreCp < -100)) {
-      const lastMover = moves[n - 1]?.color;
-      const sign = lastMover === 'b' ? -1 : 1;
-      const curS = sign * cur.scoreCp;
-      const prevS = sign * prev.scoreCp;
-      const gain = curS - prevS;
-      console.log(`[QuizExtractor] Ply ${n}: lastMover=${lastMover}, curS=${curS}, prevS=${prevS}, gain=${gain}, detected=${detection ? detection.type : 'null'}`);
-    }
 
     if (!detection) continue;
 
@@ -268,7 +253,6 @@ export function extractQuizCards(
     });
   }
 
-  console.log('[QuizExtractor] Detected candidates:', candidates.length);
   candidates.forEach(c => {
     console.log(`  - Ply ${c.n}: type=${c.type}, swing=${c.swing}`);
   });
@@ -289,7 +273,6 @@ export function extractQuizCards(
     }
   }
 
-  console.log('[QuizExtractor] Selected candidates after filtering:', selectedCandidates.length);
 
   // Sort back to game chronological order (ply ascending)
   selectedCandidates.sort((a, b) => a.n - b.n);
@@ -298,7 +281,6 @@ export function extractQuizCards(
   const cards: TacticalQuizCard[] = [];
 
   for (const cand of selectedCandidates) {
-    console.log(`[QuizExtractor] Processing candidate at ply ${cand.n}`);
     const { n, type, turningPointType, swing, curMove, curEval } = cand;
     const sideToMove = curMove.color === 'b' ? 'w' : 'b';
 
@@ -350,14 +332,12 @@ export function extractQuizCards(
       : (enginePv[0] ?? curEval.bestMove);
 
     if (!bestMove) {
-      console.log(`[QuizExtractor] Skipping ply ${n}: no bestMove`);
       continue;
     }
 
     // Discard card where bestMove is not strictly legal on the resulting board (when board validation succeeded)
     if (isBoardValid && legalMoves.length > 0) {
       if (!legalMoves.some((m) => m.usi === bestMove)) {
-        console.log(`[QuizExtractor] Skipping ply ${n}: bestMove not legal (${bestMove})`);
         continue;
       }
     }
@@ -405,10 +385,8 @@ export function extractQuizCards(
       isEnabled: true,
       createdAt,
     });
-    console.log(`[QuizExtractor] Created card at ply ${n}: type=${type}, bestMove=${bestMove}, pv=${pv}`);
   }
 
-  console.log('[QuizExtractor] Final cards count:', cards.length);
   return cards;
 }
 

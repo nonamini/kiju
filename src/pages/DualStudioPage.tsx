@@ -20,10 +20,13 @@ function buildPaneSrc(
   pane: 'left' | 'right',
   snap?: DualStudioPaneSnapshot
 ): string {
+  const rawBase = import.meta.env.BASE_URL || '/';
+  const basePrefix =
+    rawBase === './' || rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
   if (snap?.gameId) {
-    return `/studio?embedded=1&pane=${pane}&gameId=${encodeURIComponent(snap.gameId)}&ply=${snap.currentPly}`;
+    return `${basePrefix}/studio?embedded=1&pane=${pane}&gameId=${encodeURIComponent(snap.gameId)}&ply=${snap.currentPly}`;
   }
-  return `/studio?embedded=1&pane=${pane}&new=true`;
+  return `${basePrefix}/studio?embedded=1&pane=${pane}&new=true`;
 }
 
 export const DualStudioPage: React.FC = () => {

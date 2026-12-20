@@ -61,10 +61,17 @@ export interface ParsedUsiMove {
   promote?: boolean;
 }
 
+export interface UsiShogiBoardLike {
+  get?: (x: number, y: number) => { kind?: string; color?: unknown } | null | undefined;
+}
+
 /**
  * Parses a USI move into a minimal move format compatible with JKFPlayer.inputMove.
  */
-export function parseUsiMove(usi: string, shogiInstance?: any): ParsedUsiMove | null {
+export function parseUsiMove(
+  usi: string,
+  shogiInstance?: UsiShogiBoardLike
+): ParsedUsiMove | null {
   const trimmed = usi.trim();
   if (!trimmed || trimmed === 'resign' || trimmed === 'win') return null;
 
@@ -130,7 +137,7 @@ export function parseUsiMove(usi: string, shogiInstance?: any): ParsedUsiMove | 
 export function formatUsiToJapanese(
   usi: string,
   turn: 0 | 1 = 0,
-  shogiInstance?: any
+  shogiInstance?: UsiShogiBoardLike
 ): string {
   const trimmed = usi.trim();
   if (!trimmed) return '';
