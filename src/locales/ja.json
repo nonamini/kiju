@@ -442,7 +442,10 @@
       "open_game_branch_title": "この棋譜を開き、この分岐局面へジャンプ",
       "jump_to_study_btn": "この局面から検討盤で研究・検討する"
     },
-    "castle_completed": "囲い完成"
+    "castle_completed": "囲い完成",
+    "transposition_title": "合流（トランスポジション）",
+    "transposition_merged_stats": "合算: {{games}}局 (先手勝率 {{winRate}}%)",
+    "transposition_jump": "別の枝へ移動:"
   },
   "srs": {
     "side_both": "先後両方",
