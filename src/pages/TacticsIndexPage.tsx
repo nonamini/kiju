@@ -365,11 +365,11 @@ export const TacticsIndexPage: React.FC = () => {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">
-                💡 検討画面連携 & コレクション
+                {t('tactics.studio_link_badge')}
               </span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              定跡の作成・手順記録・棋譜切り出しはすべて「検討盤面（スタジオ）」で行えます。登録された定跡は一覧から選択して詳細ノート・1手ごとの解説をいつでも確認・編集できます。
+              {t('tactics.studio_link_desc')}
             </p>
           </div>
         </div>
@@ -379,10 +379,10 @@ export const TacticsIndexPage: React.FC = () => {
           <div className="flex gap-1 overflow-x-auto">
           {(
             [
-              { id: 'all', label: 'すべて', count: tacticsList.length },
-              { id: 'castles', label: '囲い', count: tacticsList.filter((i) => i.category === 'castles').length },
-              { id: 'attacks', label: '攻め筋・戦型', count: tacticsList.filter((i) => i.category === 'attacks').length },
-              { id: 'custom', label: 'マイ研究ノート', count: tacticsList.filter((i) => i.category === 'custom' || i.isCustom).length },
+              { id: 'all', label: t('common.all'), count: tacticsList.length },
+              { id: 'castles', label: t('tactics.tab_castles'), count: tacticsList.filter((i) => i.category === 'castles').length },
+              { id: 'attacks', label: t('tactics.tab_attacks'), count: tacticsList.filter((i) => i.category === 'attacks').length },
+              { id: 'custom', label: t('tactics.tab_custom'), count: tacticsList.filter((i) => i.category === 'custom' || i.isCustom).length },
             ] as const
           ).map((tab) => (
             <button

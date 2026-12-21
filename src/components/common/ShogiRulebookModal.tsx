@@ -208,37 +208,37 @@ export const ShogiRulebookModal: React.FC<ShogiRulebookModalProps> = ({
             <div className="space-y-3">
               <div className="p-3 bg-slate-800/50 border border-slate-700 rounded-xl space-y-1">
                 <h5 className="font-bold text-rose-300 flex items-center gap-1.5">
-                  <span>🚫</span> 二歩 (にふ)
+                  <span>🚫</span> {t('rulebook.foul_nifu_title')}
                 </h5>
                 <p className="text-xs text-slate-300">
-                  同じ筋に自分の「歩」（成っていない歩）が既にある場合、さらに持ち駒の歩を打つことはできません（反則負け）。「と金」がある筋に歩を打つことは合法です。
+                  {t('rulebook.foul_nifu_desc')}
                 </p>
               </div>
 
               <div className="p-3 bg-slate-800/50 border border-slate-700 rounded-xl space-y-1">
                 <h5 className="font-bold text-rose-300 flex items-center gap-1.5">
-                  <span>🚫</span> 打ち歩詰め (うちふづめ)
+                  <span>🚫</span> {t('rulebook.foul_uchifuzume_title')}
                 </h5>
                 <p className="text-xs text-slate-300">
-                  持ち駒の「歩」を打って、相手玉をその一手で即座に「詰み」にすることはできません（反則負け）。ただし、盤上の歩を突いて詰ます「突き歩詰め」は完全に合法です。
+                  {t('rulebook.foul_uchifuzume_desc')}
                 </p>
               </div>
 
               <div className="p-3 bg-slate-800/50 border border-slate-700 rounded-xl space-y-1">
                 <h5 className="font-bold text-rose-300 flex items-center gap-1.5">
-                  <span>🚫</span> 行き所のない駒の配置
+                  <span>🚫</span> {t('rulebook.foul_no_moves_piece_title')}
                 </h5>
                 <p className="text-xs text-slate-300">
-                  歩や香を1段目（後手なら9段目）に打ったり成らずに進めたりすること、また桂馬を1〜2段目に打つ・成らずに進めることは、以降一度も動けなくなるため禁止されています。
+                  {t('rulebook.foul_no_moves_piece_desc')}
                 </p>
               </div>
 
               <div className="p-3 bg-slate-800/50 border border-slate-700 rounded-xl space-y-1">
                 <h5 className="font-bold text-rose-300 flex items-center gap-1.5">
-                  <span>🚫</span> 王手放置・自滅手
+                  <span>🚫</span> {t('rulebook.foul_ignoring_check_title')}
                 </h5>
                 <p className="text-xs text-slate-300">
-                  王手をかけられた状態で王手を解除しない手を指すことや、自ら相手の利きに玉を飛び込ませる手は反則となります。本アプリではこれらはクリックしても着手できないよう安全ガードされています。
+                  {t('rulebook.foul_ignoring_check_desc')}
                 </p>
               </div>
             </div>
@@ -248,28 +248,28 @@ export const ShogiRulebookModal: React.FC<ShogiRulebookModalProps> = ({
             <div className="space-y-3">
               <div className="p-3 bg-slate-800/50 border border-slate-700 rounded-xl space-y-1">
                 <h5 className="font-bold text-amber-300 flex items-center gap-1.5">
-                  <span>⏱️</span> 切れ負け
+                  <span>⏱️</span> {t('rulebook.clock_sudden_death_title')}
                 </h5>
                 <p className="text-xs text-slate-300">
-                  持ち時間がゼロになった瞬間に負けとなります。秒読みがない短時間戦（オンライン早指し戦等で一般的な方式）です。
+                  {t('rulebook.clock_sudden_death_desc')}
                 </p>
               </div>
 
               <div className="p-3 bg-slate-800/50 border border-slate-700 rounded-xl space-y-1">
                 <h5 className="font-bold text-amber-300 flex items-center gap-1.5">
-                  <span>⏱️</span> 秒読み
+                  <span>⏱️</span> {t('rulebook.clock_byoyomi_title')}
                 </h5>
                 <p className="text-xs text-slate-300">
-                  持ち時間を使い切った後、1手ごとに指定の秒数（例: 30秒）以内に着手すれば対局を続けられます。指定秒数をオーバーすると時間切れ負けとなります。
+                  {t('rulebook.clock_byoyomi_desc')}
                 </p>
               </div>
 
               <div className="p-3 bg-slate-800/50 border border-slate-700 rounded-xl space-y-1">
                 <h5 className="font-bold text-amber-300 flex items-center gap-1.5">
-                  <span>⏱️</span> フィッシャールール (加算方式)
+                  <span>⏱️</span> {t('rulebook.clock_fischer_title')}
                 </h5>
                 <p className="text-xs text-slate-300">
-                  1手着手するたびに一定の秒数（例: 5秒）が持ち時間に加算されます。素早く着手することで時間を回復できるチェスや公式トーナメント等で採用されている方式です。
+                  {t('rulebook.clock_fischer_desc')}
                 </p>
               </div>
             </div>

@@ -264,7 +264,20 @@
     "yes": "はい",
     "no": "いいえ",
     "delete_single_confirm": "「{{title}}」を削除してもよろしいですか？",
-    "edit": "編集"
+    "edit": "編集",
+    "all": "すべて",
+    "clear": "クリア",
+    "add": "追加",
+    "selected_label": "選択中:",
+    "remove": "解除",
+    "confirm": "実行する",
+    "saved": "保存しました",
+    "saving": "保存中...",
+    "copied": "コピー完了",
+    "copy_json": "JSONをコピー",
+    "download_file": "ファイル保存 (.json)",
+    "select_all": "すべて選択",
+    "clear_selection": "選択解除"
   },
   "engine": {
     "title": "思考エンジン",
@@ -352,7 +365,8 @@
     "jump_to_ply": "{{ply}}手目へ移動",
     "sente_short": "先手",
     "gote_short": "後手",
-    "placeholder": "Chart.js 評価値グラフ"
+    "placeholder": "Chart.js 評価値グラフ",
+    "mate": "詰み"
   },
   "analysis": {
     "title": "AI局面一括解析",
@@ -1019,7 +1033,8 @@
       "note_tip": "ポイント",
       "no_notes": "登録されているノートがありません。",
       "memo_desc": "この研究メモは自動保存されます。外部ページやノートを見ながらメモを残せます。",
-      "memo_placeholder": "手順の意図、分岐の方針、感想などを自由にメモ..."
+      "memo_placeholder": "手順の意図、分岐の方針、感想などを自由にメモ...",
+      "book_load_selected": "読込"
     },
     "import_kifu": "+ 棋譜取り込み",
     "import_prompt": "KIFテキストを貼り付けてください:",
@@ -1083,7 +1098,12 @@
       "random_mode": "ランダム出題",
       "masked_mode": "覆面モード",
       "next_random_btn": "次の問題を出題",
-      "masked_list_hidden_hint": "覆面モード中：タイトル・手数・タグを隠しています（「次の問題を出題」で切り替え）"
+      "masked_list_hidden_hint": "覆面モード中：タイトル・手数・タグを隠しています（「次の問題を出題」で切り替え）",
+      "ply_badge": "{{count}}手詰",
+      "problem_number": "問題 #{{id}}",
+      "empty_title": "詰将棋問題がまだありません",
+      "empty_desc": "SFEN形式（やねうら王 3〜11手詰データ等・最大50問をランダム抽出）または KIF形式の問題ファイルを読み込めます。",
+      "import_btn": "📂 SFEN / KIF 問題集をインポート"
     },
     "study": {
       "title": "📖 棋譜検討・新分岐作成",
@@ -1166,7 +1186,8 @@
         "review_step_counter": "振り返り: {{step}} / {{total}}手",
         "review_eval_label": "この局面の評価値",
         "review_prev_delta": "前手比"
-      }
+      },
+      "hidden_ahead": "特訓中は先の手順を非表示にしています"
     },
     "cloud_spot": {
       "title": "スポットクラウド解析 (深層AI)",
@@ -1218,7 +1239,8 @@
       "view_eval_hint_btn": "形勢を見る",
       "replaying_variation": "変化進行 再生中",
       "ai_analyzing": "AI解析中...",
-      "return_to_question": "出題局面に戻る"
+      "return_to_question": "出題局面に戻る",
+      "count_badge": "{{count}}問"
     },
     "ai_match": {
       "title": "🤖 AI対局スパーリング",
@@ -1294,7 +1316,8 @@
       "undo_last_move": "1手戻す",
       "undo_last_move_title": "直前の1手を取り消す (Ctrl+Z)",
       "edit_mode_toggle": "編集",
-      "edit_mode_active": "編集ON"
+      "edit_mode_active": "編集ON",
+      "select_fork": "選択 ➔"
     },
     "library_btn": "棋譜ライブラリ",
     "save_kifu_btn": "棋譜保存",
@@ -1455,7 +1478,8 @@
       "storage_size_warning": "⚠️ 取り込んだ棋譜のデータ量が大きくなっています。ブラウザのストレージ上限にご注意ください。",
       "import_error_msg": "⚠️ 棋譜の解析に失敗しました: {{error}}",
       "parse_complete_preview": "解析完了プレビュー",
-      "cloud_engine_yaneuraou": "やねうら王 (クラウド)"
+      "cloud_engine_yaneuraou": "やねうら王 (クラウド)",
+      "tag_edit_title": "タグを編集"
     },
     "manage_kifu_btn": "棋譜管理",
     "send_to_tree": "ツリーに送る",
@@ -1477,7 +1501,9 @@
       "title": "局面メモ・読み筋",
       "placeholder": "この局面の所感、読み筋、狙いなどをメモ...",
       "save_btn": "保存",
-      "empty_hint": "メモはまだありません"
+      "empty_hint": "メモはまだありません",
+      "add_note": "メモを追加",
+      "click_to_edit": "クリックして編集"
     },
     "match_review": {
       "title": "対局AI分析 & 好手・悪手レビュー",
@@ -1675,7 +1701,10 @@
       "toggle_eval_bar": "📊 形勢バー",
       "clock_tap_to_switch": "タップして時計を押す",
       "kifu_sheet_title": "対局棋譜記録票",
-      "game_over_timeout_loss": "時間切れにより敗北しました。"
+      "game_over_timeout_loss": "時間切れにより敗北しました。",
+      "no_moves_recorded": "着手するとここに対局譜が記録されます",
+      "kifu_sheet_empty": "まだ指し手はありません",
+      "return_to_match": "対局に戻る"
     },
     "header": {
       "split_ref": "分割研究",
@@ -1793,7 +1822,16 @@
         "quiz_desc": "棋譜の形勢急変点から出題される「次の一手」三択クイズに挑戦。",
         "tsumego_desc": "1手・3手・5手詰の詰将棋問題で終盤の詰み力を鍛えます。",
         "trace_desc": "プロや保存棋譜の指し手を自分で考えながら一手ずつなぞります。"
-      }
+      },
+      "tab_practice": "特訓"
+    },
+    "kifu": {
+      "toast_overwrite_success": "既存の棋譜を上書き保存しました！",
+      "toast_save_success": "新しい棋譜としてライブラリに保存しました！"
+    },
+    "analysis": {
+      "axis_plus_1500": "+1500 先手",
+      "axis_minus_1500": "-1500 後手"
     }
   },
   "rulebook": {
@@ -1871,7 +1909,36 @@
     "piece_promoted_silver": "成銀",
     "piece_promoted_knight": "成桂",
     "piece_promoted_lance": "成香",
-    "piece_promoted_pawn": "と金"
+    "piece_promoted_pawn": "と金",
+    "major_pieces_heading": "大駒 (飛・角・竜・馬)",
+    "minor_pieces_heading": "小駒 (金・銀・桂・香・歩・成駒)",
+    "impasse_24_point_rule_title": "① 24点法 (伝統的持将棋)",
+    "impasse_27_point_rule_title": "② 日本将棋連盟 27点宣言法",
+    "points_per_piece": "1枚につき 5点",
+    "page_title": "将棋基本ルールブック",
+    "page_subtitle": "駒の動かし方・反則ルール・手筋イメージ図",
+    "open_tactics_notebook_btn": "研究ノート（定跡コレクション）を開く",
+    "rules_sec1_title": "1. 成り（プロモーション）のルール",
+    "rules_sec1_desc": "敵陣（相手側から数えて1〜3段目）に入る・敵陣内で動く・敵陣から出るときに駒を成ることができます。なお、歩・香が1段目、桂が1〜2段目に進む場合は必ず成らなければなりません。",
+    "rules_sec2_title": "2. 主な反則（即負け）",
+    "foul_nifu_title": "二歩（にふ）",
+    "foul_nifu_desc": "同じ筋（縦列）に自分の「歩」を2枚以上置くこと（「と金」は歩ではないのでOK）。",
+    "foul_uchifuzume_title": "打ち歩詰め（うちふづめ）",
+    "foul_uchifuzume_desc": "持ち駒の「歩」を打って即座に相手玉を詰ますこと（盤上の歩を突いて詰ますのはOK）。",
+    "foul_no_moves_piece_title": "行き所のない駒",
+    "foul_no_moves_piece_desc": "それ以上進めない段に歩・香・桂を打つ／不成で進むこと。",
+    "foul_ignoring_check_title": "王手放置",
+    "foul_ignoring_check_desc": "自玉に王手がかかっているのに、それを防がない手を指すこと。",
+    "rules_sec3_title": "3. 千日手・持将棋",
+    "rules_sanyata_desc": "手番・持ち駒を含めまったく同じ局面が4回出現すると引き分け（指し直し）。ただし連続王手の千日手は王手をかけている側の反則負けになります。",
+    "rules_impasse_title": "持将棋（相入玉）",
+    "rules_impasse_desc": "お互いに玉が敵陣に入り詰みが見込めない場合、大駒（飛・角）5点・小駒（金銀桂香歩）1点で点数を数えます（24点法・27点法）。",
+    "clock_sudden_death_title": "切れ負け",
+    "clock_sudden_death_desc": "持ち時間がゼロになった瞬間に負けとなります。秒読みがない短時間戦（オンライン早指し戦等で一般的な方式）です。",
+    "clock_byoyomi_title": "秒読み",
+    "clock_byoyomi_desc": "持ち時間を使い切った後、1手ごとに指定の秒数（例: 30秒）以内に着手すれば対局を続けられます。指定秒数をオーバーすると時間切れ負けとなります。",
+    "clock_fischer_title": "フィッシャールール (加算方式)",
+    "clock_fischer_desc": "1手着手するたびに一定の秒数（例: 5秒）が持ち時間に加算されます。素早く着手することで時間を回復できるチェスや公式トーナメント等で採用されている方式です。"
   },
   "tactics": {
     "title": "定跡・手筋研究ノート",
@@ -2030,7 +2097,13 @@
       "input_summary_label": "研究概要・メモ",
       "input_summary_placeholder": "この定跡・研究の狙いや急所などをメモ...",
       "btn_save": "定跡ライブラリに保存"
-    }
+    },
+    "subtitle_short": "多分岐ツリー・囲い・攻め筋のコレクションと手筋解説ノート",
+    "studio_link_badge": "💡 検討画面連携 & コレクション",
+    "studio_link_desc": "定跡の作成・手順記録・棋譜切り出しはすべて「検討盤面（スタジオ）」で行えます。登録された定跡は一覧から選択して詳細ノート・1手ごとの解説をいつでも確認・編集できます。",
+    "tab_castles": "囲い",
+    "tab_attacks": "攻め筋・戦型",
+    "tab_custom": "マイ研究ノート"
   },
   "home": {
     "badge": "あなただけの棋樹を育てる将棋研究ポータル",
@@ -2072,7 +2145,8 @@
       "stat_branches": "分岐点",
       "stat_depth": "最大手数",
       "legend_shared": "一致区間",
-      "open_btn": "棋樹ビジュアライザーを開く"
+      "open_btn": "棋樹ビジュアライザーを開く",
+      "root_label": "◇ 平手"
     },
     "recent_games_title": "最近開いた棋譜・研究",
     "no_recent_games": "保存された棋譜はまだありません。研究や対局を始めるとここに一覧表示されます。",
@@ -2106,7 +2180,14 @@
     "summary_maintenance_count": "{{count}}件",
     "open_stats_btn": "詳細分析へ",
     "onboarding_dismiss": "閉じる",
-    "legacy_portal": "旧画面ポータル (MainStudyView)"
+    "legacy_portal": "旧画面ポータル (MainStudyView)",
+    "tactics_notebook_btn": "定跡ノート",
+    "relative_time": {
+      "just_now": "たった今",
+      "minutes_ago": "{{count}}分前",
+      "hours_ago": "{{count}}時間前",
+      "days_ago": "{{count}}日前"
+    }
   },
   "duplicate": {
     "title": "同一棋譜が既に登録されています",
@@ -2170,7 +2251,17 @@
       "external_link_label_placeholder": "表示名（任意）",
       "external_player_link1": "棋士図鑑 外部リンク 1（レーティング一覧など）",
       "external_player_link2": "棋士図鑑 外部リンク 2（棋士情報ページなど）",
-      "external_kifu_db_url": "棋譜ライブラリ 外部棋譜DB URL"
+      "external_kifu_db_url": "棋譜ライブラリ 外部棋譜DB URL",
+      "locale_import_success": "カスタム言語辞書を適用しました！",
+      "locale_import_error": "JSONファイルの読み込みに失敗しました",
+      "locale_reset_success": "標準辞書に戻しました",
+      "locale_custom_title": "言語辞書・表記のカスタマイズ",
+      "locale_custom_active": "カスタム適用中",
+      "locale_custom_desc": "アプリ内の用語・ボタン表記・戦型名などを好みの言葉に自由に変更できます。標準辞書（JSON）をダウンロードして編集し、読み込んでください。",
+      "locale_download_btn": "辞書JSONを出力",
+      "locale_upload_btn": "カスタム辞書を適用",
+      "locale_reset_btn": "標準に戻す",
+      "locale_reset_confirm": "言語設定をアプリ標準のデフォルトに戻しますか？"
     },
     "custom_assets": {
       "title": "カスタム素材アップロード（端末内保存）",
@@ -2251,7 +2342,10 @@
       "engine_desc_placeholder": "例: ローカルPC常駐 / Deep探索用",
       "engine_register_btn": "＋ エンジンを登録",
       "engine_registered": "エンジン「{{name}}」を登録しました。",
-      "engine_name_required": "エンジン表示名を入力してください。"
+      "engine_name_required": "エンジン表示名を入力してください。",
+      "browse_btn": "参照...",
+      "book_name_placeholder": "定跡DB名（任意）",
+      "book_register_btn": "定跡DBを登録"
     },
     "data": {
       "backup_title": "バックアップ",
@@ -2632,7 +2726,11 @@
     "diagram_tab_saved": "部分盤面図を保存しました",
     "diagram_col_size": "サイズ",
     "diagram_col_elements": "配置・装飾",
-    "diagram_action_duplicate": "複製"
+    "diagram_action_duplicate": "複製",
+    "refreshed_local_only": "ローカルの棋譜一覧を再読み込みしました（Googleログインでクラウド同期が有効になります）",
+    "show_trash_title": "ゴミ箱を表示",
+    "open_in_studio_title": "クリックして検討盤面で開く",
+    "restore_btn": "元に戻す"
   },
   "players_page": {
     "nav_label": "棋士図鑑",
@@ -2723,7 +2821,20 @@
     "confirm_delete_title": "プレイヤーの完全削除",
     "confirm_delete_msg": "「{{name}}」を完全に削除しますか？\nこの操作は取り消せません。",
     "confirm_batch_delete_msg": "選択した {{count}} 件のプレイヤーを完全に削除しますか？\nこの操作は取り消せません。",
-    "delete_btn": "削除"
+    "delete_btn": "削除",
+    "category_user": "マイユーザー",
+    "category_ai": "AI/CPU",
+    "category_pro": "プロ棋士・一般",
+    "player_tags_label": "棋士タグ（棋風・戦型タイプ）",
+    "add_custom_tag_placeholder": "カスタムタグを追加 (例: 矢倉党)...",
+    "opening_tendency_title": "戦型傾向（レーティング風）",
+    "tendency_auto": "棋譜自動集計",
+    "tendency_manual": "手動入力",
+    "tendency_period_label": "期間・ラベル",
+    "tendency_ibisha_pct": "居飛車 (%)",
+    "tendency_furibisha_pct": "振り飛車 (%)",
+    "show_trash_title": "ゴミ箱を表示",
+    "restore_btn": "元に戻す"
   },
   "dashboard": {
     "section_title": "練習アクティビティ ＆ 対戦成績ダッシュボード",
@@ -3412,7 +3523,13 @@
   },
   "kifu": {
     "bulk_folder_preserve": "元フォルダの階層構造を仮想フォルダとして維持",
-    "bulk_folder_infer": "フォルダ名からタグ・棋譜種別（プロ/自戦/研究等）を自動推定"
+    "bulk_folder_infer": "フォルダ名からタグ・棋譜種別（プロ/自戦/研究等）を自動推定",
+    "bulk_player_auto_option": "自動（名前で登録/解決）",
+    "analysis_target_label": "解析先:",
+    "analysis_target_local": "ローカル解析 (Wasm)",
+    "analysis_target_cloud": "クラウド解析",
+    "cloud_login_required_badge": "（要ログイン）",
+    "hirate": "平手"
   },
   "position_reverse_search": {
     "title": "同一局面の棋譜逆引き検索",
@@ -3705,5 +3822,16 @@
     "status_not_ready": "確認中...",
     "ready_agree_btn": "このルールで準備完了！",
     "cancel_ready_btn": "準備完了を取り消す"
+  },
+  "players": {
+    "dedup_modal_title": "棋士の重複確認と整理・マージ",
+    "dedup_modal_desc": "同名または表記ゆれで複数登録されたプロファイルを統合・削除します",
+    "clean_all_zero_games_btn": "0局の重複プロファイルを一括削除",
+    "no_duplicates_found": "重複している棋士プロファイルはありません",
+    "no_duplicates_hint": "すべての登録棋士が整理されています",
+    "merge_into_primary_btn": "選択先へ統合"
+  },
+  "player_analysis": {
+    "title": "棋士図鑑"
   }
 }
