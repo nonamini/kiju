@@ -445,7 +445,14 @@
     "castle_completed": "囲い完成",
     "transposition_title": "合流（トランスポジション）",
     "transposition_merged_stats": "合算: {{games}}局 (先手勝率 {{winRate}}%)",
-    "transposition_jump": "別の枝へ移動:"
+    "transposition_jump": "別の枝へ移動:",
+    "gap_scan_title": "定跡レパートリーの死角スキャン",
+    "gap_scan_btn": "死角をスキャン",
+    "gap_scan_cancel": "中断",
+    "gap_kind_unresearched": "未研究分岐",
+    "gap_kind_losing": "劣勢分岐",
+    "gap_open_btn": "検討盤で開く",
+    "gap_empty": "死角（未研究・劣勢分岐）は見つかりませんでした。"
   },
   "srs": {
     "side_both": "先後両方",

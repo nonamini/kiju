@@ -19,6 +19,7 @@ import {
 } from '../components/studio/StudioQuickAccessMenu';
 import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
 import { JosekiTreeVisualizer } from '../components/tree/JosekiTreeVisualizer';
+import { RepertoireGapPanel } from '../components/tree/RepertoireGapPanel';
 import { loadSavedStudioGames, SavedStudioGame } from '../utils/studioKifuStorage';
 import { initKifuRecordStorage, loadKifuRecords } from '../utils/kifuRecordStorage';
 import { detectWantedBranches } from '../utils/wantedBranches';
@@ -189,6 +190,7 @@ export const JosekiTreePage: React.FC = () => {
             </div>
           </div>
         )}
+        <RepertoireGapPanel />
         <JosekiTreeVisualizer
           games={games}
           maxPlyLimit={30}
