@@ -3535,7 +3535,11 @@
     "analysis_target_local": "ローカル解析 (Wasm)",
     "analysis_target_cloud": "クラウド解析",
     "cloud_login_required_badge": "（要ログイン）",
-    "hirate": "平手"
+    "hirate": "平手",
+    "novelty_summary_title": "新手・未知分岐サマリー",
+    "novelty_entry_label": "第{{ply}}手目で未知の変化（{{move}}）に入りました",
+    "novelty_jump_btn": "該当手を開く",
+    "novelty_dismiss_btn": "閉じる"
   },
   "position_reverse_search": {
     "title": "同一局面の棋譜逆引き検索",
