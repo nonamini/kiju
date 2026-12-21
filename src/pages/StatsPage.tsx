@@ -455,7 +455,9 @@ export const StatsPage: React.FC = () => {
             </div>
           )}
         </section>
-        <RevengeSimulatorCard records={kifuRecords} />
+        <RevengeSimulatorCard
+          records={kifuRecords.map((r) => hydratedSelfMap[r.id] ?? r)}
+        />
       </main>
     </div>
   );
