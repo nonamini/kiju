@@ -1859,6 +1859,19 @@
       "peek_btn": "Peek (3s)",
       "peeking": "Peeking...",
       "lv3_overlay": "🙈 Full Blindfold Mode (Answer via coordinates)"
+    },
+    "card_export": {
+      "menu_label": "Position Card (PNG)",
+      "title": "Export Position Commentary Card",
+      "aspect_landscape": "Landscape (1200x675)",
+      "aspect_square": "Square (1080x1080)",
+      "note_label": "Commentary Note",
+      "note_placeholder": "Add key idea or note for this position...",
+      "download_btn": "Download PNG",
+      "copy_btn": "Copy Image",
+      "downloaded_toast": "PNG image downloaded",
+      "copied_toast": "Image copied to clipboard",
+      "copy_failed": "Clipboard image copy is not supported in this browser"
     }
   },
   "rulebook": {
