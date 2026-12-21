@@ -2492,7 +2492,19 @@
       "disclaimer_body": "棋譜・設定データはお使いの端末内（およびご自身で設定した同期先）に保存されます。外部エンジン・評価関数・定跡DB・棋譜ファイルは各配布元の利用規約・ライセンスに従ってご利用ください。",
       "open_guide_btn": "使い方ガイドを開く"
     },
-    "coming_soon": "この設定項目は準備中です。今後のアップデートで実装予定です。"
+    "coming_soon": "この設定項目は準備中です。今後のアップデートで実装予定です。",
+    "byok": {
+      "title": "BYOK AI アシスタント設定 (任意)",
+      "desc": "ご自身の Gemini / OpenAI API キーをブラウザ（localStorage）のみに保存し、AI検索・棋譜整形・メモ編集・盤面OCRを利用できます。",
+      "provider_label": "プロバイダ",
+      "api_key_label": "API キー",
+      "api_key_placeholder": "API キーを入力...",
+      "model_label": "モデル名",
+      "save_btn": "保存",
+      "clear_btn": "削除",
+      "saved_msg": "BYOK 設定を保存しました",
+      "cleared_msg": "BYOK 設定を削除しました"
+    }
   },
   "library_page": {
     "title": "統一棋譜ライブラリ",
@@ -2770,7 +2782,11 @@
     "refreshed_local_only": "ローカルの棋譜一覧を再読み込みしました（Googleログインでクラウド同期が有効になります）",
     "show_trash_title": "ゴミ箱を表示",
     "open_in_studio_title": "クリックして検討盤面で開く",
-    "restore_btn": "元に戻す"
+    "restore_btn": "元に戻す",
+    "ai_search_placeholder": "✨ AI自然言語検索（例: 先月後手で負けた自戦譜）...",
+    "ai_search_btn": "AI絞り込み",
+    "ai_search_loading": "変換中...",
+    "ai_search_error": "検索条件の変換に失敗しました"
   },
   "players_page": {
     "nav_label": "棋士図鑑",
