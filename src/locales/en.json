@@ -3535,7 +3535,11 @@
     "analysis_target_local": "Local Analysis (Wasm)",
     "analysis_target_cloud": "Cloud Analysis",
     "cloud_login_required_badge": "(Login required)",
-    "hirate": "Even Game"
+    "hirate": "Even Game",
+    "novelty_summary_title": "Novelty & Unknown Branch Summary",
+    "novelty_entry_label": "Diverged into new move ({{move}}) at ply {{ply}}",
+    "novelty_jump_btn": "Open at Ply",
+    "novelty_dismiss_btn": "Dismiss"
   },
   "position_reverse_search": {
     "title": "Reverse Search by Position (SFEN)",

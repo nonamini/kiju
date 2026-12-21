@@ -12,11 +12,15 @@
  * Strictly TypeScript strict typed without any (Rule 2).
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ConfirmModal } from '../components/common/ConfirmModal';
 import { useSmartBack } from '../hooks/useSmartBack';
+import {
+  detectNoveltiesForImportedGames,
+  type NoveltyDetectionResult,
+} from '../utils/noveltyDetector';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import {
   StudioMenuCategory,
@@ -330,6 +334,8 @@ export const KifuLibraryPage: React.FC = () => {
   const [isQueuingCloud, setIsQueuingCloud] = useState<boolean>(false);
   const [isCloudSyncing, setIsCloudSyncing] = useState<boolean>(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
+  const [noveltyHighlights, setNoveltyHighlights] = useState<NoveltyDetectionResult[]>([]);
+  const prevRecordsRef = useRef<KifuRecord[]>(records);
   const [activeSection, setActiveSection] = useState<'kifu' | 'tsumego' | 'quiz' | 'diagrams'>(() => {
     const tab = searchParams.get('tab');
     if (tab === 'tsumego' || tab === 'positions') return 'tsumego';
@@ -362,7 +368,20 @@ export const KifuLibraryPage: React.FC = () => {
   );
 
   const refreshRecords = useCallback(() => {
-    setRecords(loadKifuRecords());
+    const nextRecords = loadKifuRecords();
+    const prevRecords = prevRecordsRef.current;
+    if (prevRecords.length > 0 && nextRecords.length > prevRecords.length) {
+      const prevIds = new Set(prevRecords.map((r) => r.id));
+      const added = nextRecords.filter((r) => !prevIds.has(r.id));
+      if (added.length > 0) {
+        const novelties = detectNoveltiesForImportedGames(prevRecords, added);
+        if (novelties.length > 0) {
+          setNoveltyHighlights(novelties);
+        }
+      }
+    }
+    prevRecordsRef.current = nextRecords;
+    setRecords(nextRecords);
     setTagRegistry(loadTagRegistry());
     setTsumegoProblems(loadTsumegoProblems());
     setQuizCards(loadQuizPool());
@@ -1487,6 +1506,55 @@ export const KifuLibraryPage: React.FC = () => {
             >
               ✕
             </button>
+          </div>
+        )}
+
+        {noveltyHighlights.length > 0 && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                <span>✨</span>
+                <span>{t('kifu.novelty_summary_title')}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setNoveltyHighlights([])}
+                className="text-amber-400 hover:text-amber-200 text-[11px]"
+              >
+                {t('kifu.novelty_dismiss_btn')}
+              </button>
+            </div>
+            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+              {noveltyHighlights.map((item) => (
+                <div
+                  key={`novelty-${item.gameId}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/70 border border-slate-800 px-3 py-1.5"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-100 truncate">
+                      {item.gameTitle}
+                    </div>
+                    <div className="text-[11px] text-amber-200/90">
+                      {t('kifu.novelty_entry_label', {
+                        ply: item.noveltyPly,
+                        move: item.noveltyMove,
+                      })}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        `/studio?gameId=${encodeURIComponent(item.gameId)}&ply=${item.noveltyPly ?? 0}`
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-200 font-bold text-[11px] shrink-0 transition"
+                  >
+                    {t('kifu.novelty_jump_btn')}
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
