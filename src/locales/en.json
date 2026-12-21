@@ -445,7 +445,14 @@
     "castle_completed": "Castle Completed",
     "transposition_title": "Transposition (Merged Position)",
     "transposition_merged_stats": "Merged: {{games}} games (Sente {{winRate}}%)",
-    "transposition_jump": "Jump to sibling branch:"
+    "transposition_jump": "Jump to sibling branch:",
+    "gap_scan_title": "Repertoire Blind-Spot Scanner",
+    "gap_scan_btn": "Scan Gaps",
+    "gap_scan_cancel": "Cancel",
+    "gap_kind_unresearched": "Unresearched",
+    "gap_kind_losing": "Losing Line",
+    "gap_open_btn": "Open in Studio",
+    "gap_empty": "No repertoire blind spots found."
   },
   "srs": {
     "side_both": "Both Sides",
