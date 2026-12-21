@@ -105,10 +105,10 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in font-sans">
-      <div className="bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden text-slate-100 flex flex-col">
+      <div className="bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl w-full max-w-md max-h-[90dvh] overflow-hidden text-slate-100 flex flex-col">
         {/* Banner Header */}
         <div
-          className={`p-5 text-center flex flex-col items-center justify-center gap-2 border-b ${
+          className={`p-5 text-center flex flex-col items-center justify-center gap-2 border-b shrink-0 ${
             isDraw
               ? 'bg-gradient-to-b from-blue-950/60 to-slate-900 border-blue-500/40'
               : isVictory
@@ -136,7 +136,7 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
         </div>
 
         {/* Match Statistics */}
-        <div className="p-4 sm:p-5 space-y-3.5 text-xs">
+        <div className="p-4 sm:p-5 space-y-3.5 text-xs flex-1 overflow-y-auto overscroll-contain">
           <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
               <span className="text-slate-400">{t('studio.match.plies_label', '手数:')}</span>
