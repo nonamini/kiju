@@ -1,3 +1,4 @@
+import { ByokLlmSettingsSection } from '../ByokLlmSettingsSection';
 // Extracted from SettingsModal.tsx (#250)
 import { CloudAssetSyncCard } from '.././CloudAssetSyncCard';
 import {
@@ -1222,7 +1223,8 @@ export const SettingsAiTab: React.FC = () => {
           setEngines(getAllEngineProfiles());
         }}
       />
-    </div>
+          <ByokLlmSettingsSection />
+</div>
   );
 };
 

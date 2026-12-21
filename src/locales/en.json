@@ -2492,7 +2492,19 @@
       "disclaimer_body": "Your kifu and settings are stored locally on your device (and any sync destination you configure). Please follow the licenses and terms of any external engines, evaluation files, opening books, or kifu files you import.",
       "open_guide_btn": "Open User Guide"
     },
-    "coming_soon": "This setting is coming soon. It will be implemented in a future update."
+    "coming_soon": "This setting is coming soon. It will be implemented in a future update.",
+    "byok": {
+      "title": "BYOK AI Assistant Settings (Optional)",
+      "desc": "Store your own Gemini / OpenAI API key locally in browser localStorage only to enable AI search, kifu cleanup, note editing, and board OCR.",
+      "provider_label": "Provider",
+      "api_key_label": "API Key",
+      "api_key_placeholder": "Enter API key...",
+      "model_label": "Model",
+      "save_btn": "Save",
+      "clear_btn": "Clear",
+      "saved_msg": "BYOK settings saved",
+      "cleared_msg": "BYOK settings cleared"
+    }
   },
   "library_page": {
     "title": "Unified Kifu Library",
@@ -2770,7 +2782,11 @@
     "refreshed_local_only": "Reloaded local game list (Sign in with Google to enable cloud sync)",
     "show_trash_title": "Show Trash",
     "open_in_studio_title": "Click to open in Study Studio",
-    "restore_btn": "Restore"
+    "restore_btn": "Restore",
+    "ai_search_placeholder": "✨ AI Natural Language Search (e.g. self games lost as Gote last month)...",
+    "ai_search_btn": "AI Filter",
+    "ai_search_loading": "Parsing...",
+    "ai_search_error": "Failed to parse search query"
   },
   "players_page": {
     "nav_label": "Players",

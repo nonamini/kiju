@@ -21,6 +21,8 @@ import {
   detectNoveltiesForImportedGames,
   type NoveltyDetectionResult,
 } from '../utils/noveltyDetector';
+import { isByokLlmConfigured } from '../services/byokLlmClient';
+import { buildFilterFromNaturalLanguage } from '../utils/naturalLanguageFilterBuilder';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import {
   StudioMenuCategory,
@@ -335,6 +337,8 @@ export const KifuLibraryPage: React.FC = () => {
   const [isCloudSyncing, setIsCloudSyncing] = useState<boolean>(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
   const [noveltyHighlights, setNoveltyHighlights] = useState<NoveltyDetectionResult[]>([]);
+  const [aiSearchQuery, setAiSearchQuery] = useState('');
+  const [isAiSearching, setIsAiSearching] = useState(false);
   const prevRecordsRef = useRef<KifuRecord[]>(records);
   const [activeSection, setActiveSection] = useState<'kifu' | 'tsumego' | 'quiz' | 'diagrams'>(() => {
     const tab = searchParams.get('tab');
@@ -1556,6 +1560,42 @@ export const KifuLibraryPage: React.FC = () => {
               ))}
             </div>
           </div>
+        )}
+
+        {isByokLlmConfigured() && activeSection === 'kifu' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!aiSearchQuery.trim() || isAiSearching) return;
+              setIsAiSearching(true);
+              void buildFilterFromNaturalLanguage(aiSearchQuery.trim())
+                .then((patch) => {
+                  setFilter((prev) => ({ ...prev, ...patch }));
+                })
+                .catch(() => {
+                  showLibraryNotice(t('library_page.ai_search_error'));
+                })
+                .finally(() => setIsAiSearching(false));
+            }}
+            className="flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-950/20 px-3 py-2 text-xs"
+          >
+            <input
+              type="text"
+              value={aiSearchQuery}
+              onChange={(e) => setAiSearchQuery(e.target.value)}
+              placeholder={t('library_page.ai_search_placeholder')}
+              className="flex-1 bg-transparent text-slate-100 placeholder-slate-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={isAiSearching || !aiSearchQuery.trim()}
+              className="px-3 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white font-bold shrink-0 transition"
+            >
+              {isAiSearching
+                ? t('library_page.ai_search_loading')
+                : t('library_page.ai_search_btn')}
+            </button>
+          </form>
         )}
 
         {activeSection === 'tsumego' ? (
