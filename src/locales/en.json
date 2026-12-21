@@ -1849,7 +1849,17 @@
       "factor_major_activity": "Major Piece Activity"
     },
     "castle_badge_sente": "▲ {{name}}",
-    "castle_badge_gote": "△ {{name}}"
+    "castle_badge_gote": "△ {{name}}",
+    "blindfold": {
+      "label": "Blindfold:",
+      "lv0": "Lv.0 Normal",
+      "lv1": "Lv.1 Silhouette",
+      "lv2": "Lv.2 Hidden Pieces",
+      "lv3": "Lv.3 Full",
+      "peek_btn": "Peek (3s)",
+      "peeking": "Peeking...",
+      "lv3_overlay": "🙈 Full Blindfold Mode (Answer via coordinates)"
+    }
   },
   "rulebook": {
     "title": "Shogi Rulebook & Tactics Notes",

@@ -68,6 +68,7 @@ export interface StudioShogiBoardViewProps {
   onSquareClick?: (square: StudioBoardSquare) => void;
   onSquareContextMenu?: (square: StudioBoardSquare, e: React.MouseEvent<SVGRectElement>) => void;
   className?: string;
+  blindfoldLevel?: 0 | 1 | 2 | 3;
 }
 
 const CANDIDATE_ARROW_COLORS: Record<number, string> = {
@@ -90,6 +91,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
   onSquareClick,
   onSquareContextMenu,
   className = '',
+  blindfoldLevel = 0,
 }) => {
   const rawUid = useId();
   const safeUid = rawUid.replace(/:/g, '_');
@@ -325,7 +327,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
         )}
 
         {/* Layer 2: Move Highlights (Last Move, Selection, Target, Hint) */}
-        {lastMove?.from && (
+        {blindfoldLevel < 3 && lastMove?.from && (
           <rect
             x={getCellX(lastMove.from.x)}
             y={getCellY(lastMove.from.y)}
@@ -337,7 +339,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
           />
         )}
 
-        {lastMove?.to && (
+        {blindfoldLevel < 3 && lastMove?.to && (
           <rect
             x={getCellX(lastMove.to.x)}
             y={getCellY(lastMove.to.y)}
@@ -361,7 +363,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
           />
         )}
 
-        {targetSquares.map((sq, idx) => (
+        {blindfoldLevel < 3 && targetSquares.map((sq, idx) => (
           <circle
             key={`target-${idx}`}
             cx={getCellX(sq.x) + CELL_W / 2}
@@ -394,7 +396,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
           return Array.from({ length: 9 }).map((_, fileIdx) => {
             const file = 9 - fileIdx;
             const piece = shogi.get(file, rank);
-            if (!piece) return null;
+            if (!piece || blindfoldLevel >= 2) return null;
 
             const isGote = piece.color === 1;
             const { col, row } = getPieceSpriteCoords(piece.kind, isGote);
@@ -416,6 +418,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
                 key={`p-${file}-${rank}`}
                 transform={`rotate(${rotateDeg} ${centerX} ${centerY})`}
                 className="pointer-events-none"
+                style={blindfoldLevel === 1 ? { filter: 'brightness(0)' } : undefined}
               >
                 <svg
                   x={offsetX}
