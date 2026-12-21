@@ -11,6 +11,8 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
+import { TraceResultSummaryModal } from '../components/studio/modals/TraceResultSummaryModal';
+import { ZenKifuSheetModal } from '../components/studio/modals/ZenKifuSheetModal';
 import { recordBranchMatchOutcome } from '../utils/branchMastery';
 import { evaluateProcessAwards } from '../utils/processAwards';
 import { createJkfPlayerFromTactic } from '../utils/tacticsJkfConverter';
@@ -9400,94 +9402,21 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       </div>
 
       {/* Shogi Trace Result Summary Modal */}
-      {traceSummaryModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-slate-900 border-2 border-amber-500/50 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4 text-center">
-            <div className="space-y-1">
-              <div className="text-3xl">✍️</div>
-              <h3 className="text-base font-bold text-amber-300">{t('studio.trace.report_title')}</h3>
-              <p className="text-xs text-slate-400 truncate">{traceSummaryModal.title}</p>
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-xs font-mono">
-              <div className="p-2.5 rounded-xl bg-emerald-950/50 border border-emerald-500/40">
-                <div className="text-[11px] text-emerald-300/80">{t('studio.trace.stat_exact')}</div>
-                <div className="text-lg font-extrabold text-emerald-300">{traceSummaryModal.stats.exact}</div>
-              </div>
-              <div className="p-2.5 rounded-xl bg-sky-950/50 border border-sky-500/40">
-                <div className="text-[11px] text-sky-300/80">{t('studio.trace.stat_explored')}</div>
-                <div className="text-lg font-extrabold text-sky-300">{traceSummaryModal.exploredCount}</div>
-              </div>
-              <div className="p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40">
-                <div className="text-[11px] text-amber-300/80">{t('studio.trace.stat_branches_added')}</div>
-                <div className="text-lg font-extrabold text-amber-300">{traceSummaryModal.branchesAddedCount}</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTraceSummaryModal(null)}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 text-slate-950 font-bold text-xs shadow transition"
-            >
-              {t('studio.trace.close_report')}
-            </button>
-          </div>
-        </div>
-      )}
+      <TraceResultSummaryModal
+        summary={traceSummaryModal}
+        onClose={() => setTraceSummaryModal(null)}
+      />
 
-      {/* Zen Mode Kifu Sheet Modal (記録係の棋譜用紙) */}
-      {showKifuSheet && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div
-            className={`bg-amber-50/95 text-slate-900 border-2 border-amber-900/30 rounded-xl max-w-md w-full max-h-[85vh] flex flex-col shadow-2xl p-4 font-serif transition-transform duration-300 ${
-              kifuSheetViewerSide === 1 && !isFlipped ? 'rotate-180' : ''
-            }`}
-          >
-            <div className="flex items-center justify-between border-b-2 border-amber-900/20 pb-2 mb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">📜</span>
-                <h3 className="font-bold text-base tracking-wider text-amber-950">
-                  {t('studio.match.kifu_sheet_title')}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowKifuSheet(false)}
-                className="px-2.5 py-1 text-xs rounded bg-amber-200/60 hover:bg-amber-300 font-sans font-bold text-amber-950 transition"
-              >
-                {t('common.close')}
-              </button>
-            </div>
-
-            <div className="text-xs text-amber-900/80 mb-2 font-sans flex justify-between">
-              <span>{t('studio.match.sente_prefix', '▲ 先手:')} {senteName}</span>
-              <span>{t('studio.match.gote_prefix', '△ 後手:')} {goteName}</span>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-1 font-mono text-xs pr-1 border border-amber-900/20 rounded p-2 bg-amber-50/60">
-              {matchMovesList.map((m, idx) => (
-                <div key={`sheet-m-${idx}`} className="flex justify-between py-0.5 border-b border-amber-900/10">
-                  <span className="text-amber-800 font-bold">{m.ply}.</span>
-                  <span className="font-semibold text-slate-900">{m.moveText}</span>
-                </div>
-              ))}
-              {matchMovesList.length === 0 && (
-                <div className="text-center py-8 text-amber-800/60 font-sans italic">
-                  {t('studio.match.kifu_sheet_empty', 'まだ指し手はありません')}
-                </div>
-              )}
-            </div>
-
-            <div className="pt-3 text-right">
-              <button
-                type="button"
-                onClick={() => setShowKifuSheet(false)}
-                className="px-4 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-amber-50 text-xs font-sans font-bold transition shadow"
-              >
-                {t('studio.match.return_to_match', '対局に戻る')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Zen Mode Kifu Sheet Modal */}
+      <ZenKifuSheetModal
+        isOpen={showKifuSheet}
+        onClose={() => setShowKifuSheet(false)}
+        kifuSheetViewerSide={kifuSheetViewerSide}
+        isFlipped={isFlipped}
+        senteName={senteName}
+        goteName={goteName}
+        matchMovesList={matchMovesList}
+      />
 
       {/* Unified Studio Kifu Management Modal */}
       <StudioKifuManagementModal
