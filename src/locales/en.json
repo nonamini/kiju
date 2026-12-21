@@ -1835,7 +1835,11 @@
     },
     "analysis": {
       "axis_plus_1500": "+1500 Sente",
-      "axis_minus_1500": "-1500 Gote"
+      "axis_minus_1500": "-1500 Gote",
+      "breakdown_title": "3-Factor Position Balance",
+      "factor_material": "Material",
+      "factor_king_safety": "King Safety",
+      "factor_major_activity": "Major Piece Activity"
     },
     "castle_badge_sente": "▲ {{name}}",
     "castle_badge_gote": "△ {{name}}"

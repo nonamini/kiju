@@ -1835,7 +1835,11 @@
     },
     "analysis": {
       "axis_plus_1500": "+1500 先手",
-      "axis_minus_1500": "-1500 後手"
+      "axis_minus_1500": "-1500 後手",
+      "breakdown_title": "形勢3要素バランス",
+      "factor_material": "駒割",
+      "factor_king_safety": "玉の堅さ",
+      "factor_major_activity": "大駒の働き"
     },
     "castle_badge_sente": "▲ {{name}}",
     "castle_badge_gote": "△ {{name}}"
