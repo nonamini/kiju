@@ -3862,5 +3862,14 @@
     "nakazumai": "中住まい",
     "hakoiri": "箱入り娘",
     "hidari_mino": "左美濃"
+  },
+  "revenge": {
+    "section_title": "「敗着前夜」リベンジ・シミュレーター",
+    "section_desc": "解析済みの自戦譜で評価値が急落した1手前から AI 相手にやり直し対局ができます。",
+    "start_btn": "リベンジ対局",
+    "overcome_badge": "克服済み",
+    "mark_overcome_btn": "克服にする",
+    "drop_label": "{{ply}}手目 (評価値 -{{drop}} cp)",
+    "empty_desc": "対象となる悪手局面はまだありません（自戦譜のAI解析を実行すると自動抽出されます）。"
   }
 }
