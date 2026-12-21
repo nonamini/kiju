@@ -20,6 +20,7 @@ import {
   OpeningTreeIndexNode,
 } from '../../utils/openingTreeIndex';
 import { CastleMatch, detectCastlesFromSfen } from '../../utils/castleDetector';
+import { buildTranspositionMap } from '../../utils/treeTranspositionLinks';
 import {
   deleteTreeNodeBookmark,
   loadTreeNodeBookmarks,
@@ -466,6 +467,8 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
     return layoutOrganicTree(treeRoot, viewWidth, viewHeight);
   }, [treeRoot, viewWidth, viewHeight]);
 
+  const transpositionMap = useMemo(() => buildTranspositionMap(nodes), [nodes]);
+
   useEffect(() => {
     setIsEditingBookmark(false);
   }, [selectedNode?.id]);
@@ -903,6 +906,35 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
             })}
 
             {/* Tree Nodes (Circles & Diamonds) */}
+            {(() => {
+              const focusNode = hoveredNode ?? selectedNode;
+              const group = focusNode ? transpositionMap.get(focusNode.id) : undefined;
+              if (!focusNode || !group) return null;
+              const fx = focusNode.x ?? 0;
+              const fy = focusNode.y ?? 0;
+              return group.nodeIds
+                .filter((id) => id !== focusNode.id)
+                .map((peerId) => {
+                  const peer = nodes.find((n) => n.id === peerId);
+                  if (!peer) return null;
+                  const px = peer.x ?? 0;
+                  const py = peer.y ?? 0;
+                  const mx = (fx + px) / 2;
+                  const my = Math.min(fy, py) - 40;
+                  return (
+                    <path
+                      key={`tp-arc-${focusNode.id}-${peerId}`}
+                      d={`M ${fx} ${fy} Q ${mx} ${my} ${px} ${py}`}
+                      fill="none"
+                      stroke="#c084fc"
+                      strokeWidth={2}
+                      strokeDasharray="5,4"
+                      opacity={0.85}
+                      className="pointer-events-none"
+                    />
+                  );
+                });
+            })()}
             {nodes.map((node) => {
               const nx = node.x ?? 0;
               const ny = node.y ?? 0;
@@ -965,6 +997,16 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
                   )}
 
                   {/* Node Shape: Root is Diamond (◇), others are Circles (○) */}
+                  {transpositionMap.has(node.id) && (
+                    <text
+                      x={radius + 6}
+                      y={-radius + 2}
+                      textAnchor="middle"
+                      className="text-[11px] font-bold fill-purple-300 select-none pointer-events-none"
+                    >
+                      ⇄
+                    </text>
+                  )}
                   {(node.castleBadge?.sente || node.castleBadge?.gote) && (
                     <text
                       y={radius + 14}
@@ -1294,6 +1336,45 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
               }
 
               return null;
+            })()}
+
+            {/* Transposition (Merged Position) Links (#243) */}
+            {(() => {
+              if (!selectedNode) return null;
+              const tpGroup = transpositionMap.get(selectedNode.id);
+              if (!tpGroup) return null;
+              const peers = tpGroup.nodeIds
+                .filter((id) => id !== selectedNode.id)
+                .map((id) => nodes.find((n) => n.id === id))
+                .filter((n): n is VisualTreeNode => Boolean(n));
+              if (peers.length === 0) return null;
+              return (
+                <div className="p-2.5 rounded-lg bg-purple-950/30 border border-purple-500/30 space-y-1.5 text-xs">
+                  <div className="font-bold text-purple-300 flex items-center gap-1">
+                    <span>⇄</span>
+                    <span>{t('tree.transposition_title')}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    {t('tree.transposition_merged_stats', {
+                      games: tpGroup.totalGameCount,
+                      winRate: tpGroup.senteWinRatePct,
+                    })}
+                  </div>
+                  <div className="text-[10px] text-slate-400">{t('tree.transposition_jump')}</div>
+                  <div className="flex flex-wrap gap-1">
+                    {peers.map((peer) => (
+                      <button
+                        key={`tp-jump-${peer.id}`}
+                        type="button"
+                        onClick={() => setSelectedNode(peer)}
+                        className="px-2 py-0.5 rounded bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/40 text-purple-200 text-[10px] font-semibold transition"
+                      >
+                        {peer.ply}手目 {peer.japaneseMove}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
             })()}
 
             {/* Move trajectory leading up to this point (そこに至る棋譜の流れ) */}

@@ -442,7 +442,10 @@
       "open_game_branch_title": "Open this game and jump to this branch position",
       "jump_to_study_btn": "Study & explore this position in Studio"
     },
-    "castle_completed": "Castle Completed"
+    "castle_completed": "Castle Completed",
+    "transposition_title": "Transposition (Merged Position)",
+    "transposition_merged_stats": "Merged: {{games}} games (Sente {{winRate}}%)",
+    "transposition_jump": "Jump to sibling branch:"
   },
   "srs": {
     "side_both": "Both Sides",
