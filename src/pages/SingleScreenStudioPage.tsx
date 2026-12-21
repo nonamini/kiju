@@ -7087,21 +7087,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   activeMode === 'QUIZ' || activeMode === 'RESIGN_MATE' || activeMode === 'SHOGI_TRACE';
                 const effLv: BlindfoldLevel =
                   isDrill && !isBlindfoldPeeking ? blindfoldLevel : 0;
-                const maskCls =
-                  effLv === 1
-                    ? '[&_text]:opacity-0 [&_image]:brightness-0'
-                    : effLv === 2
-                      ? '[&_g.shogi-piece]:opacity-0 [&_image]:opacity-0 [&_text]:opacity-0'
-                      : '';
                 return (
-                  <div className={`relative w-full ${maskCls}`}>
-                    {effLv === 3 && (
-                      <div className="absolute inset-0 z-20 rounded-xl bg-slate-950/95 backdrop-blur-sm flex items-center justify-center pointer-events-none border border-indigo-500/40">
-                        <span className="text-xs font-bold text-indigo-200 px-3 text-center">
-                          {t('studio.blindfold.lv3_overlay')}
-                        </span>
-                      </div>
-                    )}
+                  <div className="relative w-full">
                     <BoardStage
                 topKomadai={(() => {
                   const topColor: 0 | 1 = isFlipped ? 0 : 1;
@@ -7173,6 +7160,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 boardProps={{
                   shogi: displayShogi,
                   isFlipped,
+                  blindfoldLevel: effLv,
                   selectedSquare: isPositionEditMode
                     ? editPreviewState === null && editSelection?.source === 'board'
                       ? { x: editSelection.x, y: editSelection.y }
