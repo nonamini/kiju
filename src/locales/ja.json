@@ -1859,6 +1859,19 @@
       "peek_btn": "チラ見 (3秒)",
       "peeking": "表示中...",
       "lv3_overlay": "🙈 完全目隠しモード（座標・符号で回答）"
+    },
+    "card_export": {
+      "menu_label": "局面カード画像 (PNG)",
+      "title": "局面解説カード画像出力",
+      "aspect_landscape": "横長 (1200×675)",
+      "aspect_square": "正方形 (1080×1080)",
+      "note_label": "一言メモ（カードに表示）",
+      "note_placeholder": "この局面のポイントや狙いを入力...",
+      "download_btn": "PNG を保存",
+      "copy_btn": "画像をコピー",
+      "downloaded_toast": "PNG 画像を保存しました",
+      "copied_toast": "画像をクリップボードにコピーしました",
+      "copy_failed": "クリップボードへのコピーに非対応の環境です"
     }
   },
   "rulebook": {
