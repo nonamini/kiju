@@ -327,7 +327,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
         )}
 
         {/* Layer 2: Move Highlights (Last Move, Selection, Target, Hint) */}
-        {lastMove?.from && (
+        {blindfoldLevel < 3 && lastMove?.from && (
           <rect
             x={getCellX(lastMove.from.x)}
             y={getCellY(lastMove.from.y)}
@@ -339,7 +339,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
           />
         )}
 
-        {lastMove?.to && (
+        {blindfoldLevel < 3 && lastMove?.to && (
           <rect
             x={getCellX(lastMove.to.x)}
             y={getCellY(lastMove.to.y)}
@@ -363,7 +363,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
           />
         )}
 
-        {targetSquares.map((sq, idx) => (
+        {blindfoldLevel < 3 && targetSquares.map((sq, idx) => (
           <circle
             key={`target-${idx}`}
             cx={getCellX(sq.x) + CELL_W / 2}
