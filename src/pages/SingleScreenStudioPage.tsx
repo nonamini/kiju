@@ -7153,7 +7153,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                     },
                     onHint: handleRequestMatchHint,
                     onResign: handleResignMatch,
-                    className: 'w-full shrink-0',
+                    className: `w-full shrink-0${effLv === 1 ? ' [&_svg]:brightness-0' : effLv === 3 ? ' [&_button]:opacity-0' : ''}`,
                   };
                 })()}
                 onBoardWrapperClick={handleEditMarginClick}
@@ -7413,7 +7413,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                     },
                     onHint: handleRequestMatchHint,
                     onResign: handleResignMatch,
-                    className: 'w-full shrink-0',
+                    className: `w-full shrink-0${effLv === 1 ? ' [&_svg]:brightness-0' : effLv === 3 ? ' [&_button]:opacity-0' : ''}`,
                   };
                 })()}
               />
