@@ -264,7 +264,20 @@
     "yes": "Yes",
     "no": "No",
     "delete_single_confirm": "Delete \"{{title}}\"?",
-    "edit": "Edit"
+    "edit": "Edit",
+    "all": "All",
+    "clear": "Clear",
+    "add": "Add",
+    "selected_label": "Selected:",
+    "remove": "Remove",
+    "confirm": "Confirm",
+    "saved": "Saved",
+    "saving": "Saving...",
+    "copied": "Copied",
+    "copy_json": "Copy JSON",
+    "download_file": "Download (.json)",
+    "select_all": "Select All",
+    "clear_selection": "Clear Selection"
   },
   "engine": {
     "title": "Thinking Engine",
@@ -352,7 +365,8 @@
     "jump_to_ply": "Jump to move {{ply}}",
     "sente_short": "Sente",
     "gote_short": "Gote",
-    "placeholder": "Chart.js Evaluation Curve"
+    "placeholder": "Chart.js Evaluation Curve",
+    "mate": "Mate"
   },
   "analysis": {
     "title": "Batch AI Engine Analysis",
@@ -1019,7 +1033,8 @@
       "note_tip": "Key Tip",
       "no_notes": "No saved tactics notes found.",
       "memo_desc": "Auto-saved study scratchpad while browsing references.",
-      "memo_placeholder": "Jot down variation ideas, plans, or study notes..."
+      "memo_placeholder": "Jot down variation ideas, plans, or study notes...",
+      "book_load_selected": "Load"
     },
     "import_kifu": "+ Import Kifu",
     "import_prompt": "Paste KIF text here:",
@@ -1083,7 +1098,12 @@
       "random_mode": "Random Order",
       "masked_mode": "Masked Mode",
       "next_random_btn": "Next Problem",
-      "masked_list_hidden_hint": "Masked Mode active: titles, move counts, and tags are hidden (use \"Next Problem\" above)."
+      "masked_list_hidden_hint": "Masked Mode active: titles, move counts, and tags are hidden (use \"Next Problem\" above).",
+      "ply_badge": "{{count}}-move mate",
+      "problem_number": "Problem #{{id}}",
+      "empty_title": "No Tsumego Problems Yet",
+      "empty_desc": "You can import SFEN files (e.g. YaneuraOu 3-11 move mate data, up to 50 random problems) or KIF problem files.",
+      "import_btn": "📂 Import SFEN / KIF Problem Set"
     },
     "study": {
       "title": "📖 Kifu Study & Branching",
@@ -1166,7 +1186,8 @@
         "review_step_counter": "Review: {{step}} / {{total}}",
         "review_eval_label": "Position Eval",
         "review_prev_delta": "vs Prev"
-      }
+      },
+      "hidden_ahead": "Upcoming moves are hidden during trace training"
     },
     "cloud_spot": {
       "title": "Spot Cloud Analysis (Deep AI)",
@@ -1218,7 +1239,8 @@
       "view_eval_hint_btn": "View Position Eval",
       "replaying_variation": "Replaying Variation",
       "ai_analyzing": "AI analyzing...",
-      "return_to_question": "Return to Question"
+      "return_to_question": "Return to Question",
+      "count_badge": "{{count}}"
     },
     "ai_match": {
       "title": "🤖 AI Match Sparring",
@@ -1294,7 +1316,8 @@
       "undo_last_move": "Undo",
       "undo_last_move_title": "Undo last move (Ctrl+Z)",
       "edit_mode_toggle": "Edit Tree Mode",
-      "edit_mode_active": "Tree Edit ON"
+      "edit_mode_active": "Tree Edit ON",
+      "select_fork": "Select ➔"
     },
     "library_btn": "Kifu Library",
     "save_kifu_btn": "Save Kifu",
@@ -1455,7 +1478,8 @@
       "storage_size_warning": "⚠️ Imported kifu size is large. Please be aware of browser storage limits.",
       "import_error_msg": "⚠️ Failed to parse kifu: {{error}}",
       "parse_complete_preview": "Parsed Preview",
-      "cloud_engine_yaneuraou": "YaneuraOu (Cloud)"
+      "cloud_engine_yaneuraou": "YaneuraOu (Cloud)",
+      "tag_edit_title": "Edit Tags"
     },
     "manage_kifu_btn": "Manage Kifu",
     "send_to_tree": "Send to Tree",
@@ -1477,7 +1501,9 @@
       "title": "Position Notes & Thoughts",
       "placeholder": "Write your thoughts, candidate lines, plan for this position...",
       "save_btn": "Save",
-      "empty_hint": "No notes yet"
+      "empty_hint": "No notes yet",
+      "add_note": "Add note",
+      "click_to_edit": "Click to edit"
     },
     "match_review": {
       "title": "Match AI Analysis & Move Review",
@@ -1675,7 +1701,10 @@
       "toggle_eval_bar": "📊 Eval Bar",
       "clock_tap_to_switch": "Tap to switch clock",
       "kifu_sheet_title": "Official Game Scoresheet",
-      "game_over_timeout_loss": "Lost on time."
+      "game_over_timeout_loss": "Lost on time.",
+      "no_moves_recorded": "Moves will be recorded here as you play",
+      "kifu_sheet_empty": "No moves yet",
+      "return_to_match": "Return to Match"
     },
     "header": {
       "split_ref": "Split Study",
@@ -1793,7 +1822,16 @@
         "quiz_desc": "Solve 3-choice next-move quizzes extracted from key turning points.",
         "tsumego_desc": "Sharpen endgame mating skills with 1, 3, and 5-ply Tsumego.",
         "trace_desc": "Guess and trace moves step by step from saved games."
-      }
+      },
+      "tab_practice": "Drill"
+    },
+    "kifu": {
+      "toast_overwrite_success": "Overwrote existing game record!",
+      "toast_save_success": "Saved as a new game record in the library!"
+    },
+    "analysis": {
+      "axis_plus_1500": "+1500 Sente",
+      "axis_minus_1500": "-1500 Gote"
     }
   },
   "rulebook": {
@@ -1871,7 +1909,36 @@
     "piece_promoted_silver": "Promoted Silver",
     "piece_promoted_knight": "Promoted Knight",
     "piece_promoted_lance": "Promoted Lance",
-    "piece_promoted_pawn": "Tokin"
+    "piece_promoted_pawn": "Tokin",
+    "major_pieces_heading": "Major Pieces (Rook, Bishop, Dragon, Horse)",
+    "minor_pieces_heading": "Minor Pieces (Gold, Silver, Knight, Lance, Pawn, Promoted)",
+    "impasse_24_point_rule_title": "1. 24-Point Rule (Traditional Impasse)",
+    "impasse_27_point_rule_title": "2. JSA 27-Point Declaration Rule",
+    "points_per_piece": "5 pts each",
+    "page_title": "Shogi Basic Rulebook",
+    "page_subtitle": "Piece movements, fouls, and tactical diagrams",
+    "open_tactics_notebook_btn": "Open Tactics Notebook",
+    "rules_sec1_title": "1. Promotion Rules",
+    "rules_sec1_desc": "A piece can promote when entering, moving within, or leaving the promotion zone (ranks 1–3 from the opponent side). Pawns and Lances must promote on rank 1, and Knights on ranks 1–2.",
+    "rules_sec2_title": "2. Major Fouls (Immediate Loss)",
+    "foul_nifu_title": "Two Pawns (Nifu)",
+    "foul_nifu_desc": "Having two or more unpromoted Pawns on the same file (Tokin is allowed).",
+    "foul_uchifuzume_title": "Drop Pawn Mate (Uchifuzume)",
+    "foul_uchifuzume_desc": "Dropping a Pawn from hand to deliver immediate checkmate (advancing a board Pawn is allowed).",
+    "foul_no_moves_piece_title": "Piece with No Legal Moves",
+    "foul_no_moves_piece_desc": "Dropping or moving a Pawn, Lance, or Knight unpromoted to a rank where it can never move again.",
+    "foul_ignoring_check_title": "Ignoring Check",
+    "foul_ignoring_check_desc": "Making a move that leaves your own King in check.",
+    "rules_sec3_title": "3. Repetition (Sennichite) & Impasse (Jishogi)",
+    "rules_sanyata_desc": "If the exact same position (including turn and pieces in hand) occurs 4 times, it is a draw/rematch. Perpetual check repetition is a foul loss for the checking side.",
+    "rules_impasse_title": "Impasse (Double King Entry)",
+    "rules_impasse_desc": "When both Kings enter the opponent camp and checkmate is unlikely, points are counted: 5 pts per Major piece, 1 pt per Minor piece (24-pt or 27-pt rule).",
+    "clock_sudden_death_title": "Sudden Death",
+    "clock_sudden_death_desc": "You lose immediately when your main time reaches zero. Common in fast online blitz games without byoyomi.",
+    "clock_byoyomi_title": "Byoyomi",
+    "clock_byoyomi_desc": "After main time expires, you must play each move within a fixed number of seconds (e.g. 30s) or lose on time.",
+    "clock_fischer_title": "Fischer Increment",
+    "clock_fischer_desc": "A fixed number of seconds (e.g. 5s) is added to your clock after every move."
   },
   "tactics": {
     "title": "Tactics & Strategy Notes",
@@ -2030,7 +2097,13 @@
       "input_summary_label": "Research Summary / Memo",
       "input_summary_placeholder": "Note aims and key turning points of this research...",
       "btn_save": "Save to Tactics Library"
-    }
+    },
+    "subtitle_short": "Multi-branch tree, castles, attacks, and tactical study notes",
+    "studio_link_badge": "💡 Studio Integration & Collection",
+    "studio_link_desc": "Create openings, record lines, and extract clips in Study Studio. Select any registered tactic from the list to view or edit detailed notes and move-by-move commentary.",
+    "tab_castles": "Castles",
+    "tab_attacks": "Attacks & Openings",
+    "tab_custom": "My Study Notes"
   },
   "home": {
     "badge": "Grow Your Own Opening Tree — Shogi Study Portal",
@@ -2072,7 +2145,8 @@
       "stat_branches": "Branches",
       "stat_depth": "Max Plies",
       "legend_shared": "Shared",
-      "open_btn": "Open Tree Visualizer"
+      "open_btn": "Open Tree Visualizer",
+      "root_label": "◇ Start"
     },
     "recent_games_title": "Recently Opened Games & Studies",
     "no_recent_games": "No saved games found. Start studying or playing a match to record your history here.",
@@ -2106,7 +2180,14 @@
     "summary_maintenance_count": "{{count}}",
     "open_stats_btn": "Full Analytics",
     "onboarding_dismiss": "Dismiss",
-    "legacy_portal": "Legacy Portal (MainStudyView)"
+    "legacy_portal": "Legacy Portal (MainStudyView)",
+    "tactics_notebook_btn": "Tactics Notebook",
+    "relative_time": {
+      "just_now": "just now",
+      "minutes_ago": "{{count}}m ago",
+      "hours_ago": "{{count}}h ago",
+      "days_ago": "{{count}}d ago"
+    }
   },
   "duplicate": {
     "title": "An identical game is already registered",
@@ -2170,7 +2251,17 @@
       "external_link_label_placeholder": "Label (optional)",
       "external_player_link1": "Players External Link 1 (Ratings, etc.)",
       "external_player_link2": "Players External Link 2 (Player Profile, etc.)",
-      "external_kifu_db_url": "Kifu Library External Kifu DB URL"
+      "external_kifu_db_url": "Kifu Library External Kifu DB URL",
+      "locale_import_success": "Applied custom language dictionary!",
+      "locale_import_error": "Failed to load JSON file",
+      "locale_reset_success": "Restored default dictionary",
+      "locale_custom_title": "Customize Language Dictionary & Labels",
+      "locale_custom_active": "Custom Active",
+      "locale_custom_desc": "You can freely customize in-app terms, button labels, and opening names. Download the default dictionary (JSON), edit it, and upload it here.",
+      "locale_download_btn": "Export Dictionary JSON",
+      "locale_upload_btn": "Import Custom Dictionary",
+      "locale_reset_btn": "Reset to Default",
+      "locale_reset_confirm": "Reset language settings to app defaults?"
     },
     "custom_assets": {
       "title": "Custom Assets Upload (Stored Locally)",
@@ -2251,7 +2342,10 @@
       "engine_desc_placeholder": "e.g. Local workstation USI engine",
       "engine_register_btn": "+ Register Engine",
       "engine_registered": "Registered engine \"{{name}}\".",
-      "engine_name_required": "Please enter an engine display name."
+      "engine_name_required": "Please enter an engine display name.",
+      "browse_btn": "Browse...",
+      "book_name_placeholder": "Opening Book Name (Optional)",
+      "book_register_btn": "Register Opening Book"
     },
     "data": {
       "backup_title": "Backup",
@@ -2632,7 +2726,11 @@
     "diagram_tab_saved": "Saved board diagram",
     "diagram_col_size": "Size",
     "diagram_col_elements": "Contents",
-    "diagram_action_duplicate": "Duplicate"
+    "diagram_action_duplicate": "Duplicate",
+    "refreshed_local_only": "Reloaded local game list (Sign in with Google to enable cloud sync)",
+    "show_trash_title": "Show Trash",
+    "open_in_studio_title": "Click to open in Study Studio",
+    "restore_btn": "Restore"
   },
   "players_page": {
     "nav_label": "Players",
@@ -2723,7 +2821,20 @@
     "confirm_delete_title": "Permanently Delete Player",
     "confirm_delete_msg": "Permanently delete \"{{name}}\"?\nThis action cannot be undone.",
     "confirm_batch_delete_msg": "Permanently delete {{count}} selected players?\nThis action cannot be undone.",
-    "delete_btn": "Delete"
+    "delete_btn": "Delete",
+    "category_user": "My User",
+    "category_ai": "AI / CPU",
+    "category_pro": "Pro / General",
+    "player_tags_label": "Player Tags (Style / Opening Type)",
+    "add_custom_tag_placeholder": "Add custom tag (e.g. Yagura)...",
+    "opening_tendency_title": "Opening Tendency (Rating Style)",
+    "tendency_auto": "Auto from Games",
+    "tendency_manual": "Manual Input",
+    "tendency_period_label": "Period / Label",
+    "tendency_ibisha_pct": "Static Rook (%)",
+    "tendency_furibisha_pct": "Ranging Rook (%)",
+    "show_trash_title": "Show Trash",
+    "restore_btn": "Restore"
   },
   "dashboard": {
     "section_title": "Activity & Match Analytics Dashboard",
@@ -3412,7 +3523,13 @@
   },
   "kifu": {
     "bulk_folder_preserve": "Preserve source directory structure as virtual folders",
-    "bulk_folder_infer": "Auto-infer tags & game kind from folder names"
+    "bulk_folder_infer": "Auto-infer tags & game kind from folder names",
+    "bulk_player_auto_option": "Auto (Register / Resolve by name)",
+    "analysis_target_label": "Analysis target:",
+    "analysis_target_local": "Local Analysis (Wasm)",
+    "analysis_target_cloud": "Cloud Analysis",
+    "cloud_login_required_badge": "(Login required)",
+    "hirate": "Even Game"
   },
   "position_reverse_search": {
     "title": "Reverse Search by Position (SFEN)",
@@ -3705,5 +3822,16 @@
     "status_not_ready": "Reviewing...",
     "ready_agree_btn": "Agree & Ready!",
     "cancel_ready_btn": "Cancel Ready"
+  },
+  "players": {
+    "dedup_modal_title": "Check & Merge Duplicate Players",
+    "dedup_modal_desc": "Merge or remove duplicate player profiles with identical or variant names",
+    "clean_all_zero_games_btn": "Clean All 0-Game Duplicates",
+    "no_duplicates_found": "No duplicate player profiles found",
+    "no_duplicates_hint": "All registered players are clean",
+    "merge_into_primary_btn": "Merge into Primary"
+  },
+  "player_analysis": {
+    "title": "Player Encyclopedia"
   }
 }

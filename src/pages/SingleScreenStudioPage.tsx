@@ -6682,12 +6682,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
               <div className="max-w-md w-full rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl space-y-4">
                 <div className="text-3xl">🧩</div>
-                <h3 className="text-base font-bold text-slate-100">詰将棋問題がまだありません</h3>
+                <h3 className="text-base font-bold text-slate-100">{t('studio.tsumego.empty_title')}</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  SFEN形式（やねうら王 3〜11手詰データ等・最大50問をランダム抽出）または KIF形式の問題ファイルを読み込めます。
+                  {t('studio.tsumego.empty_desc')}
                 </p>
                 <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer transition-colors">
-                  <span>📂 SFEN / KIF 問題集をインポート</span>
+                  <span>{t('studio.tsumego.import_btn')}</span>
                   <input
                     type="file"
                     accept=".sfen,.txt,.kif,.kifu"
@@ -8526,7 +8526,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       </div>
                       {quizPoolCount > 0 && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                          {quizPoolCount}問
+                          {t('studio.quiz.count_badge', { count: quizPoolCount })}
                         </span>
                       )}
                     </div>
@@ -9637,9 +9637,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         evalHistory={evalHistory}
         getMoveText={(p) => {
           try {
-            return player.getReadableKifu(p) || `${p}手目`;
+            return player.getReadableKifu(p) || t('sparring.ply_number', { ply: p });
           } catch {
-            return `${p}手目`;
+            return t('sparring.ply_number', { ply: p });
           }
         }}
         getMoveAtPly={(p) => {

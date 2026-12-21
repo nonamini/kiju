@@ -305,12 +305,12 @@ export const HomePage: React.FC = () => {
     try {
       const diffMs = Date.now() - new Date(isoString).getTime();
       const diffMin = Math.floor(diffMs / (1000 * 60));
-      if (diffMin < 1) return i18n.language === 'ja' ? 'たった今' : 'just now';
-      if (diffMin < 60) return i18n.language === 'ja' ? `${diffMin}分前` : `${diffMin}m ago`;
+      if (diffMin < 1) return t('home.relative_time.just_now');
+      if (diffMin < 60) return t('home.relative_time.minutes_ago', { count: diffMin });
       const diffHours = Math.floor(diffMin / 60);
-      if (diffHours < 24) return i18n.language === 'ja' ? `${diffHours}時間前` : `${diffHours}h ago`;
+      if (diffHours < 24) return t('home.relative_time.hours_ago', { count: diffHours });
       const diffDays = Math.floor(diffHours / 24);
-      return i18n.language === 'ja' ? `${diffDays}日前` : `${diffDays}d ago`;
+      return t('home.relative_time.days_ago', { count: diffDays });
     } catch {
       return '';
     }
@@ -1092,7 +1092,7 @@ export const HomePage: React.FC = () => {
                             textAnchor="middle"
                             className="text-[13px] font-bold fill-slate-100 select-none"
                           >
-                            {isRoot ? '◇ 平手' : `${node.japaneseMove} (${pct}%)`}
+                            {isRoot ? t('home.tree_preview.root_label') : `${node.japaneseMove} (${pct}%)`}
                           </text>
                         )}
                       </g>
