@@ -441,7 +441,8 @@
       "target_games_count": "Games through this node ({{count}}):",
       "open_game_branch_title": "Open this game and jump to this branch position",
       "jump_to_study_btn": "Study & explore this position in Studio"
-    }
+    },
+    "castle_completed": "Castle Completed"
   },
   "srs": {
     "side_both": "Both Sides",
@@ -1832,7 +1833,9 @@
     "analysis": {
       "axis_plus_1500": "+1500 Sente",
       "axis_minus_1500": "-1500 Gote"
-    }
+    },
+    "castle_badge_sente": "▲ {{name}}",
+    "castle_badge_gote": "△ {{name}}"
   },
   "rulebook": {
     "title": "Shogi Rulebook & Tactics Notes",
@@ -3833,5 +3836,20 @@
   },
   "player_analysis": {
     "title": "Player Encyclopedia"
+  },
+  "castles": {
+    "anaguma_ibisha": "Static Rook Bear-in-the-Hole",
+    "anaguma_furibisha": "Ranging Rook Bear-in-the-Hole",
+    "ginkanmuri": "Silver Crown",
+    "takamino": "High Mino",
+    "mino": "Mino Castle",
+    "kin_yagura": "Gold Yagura",
+    "kata_yagura": "Half Yagura",
+    "elmo": "Elmo Castle",
+    "funa": "Boat Castle",
+    "gangi": "Snowroof (Gangi)",
+    "nakazumai": "Central House",
+    "hakoiri": "Boxed King",
+    "hidari_mino": "Left Mino"
   }
 }

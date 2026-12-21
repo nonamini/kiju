@@ -19,6 +19,7 @@ import {
   buildOrSyncOpeningTreeIndex,
   OpeningTreeIndexNode,
 } from '../../utils/openingTreeIndex';
+import { CastleMatch, detectCastlesFromSfen } from '../../utils/castleDetector';
 import {
   deleteTreeNodeBookmark,
   loadTreeNodeBookmarks,
@@ -60,6 +61,7 @@ export interface VisualTreeNode {
   isBranchPoint?: boolean;
   isLeaf?: boolean;
   hiddenChildCount?: number;
+  castleBadge?: { sente?: CastleMatch; gote?: CastleMatch };
 }
 
 export type TreeGameKindScope = 'pro' | 'self' | 'all';
@@ -94,18 +96,28 @@ export function buildMainlineTreeFromGames(
     gamesMap.set(g.id, g);
   }
 
-  const convertNode = (idxNode: OpeningTreeIndexNode, history: string[]): VisualTreeNode => {
+  const convertNode = (
+    idxNode: OpeningTreeIndexNode,
+    history: string[],
+    parentSenteCastle?: string,
+    parentGoteCastle?: string
+  ): VisualTreeNode => {
     const scopedGames: SavedStudioGame[] = [];
     for (const gid of idxNode.gameIds) {
       const g = gamesMap.get(gid);
       if (g) scopedGames.push(g);
     }
     const nextHistory = idxNode.ply === 0 ? history : [...history, idxNode.japaneseMove || idxNode.usi];
+    const detected = idxNode.ply > 0 ? detectCastlesFromSfen(idxNode.sfen) : { sente: null, gote: null };
+    const newlySente = detected.sente && detected.sente.id !== parentSenteCastle ? detected.sente : undefined;
+    const newlyGote = detected.gote && detected.gote.id !== parentGoteCastle ? detected.gote : undefined;
+    const nextSenteId = detected.sente?.id ?? parentSenteCastle;
+    const nextGoteId = detected.gote?.id ?? parentGoteCastle;
     const children =
       idxNode.ply >= maxPly
         ? []
         : idxNode.children
-            .map((c) => convertNode(c, nextHistory))
+            .map((c) => convertNode(c, nextHistory, nextSenteId, nextGoteId))
             .filter((c) => c.gameCount > 0);
 
     return {
@@ -124,6 +136,7 @@ export function buildMainlineTreeFromGames(
       selfCount: scopedGames.filter((g) => (g.gameKind ?? 'other') === 'self').length,
       otherCount: scopedGames.filter((g) => (g.gameKind ?? 'other') === 'other').length,
       moveHistory: nextHistory,
+      castleBadge: newlySente || newlyGote ? { sente: newlySente, gote: newlyGote } : undefined,
       children,
     };
   };
@@ -179,6 +192,7 @@ export function compressTreeToBranchPoints(
       isLeaf: rawNode.children.length === 0,
       moveHistory: rawNode.moveHistory || [],
       pathSegmentMoves: currentSegmentMoves,
+      castleBadge: rawNode.castleBadge,
       children: [],
     };
 
@@ -951,6 +965,17 @@ export const JosekiTreeVisualizer: React.FC<JosekiTreeVisualizerProps> = ({
                   )}
 
                   {/* Node Shape: Root is Diamond (◇), others are Circles (○) */}
+                  {(node.castleBadge?.sente || node.castleBadge?.gote) && (
+                    <text
+                      y={radius + 14}
+                      textAnchor="middle"
+                      className="text-[10px] font-bold fill-amber-300 select-none pointer-events-none"
+                    >
+                      {node.castleBadge.sente
+                        ? `${node.castleBadge.sente.icon}▲${t(node.castleBadge.sente.nameKey)}`
+                        : `${node.castleBadge.gote?.icon ?? '🏯'}△${t(node.castleBadge.gote?.nameKey ?? '')}`}
+                    </text>
+                  )}
                   {isRoot ? (
                     <polygon
                       points="0,-14 14,0 0,14 -14,0"
