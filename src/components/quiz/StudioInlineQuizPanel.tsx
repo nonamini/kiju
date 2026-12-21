@@ -14,7 +14,7 @@ import { TacticalQuizCard, TacticalQuizType } from '../../types/quiz';
 import { UseShogiEngineReturn } from '../../hooks/useShogiEngine';
 import { SavedStudioGame } from '../../utils/studioKifuStorage';
 import { EngineId, EngineProfile, resolveEngineDisplayName } from '../../engine/engineConfig';
-import { formatUsiToJapanese } from '../../utils/usiFormatter';
+import { formatUsiToJapanese, UsiShogiBoardLike } from '../../utils/usiFormatter';
 
 export interface StudioInlineQuizPanelProps {
   card: TacticalQuizCard | null;
@@ -22,7 +22,7 @@ export interface StudioInlineQuizPanelProps {
   totalCards: number;
   engine: UseShogiEngineReturn;
   savedGames: SavedStudioGame[];
-  shogiInstance?: any;
+  shogiInstance?: UsiShogiBoardLike;
   verdict: 'best' | 'acceptable' | 'wrong' | null;
   evalLossCp?: number | null;
   lastPlayedMove?: string | null;

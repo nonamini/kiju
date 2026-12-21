@@ -263,7 +263,8 @@
     "delete": "Delete",
     "yes": "Yes",
     "no": "No",
-    "delete_single_confirm": "Delete \"{{title}}\"?"
+    "delete_single_confirm": "Delete \"{{title}}\"?",
+    "edit": "Edit"
   },
   "engine": {
     "title": "Thinking Engine",
@@ -757,7 +758,9 @@
     "resignation_analysis_title": "Endgame / Resignation Position AI Deep Verification",
     "branches_label": "Variations",
     "branch_main": "Main Line",
-    "branch_tab": "Branch {{index}}"
+    "branch_tab": "Branch {{index}}",
+    "ply_number": "Ply {{ply}}",
+    "games_count": "{{count}} games"
   },
   "auth": {
     "sign_in_with_google": "Sign in with Google",
@@ -1451,7 +1454,8 @@
       "bulk_failed": "Failed {{count}}",
       "storage_size_warning": "⚠️ Imported kifu size is large. Please be aware of browser storage limits.",
       "import_error_msg": "⚠️ Failed to parse kifu: {{error}}",
-      "parse_complete_preview": "Parsed Preview"
+      "parse_complete_preview": "Parsed Preview",
+      "cloud_engine_yaneuraou": "YaneuraOu (Cloud)"
     },
     "manage_kifu_btn": "Manage Kifu",
     "send_to_tree": "Send to Tree",
@@ -1633,7 +1637,6 @@
       "time_control_label": "Time Control",
       "match_rules_title": "Match Rules",
       "fischer_short": "Fischer",
-      "time_unlimited": "Unlimited",
       "min_unit": "m",
       "sec_unit": "s",
       "suspend_toast": "Match suspended and saved to Kifu Library. You can resume at any time.",
@@ -1671,7 +1674,8 @@
       "view_kifu_sheet": "📜 Check Scoresheet (Clerk)",
       "toggle_eval_bar": "📊 Eval Bar",
       "clock_tap_to_switch": "Tap to switch clock",
-      "kifu_sheet_title": "Official Game Scoresheet"
+      "kifu_sheet_title": "Official Game Scoresheet",
+      "game_over_timeout_loss": "Lost on time."
     },
     "header": {
       "split_ref": "Split Study",
@@ -2040,7 +2044,8 @@
       "SHOGI_TRACE": "Kifu Trace Drill",
       "AI_MATCH": "Live Match",
       "QUIZ": "Tactical Quiz",
-      "RESIGN_MATE": "Checkmate & Resign"
+      "RESIGN_MATE": "Checkmate & Resign",
+      "TSUMEGO": "Tsumego"
     },
     "cards": {
       "study_title": "Joseki Tree Study",
@@ -2317,7 +2322,9 @@
       "byof_clear_success": "Firebase configuration removed. Returned to local mode.",
       "byof_invalid_config": "No valid Firebase configuration found. Please check that apiKey and projectId are present.",
       "byof_open_config": "Configure Custom Firebase",
-      "byof_close_config": "Close"
+      "byof_close_config": "Close",
+      "byof_copy_rules_btn": "Copy Private Firestore Rules",
+      "byof_copy_rules_done": "Copied"
     },
     "folder_sync": {
       "title": "Folder Sync Backup (Optional Local / Cloud Folder)",
@@ -2715,7 +2722,8 @@
     "confirm_batch_trash_msg": "Move {{count}} selected players to trash?\n(You can restore them anytime from trash)",
     "confirm_delete_title": "Permanently Delete Player",
     "confirm_delete_msg": "Permanently delete \"{{name}}\"?\nThis action cannot be undone.",
-    "confirm_batch_delete_msg": "Permanently delete {{count}} selected players?\nThis action cannot be undone."
+    "confirm_batch_delete_msg": "Permanently delete {{count}} selected players?\nThis action cannot be undone.",
+    "delete_btn": "Delete"
   },
   "dashboard": {
     "section_title": "Activity & Match Analytics Dashboard",

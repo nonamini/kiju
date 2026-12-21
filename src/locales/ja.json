@@ -263,7 +263,8 @@
     "delete": "削除",
     "yes": "はい",
     "no": "いいえ",
-    "delete_single_confirm": "「{{title}}」を削除してもよろしいですか？"
+    "delete_single_confirm": "「{{title}}」を削除してもよろしいですか？",
+    "edit": "編集"
   },
   "engine": {
     "title": "思考エンジン",
@@ -757,7 +758,9 @@
     "resignation_analysis_title": "投了図・終局図のAI深層検証",
     "branches_label": "分岐",
     "branch_main": "本線",
-    "branch_tab": "分岐 {{index}}"
+    "branch_tab": "分岐 {{index}}",
+    "ply_number": "{{ply}}手目",
+    "games_count": "{{count}}局"
   },
   "auth": {
     "sign_in_with_google": "Google でログイン",
@@ -1451,7 +1454,8 @@
       "bulk_failed": "失敗 {{count}}",
       "storage_size_warning": "⚠️ 取り込んだ棋譜のデータ量が大きくなっています。ブラウザのストレージ上限にご注意ください。",
       "import_error_msg": "⚠️ 棋譜の解析に失敗しました: {{error}}",
-      "parse_complete_preview": "解析完了プレビュー"
+      "parse_complete_preview": "解析完了プレビュー",
+      "cloud_engine_yaneuraou": "やねうら王 (クラウド)"
     },
     "manage_kifu_btn": "棋譜管理",
     "send_to_tree": "ツリーに送る",
@@ -1633,7 +1637,6 @@
       "time_control_label": "持ち時間",
       "match_rules_title": "対局ルール",
       "fischer_short": "フィッシャー",
-      "time_unlimited": "無制限",
       "min_unit": "分",
       "sec_unit": "秒",
       "suspend_toast": "対局を中断して棋譜ライブラリに保存しました。検討や対局画面からいつでも再開できます。",
@@ -1671,7 +1674,8 @@
       "view_kifu_sheet": "📜 棋譜用紙を見る (記録係)",
       "toggle_eval_bar": "📊 形勢バー",
       "clock_tap_to_switch": "タップして時計を押す",
-      "kifu_sheet_title": "対局棋譜記録票"
+      "kifu_sheet_title": "対局棋譜記録票",
+      "game_over_timeout_loss": "時間切れにより敗北しました。"
     },
     "header": {
       "split_ref": "分割研究",
@@ -2718,7 +2722,8 @@
     "confirm_batch_trash_msg": "選択した {{count}} 件のプレイヤーをゴミ箱に移動しますか？\n（ゴミ箱からいつでも元に戻せます）",
     "confirm_delete_title": "プレイヤーの完全削除",
     "confirm_delete_msg": "「{{name}}」を完全に削除しますか？\nこの操作は取り消せません。",
-    "confirm_batch_delete_msg": "選択した {{count}} 件のプレイヤーを完全に削除しますか？\nこの操作は取り消せません。"
+    "confirm_batch_delete_msg": "選択した {{count}} 件のプレイヤーを完全に削除しますか？\nこの操作は取り消せません。",
+    "delete_btn": "削除"
   },
   "dashboard": {
     "section_title": "練習アクティビティ ＆ 対戦成績ダッシュボード",

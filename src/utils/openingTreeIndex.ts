@@ -102,7 +102,7 @@ export function insertGameIntoIndex(
       if (existingGame && existingId && existingId !== game.id) {
         const existingLine = getGameOpeningLine(existingGame, maxPly);
         const nextExistingMv = existingLine[ply];
-        if (nextExistingMv) {
+        if (nextExistingMv && !child.children.some((c) => c.usi === nextExistingMv.usi)) {
           child.children.push({
             ply: ply + 1,
             usi: nextExistingMv.usi,
