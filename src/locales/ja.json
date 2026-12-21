@@ -1849,7 +1849,17 @@
       "factor_major_activity": "大駒の働き"
     },
     "castle_badge_sente": "▲ {{name}}",
-    "castle_badge_gote": "△ {{name}}"
+    "castle_badge_gote": "△ {{name}}",
+    "blindfold": {
+      "label": "目隠し:",
+      "lv0": "Lv.0 通常",
+      "lv1": "Lv.1 シルエット",
+      "lv2": "Lv.2 駒非表示",
+      "lv3": "Lv.3 完全",
+      "peek_btn": "チラ見 (3秒)",
+      "peeking": "表示中...",
+      "lv3_overlay": "🙈 完全目隠しモード（座標・符号で回答）"
+    }
   },
   "rulebook": {
     "title": "将棋ルールブック & 戦型・手筋ノート",

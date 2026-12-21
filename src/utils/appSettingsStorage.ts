@@ -73,6 +73,8 @@ export type MobileTrainingDefaultModeSetting =
   | 'TSUMEGO'
   | 'SHOGI_TRACE';
 
+export type BlindfoldLevel = 0 | 1 | 2 | 3;
+
 export interface AppSettings {
   language: 'ja' | 'en';
   defaultEngineId: EngineId;
@@ -102,6 +104,7 @@ export interface AppSettings {
   externalKifuDbLabel?: string;
   studioQuickPins?: string[];
   studioQuickPinsByDevice?: StudioQuickPinsByDevice;
+  blindfoldLevel?: BlindfoldLevel;
   pageQuickPinsByDevice?: Record<string, StudioQuickPinsByDevice>;
   matchAutoSaveMode?: MatchAutoSaveMode;
   matchAutoSaveMinPlies?: number;

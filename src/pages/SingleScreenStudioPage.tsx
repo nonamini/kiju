@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
 import { detectCastlesFromSfen } from '../utils/castleDetector';
+import { BlindfoldControlBar } from '../components/studio/BlindfoldControlBar';
+import type { BlindfoldLevel } from '../utils/appSettingsStorage';
 import { TraceResultSummaryModal } from '../components/studio/modals/TraceResultSummaryModal';
 import { ZenKifuSheetModal } from '../components/studio/modals/ZenKifuSheetModal';
 import { recordBranchMatchOutcome } from '../utils/branchMastery';
@@ -330,6 +332,28 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 }) => {
   const { t } = useTranslation();
   const { settings, updateSettings, openSettings } = useSettings();
+  const [isBlindfoldPeeking, setIsBlindfoldPeeking] = useState(false);
+  const blindfoldPeekTimerRef = useRef<number | null>(null);
+  const blindfoldLevel: BlindfoldLevel = settings.blindfoldLevel ?? 0;
+
+  useEffect(() => {
+    return () => {
+      if (blindfoldPeekTimerRef.current !== null) {
+        window.clearTimeout(blindfoldPeekTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleBlindfoldPeek = () => {
+    if (blindfoldPeekTimerRef.current !== null) {
+      window.clearTimeout(blindfoldPeekTimerRef.current);
+    }
+    setIsBlindfoldPeeking(true);
+    blindfoldPeekTimerRef.current = window.setTimeout(() => {
+      setIsBlindfoldPeeking(false);
+      blindfoldPeekTimerRef.current = null;
+    }, 3000);
+  };
   const { device } = useDeviceLayout();
   const { pieceSpriteHref, showCoordinates } = useBoardAppearance();
   const isCompactLayout = (settings.studioLayoutDensity ?? 'comfortable') === 'compact';
@@ -6722,6 +6746,15 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   : 'w-full md:max-w-[540px] h-full justify-start lg:justify-between'
               }`}
             >
+              {!isZenMode &&
+                (activeMode === 'QUIZ' || activeMode === 'RESIGN_MATE' || activeMode === 'SHOGI_TRACE') && (
+                  <BlindfoldControlBar
+                    level={blindfoldLevel}
+                    isPeeking={isBlindfoldPeeking}
+                    onChangeLevel={(lv) => updateSettings({ blindfoldLevel: lv })}
+                    onPeek={handleBlindfoldPeek}
+                  />
+                )}
               {/* Real-time Sente / Gote Castle Detection Badges (#237) */}
               {!isZenMode && (() => {
                 const castles = detectCastlesFromSfen(player.shogi.toSFENString());
@@ -7049,7 +7082,27 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               )}
 
               {/* Board Stage: Top Komadai + Central SVG Board + Promotion Modal + Bottom Komadai */}
-              <BoardStage
+              {(() => {
+                const isDrill =
+                  activeMode === 'QUIZ' || activeMode === 'RESIGN_MATE' || activeMode === 'SHOGI_TRACE';
+                const effLv: BlindfoldLevel =
+                  isDrill && !isBlindfoldPeeking ? blindfoldLevel : 0;
+                const maskCls =
+                  effLv === 1
+                    ? '[&_text]:opacity-0 [&_image]:brightness-0'
+                    : effLv === 2
+                      ? '[&_g.shogi-piece]:opacity-0 [&_image]:opacity-0 [&_text]:opacity-0'
+                      : '';
+                return (
+                  <div className={`relative w-full ${maskCls}`}>
+                    {effLv === 3 && (
+                      <div className="absolute inset-0 z-20 rounded-xl bg-slate-950/95 backdrop-blur-sm flex items-center justify-center pointer-events-none border border-indigo-500/40">
+                        <span className="text-xs font-bold text-indigo-200 px-3 text-center">
+                          {t('studio.blindfold.lv3_overlay')}
+                        </span>
+                      </div>
+                    )}
+                    <BoardStage
                 topKomadai={(() => {
                   const topColor: 0 | 1 = isFlipped ? 0 : 1;
                   const canNormalSelect =
@@ -7376,6 +7429,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   };
                 })()}
               />
+                  </div>
+                );
+              })()}
 
               {/* Mobile Board-Bottom 3-Way Fusion Strip & Half-Sheet (#99) */}
               {!isZenMode && !isPositionEditMode && activeMode === 'STUDY' && (() => {
