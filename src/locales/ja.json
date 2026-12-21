@@ -441,7 +441,8 @@
       "target_games_count": "対象対局 ({{count}}局):",
       "open_game_branch_title": "この棋譜を開き、この分岐局面へジャンプ",
       "jump_to_study_btn": "この局面から検討盤で研究・検討する"
-    }
+    },
+    "castle_completed": "囲い完成"
   },
   "srs": {
     "side_both": "先後両方",
@@ -1832,7 +1833,9 @@
     "analysis": {
       "axis_plus_1500": "+1500 先手",
       "axis_minus_1500": "-1500 後手"
-    }
+    },
+    "castle_badge_sente": "▲ {{name}}",
+    "castle_badge_gote": "△ {{name}}"
   },
   "rulebook": {
     "title": "将棋ルールブック & 戦型・手筋ノート",
@@ -3833,5 +3836,20 @@
   },
   "player_analysis": {
     "title": "棋士図鑑"
+  },
+  "castles": {
+    "anaguma_ibisha": "居飛車穴熊",
+    "anaguma_furibisha": "振り飛車穴熊",
+    "ginkanmuri": "銀冠",
+    "takamino": "高美濃",
+    "mino": "美濃囲い",
+    "kin_yagura": "金矢倉",
+    "kata_yagura": "片矢倉",
+    "elmo": "エルモ囲い",
+    "funa": "舟囲い",
+    "gangi": "雁木",
+    "nakazumai": "中住まい",
+    "hakoiri": "箱入り娘",
+    "hidari_mino": "左美濃"
   }
 }

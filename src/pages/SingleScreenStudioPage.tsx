@@ -11,6 +11,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
+import { detectCastlesFromSfen } from '../utils/castleDetector';
 import { TraceResultSummaryModal } from '../components/studio/modals/TraceResultSummaryModal';
 import { ZenKifuSheetModal } from '../components/studio/modals/ZenKifuSheetModal';
 import { recordBranchMatchOutcome } from '../utils/branchMastery';
@@ -6721,6 +6722,27 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   : 'w-full md:max-w-[540px] h-full justify-start lg:justify-between'
               }`}
             >
+              {/* Real-time Sente / Gote Castle Detection Badges (#237) */}
+              {!isZenMode && (() => {
+                const castles = detectCastlesFromSfen(player.shogi.toSFENString());
+                if (!castles.sente && !castles.gote) return null;
+                return (
+                  <div className="flex w-full items-center justify-center gap-1.5 flex-wrap mb-0.5">
+                    {castles.sente && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-[10px] font-bold text-amber-200">
+                        <span>{castles.sente.icon}</span>
+                        <span>{t('studio.castle_badge_sente', { name: t(castles.sente.nameKey) })}</span>
+                      </span>
+                    )}
+                    {castles.gote && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/40 text-[10px] font-bold text-sky-200">
+                        <span>{castles.gote.icon}</span>
+                        <span>{t('studio.castle_badge_gote', { name: t(castles.gote.nameKey) })}</span>
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
               {/* Compact On-Demand Tactic Clipping Bar (Hidden unless activated) */}
               {!isZenMode &&
                 !isPositionEditMode &&
