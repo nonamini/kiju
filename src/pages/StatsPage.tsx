@@ -24,6 +24,7 @@ import {
 import { useSettings } from '../contexts/SettingsContext';
 import { usePageQuickPins } from '../hooks/usePageQuickPins';
 import { useSmartBack } from '../hooks/useSmartBack';
+import { RevengeSimulatorCard } from '../components/stats/RevengeSimulatorCard';
 import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
 import { aggregateMotivationActivity } from '../utils/activityAggregator';
 import {
@@ -454,6 +455,9 @@ export const StatsPage: React.FC = () => {
             </div>
           )}
         </section>
+        <RevengeSimulatorCard
+          records={kifuRecords.map((r) => hydratedSelfMap[r.id] ?? r)}
+        />
       </main>
     </div>
   );

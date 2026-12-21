@@ -3862,5 +3862,14 @@
     "nakazumai": "Central House",
     "hakoiri": "Boxed King",
     "hidari_mino": "Left Mino"
+  },
+  "revenge": {
+    "section_title": "Blunder Revenge Simulator",
+    "section_desc": "Replay against the AI starting 1 ply before major evaluation drops in your analyzed games.",
+    "start_btn": "Revenge Match",
+    "overcome_badge": "Overcome",
+    "mark_overcome_btn": "Mark Overcome",
+    "drop_label": "Ply {{ply}} (-{{drop}} cp)",
+    "empty_desc": "No blunder positions found yet (run AI analysis on your own games to extract them)."
   }
 }
