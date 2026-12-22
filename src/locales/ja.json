@@ -1872,6 +1872,16 @@
       "downloaded_toast": "PNG 画像を保存しました",
       "copied_toast": "画像をクリップボードにコピーしました",
       "copy_failed": "クリップボードへのコピーに非対応の環境です"
+    },
+    "editor_ai": {
+      "menu_label": "専属編集者AI (メモ清書)",
+      "title": "専属編集者AI（自分メモ構造化・創作禁止）",
+      "material_count": "現在の棋譜から {{count}} 件のユーザーコメントを抽出しました。",
+      "generate_btn": "AIで清書する",
+      "generating": "清書中...",
+      "save_btn": "定跡ノートに保存",
+      "saved_msg": "定跡ノートに保存しました",
+      "error": "ノートの清書に失敗しました"
     }
   },
   "rulebook": {
