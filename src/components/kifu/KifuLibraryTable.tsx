@@ -294,6 +294,11 @@ export const KifuLibraryTable: React.FC<KifuLibraryTableProps> = ({
                     ) : (
                       <div className="flex items-center gap-1.5 group">
                         <div className="truncate max-w-xs">{g.title}</div>
+                        {g.aiMatchMeta?.sparringProfileName && (
+                          <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 font-semibold text-[10px] shrink-0">
+                            🤖 {g.aiMatchMeta.sparringProfileName}
+                          </span>
+                        )}
                         {onUpdateTitle && (
                           <button
                             type="button"

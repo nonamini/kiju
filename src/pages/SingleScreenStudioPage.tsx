@@ -6848,10 +6848,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               onClick={handleEditMarginClick}
               className={`flex flex-col items-center ${isCompactLayout ? 'gap-0.5' : 'gap-1 sm:gap-1.5'} ${
                 isZenMode
-                  ? 'h-[96vh] w-[min(calc(100vw-16px),86vh)] lg:w-[min(calc(100vw-160px),86vh)] max-w-[min(calc(100vw-16px),86vh)] lg:max-w-[min(calc(100vw-160px),86vh)] justify-center lg:justify-between'
+                  ? 'h-[96vh] w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] max-w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:max-w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] justify-center lg:justify-between'
                   : isEmbeddedPane
                     ? 'w-full max-w-[min(480px,calc((100vh-320px)*0.92))] h-full justify-center'
-                    : 'w-full md:max-w-[540px] h-full justify-start lg:justify-between'
+                    : 'w-full md:max-w-[min(640px,calc((100vh-195px)*0.92))] h-full justify-start lg:justify-between'
               }`}
             >
               {!isZenMode &&
