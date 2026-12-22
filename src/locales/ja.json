@@ -1838,7 +1838,8 @@
     },
     "kifu": {
       "toast_overwrite_success": "既存の棋譜を上書き保存しました！",
-      "toast_save_success": "新しい棋譜としてライブラリに保存しました！"
+      "toast_save_success": "新しい棋譜としてライブラリに保存しました！",
+      "remember_import_meta": "前回のフォルダ・区分・タグを引き継ぐ"
     },
     "analysis": {
       "axis_plus_1500": "+1500 先手",

@@ -1838,7 +1838,8 @@
     },
     "kifu": {
       "toast_overwrite_success": "Overwrote existing game record!",
-      "toast_save_success": "Saved as a new game record in the library!"
+      "toast_save_success": "Saved as a new game record in the library!",
+      "remember_import_meta": "Remember last folder, category, and tags"
     },
     "analysis": {
       "axis_plus_1500": "+1500 Sente",
