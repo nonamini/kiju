@@ -1092,6 +1092,41 @@ export const KifuLibraryPage: React.FC = () => {
       onClear: () => updateFilter({ winner: 'all' }),
     });
   }
+  if (typeof filter.minPlies === 'number' && Number.isFinite(filter.minPlies)) {
+    activeChips.push({
+      key: 'minPlies',
+      label: `${t('library_page.filter_min_plies')}: ${filter.minPlies}`,
+      onClear: () => updateFilter({ minPlies: undefined }),
+    });
+  }
+  if (typeof filter.maxPlies === 'number' && Number.isFinite(filter.maxPlies)) {
+    activeChips.push({
+      key: 'maxPlies',
+      label: `${t('library_page.filter_max_plies')}: ${filter.maxPlies}`,
+      onClear: () => updateFilter({ maxPlies: undefined }),
+    });
+  }
+  if (filter.playerWin?.trim()) {
+    activeChips.push({
+      key: 'playerWin',
+      label: `${t('library_page.filter_player_win')}: ${filter.playerWin.trim()}`,
+      onClear: () => updateFilter({ playerWin: undefined }),
+    });
+  }
+  if (filter.playerLoss?.trim()) {
+    activeChips.push({
+      key: 'playerLoss',
+      label: `${t('library_page.filter_player_loss')}: ${filter.playerLoss.trim()}`,
+      onClear: () => updateFilter({ playerLoss: undefined }),
+    });
+  }
+  if (filter.openingQuery?.trim()) {
+    activeChips.push({
+      key: 'openingQuery',
+      label: `${t('library_page.filter_opening_query')}: ${filter.openingQuery.trim()}`,
+      onClear: () => updateFilter({ openingQuery: undefined }),
+    });
+  }
   if (filter.openingId !== 'all') {
     const cat = OPENING_CATEGORIES.find((c) => c.id === filter.openingId);
     activeChips.push({
