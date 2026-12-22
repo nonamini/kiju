@@ -1,6 +1,8 @@
 import { KifuAnalysisStatus } from './kifuRecord';
 import { Color, MoveEvaluation, ShogiMove } from './shogi';
 
+import type { KifuAiMatchMeta } from './kifuRecord';
+
 export interface KifuTreeNode {
   id: string; // Unique node hash (e.g., SFEN + move)
   sfen: string; // Board position after this move
