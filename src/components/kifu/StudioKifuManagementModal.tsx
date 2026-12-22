@@ -31,6 +31,7 @@ import {
 import { CategorizedTagCombobox } from './CategorizedTagCombobox';
 import { computeTreeSyncDiff } from '../../utils/openingTreeIndex';
 import { filterTagGroupsByGameKind } from '../../types/tagRegistry';
+import { updateKifuRecord } from '../../utils/kifuRecordStorage';
 import { ShogiPlayerProfile } from '../../types/player';
 import {
   inferAutoKifuTags,
@@ -298,6 +299,38 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
   const [importSelectedTags, setImportSelectedTags] = useState<string[]>(['研究']);
   const [importSentePlayerId, setImportSentePlayerId] = useState<string | null>(null);
   const [importGotePlayerId, setImportGotePlayerId] = useState<string | null>(null);
+  const [importWinner, setImportWinner] = useState<'sente' | 'gote' | 'draw' | 'unknown'>('unknown');
+  const [importMatchDate, setImportMatchDate] = useState('');
+  const [importTournament, setImportTournament] = useState('');
+  const [importOpeningName, setImportOpeningName] = useState('');
+  const [importFolderPath, setImportFolderPath] = useState(() => {
+    try {
+      const raw = localStorage.getItem('joseki_tree_last_import_meta_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { folderPath?: string };
+        return parsed.folderPath || '';
+      }
+    } catch {
+      // ignore
+    }
+    return '';
+  });
+  const [importNotes, setImportNotes] = useState('');
+  const [rememberImportMeta, setRememberImportMeta] = useState(true);
+
+  const existingFolderPaths = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of loadKifuRecords()) {
+      if (r.deletedAt || !r.folderPath) continue;
+      const parts = r.folderPath.split('/').filter(Boolean);
+      let acc = '';
+      for (const part of parts) {
+        acc = acc ? `${acc}/${part}` : part;
+        set.add(acc);
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
+  }, [games]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bulkFileInputRef = useRef<HTMLInputElement>(null);
   const bulkDirInputRef = useRef<HTMLInputElement>(null);
@@ -512,8 +545,29 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
       );
       setImportGameKind(auto.gameKind);
       setImportSelectedTags(auto.tags);
+      setImportWinner(
+        importPlayer ? detectGameWinner(importPlayer.kifu, importText) : 'unknown'
+      );
+      setImportMatchDate((importMeta.date || '').replace(/\//g, '-').slice(0, 10));
+      setImportTournament(importMeta.tour || '');
+      setImportOpeningName(importMeta.opening || '');
+      if (rememberImportMeta) {
+        try {
+          const raw = localStorage.getItem('joseki_tree_last_import_meta_v1');
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              folderPath?: string;
+              gameKind?: KifuGameKind;
+              tags?: string[];
+            };
+            if (parsed.folderPath) setImportFolderPath(parsed.folderPath);
+          }
+        } catch {
+          // ignore
+        }
+      }
     }
-  }, [importText, importMeta, playerProfiles]);
+  }, [importText, importMeta, importPlayer, playerProfiles, rememberImportMeta]);
 
   // Handle Delete Game from library (request confirmation)
   const handleDeleteRequest = (game: SavedStudioGame, e: React.MouseEvent) => {
@@ -570,8 +624,31 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
   };
 
   // Commits an imported game: persist + cloud upload + open + optional analysis
-  const commitImportedGame = (newGame: SavedStudioGame) => {
+  const commitImportedGame = (
+    newGame: SavedStudioGame,
+    extraMeta?: { folderPath?: string; notes?: string }
+  ) => {
     saveStudioGame(newGame);
+    if (extraMeta && (extraMeta.folderPath || extraMeta.notes)) {
+      updateKifuRecord(newGame.id, {
+        ...(extraMeta.folderPath ? { folderPath: extraMeta.folderPath } : {}),
+        ...(extraMeta.notes ? { notes: extraMeta.notes } : {}),
+      });
+    }
+    if (rememberImportMeta) {
+      try {
+        localStorage.setItem(
+          'joseki_tree_last_import_meta_v1',
+          JSON.stringify({
+            folderPath: importFolderPath.trim(),
+            gameKind: importGameKind,
+            tags: importSelectedTags,
+          })
+        );
+      } catch {
+        // ignore
+      }
+    }
     trackEvent('kifu_import', { count: 1, method: 'single' });
     if (importWithAnalysis && importAnalysisTarget === 'cloud' && user?.uid) {
       void queueKifuRecordForCloudAnalysis(user.uid, newGame.id, {
@@ -668,7 +745,6 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
     const finalTotalPlies = stats ? Math.max(stats.longestStreamPlies, importMeta.totalPlies) : importMeta.totalPlies;
 
     const gameId = `studio-game-${Date.now()}`;
-    const detectedWinner = detectGameWinner(importPlayer.kifu, importText);
     const newGame: SavedStudioGame = {
       id: gameId,
       title: (importCustomTitle || importMeta.autoTitle).trim(),
@@ -676,12 +752,12 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
       goteName: finalGoteProf ? finalGoteProf.name : importMeta.gote,
       sentePlayerId: sId,
       gotePlayerId: gId,
-      winner: detectedWinner,
+      winner: importWinner,
       gameKind: importGameKind,
       openingId: 'imported',
-      openingName: importMeta.opening,
-      tournament: importMeta.tour,
-      matchDate: importMeta.date,
+      openingName: importOpeningName.trim() || importMeta.opening,
+      tournament: importTournament.trim(),
+      matchDate: importMatchDate.trim() || importMeta.date,
       totalPlies: finalTotalPlies,
       activeForkPointers: stats?.longestStreamForkPointers || [],
       forkCount: stats ? Math.max(0, stats.totalUniqueNodes - finalTotalPlies - 1) : 0,
@@ -701,7 +777,11 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
       setPendingDuplicateSave({ game: newGame, duplicates, kind: 'import' });
       return;
     }
-    commitImportedGame(newGame);
+    setImportNotes('');
+    commitImportedGame(newGame, {
+      folderPath: importFolderPath.trim() || undefined,
+      notes: importNotes.trim() || undefined,
+    });
   };
 
   // ---- Bulk import (#51/#52): multi-file & folder ingest for the Studio library ----
@@ -3140,6 +3220,102 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                       }}
                       placeholder={t('studio.kifu_mgmt.tag_combobox_placeholder', '保存タグを選択または新規追加...')}
                     />
+                  </div>
+
+                  {/* Additional Metadata Inputs (#273) */}
+                  <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2.5 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          {t('kifu_metadata.winner_label')}
+                        </label>
+                        <select
+                          value={importWinner}
+                          onChange={(e) =>
+                            setImportWinner(
+                              e.target.value as 'sente' | 'gote' | 'draw' | 'unknown'
+                            )
+                          }
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                        >
+                          <option value="sente">{t('kifu_metadata.winner_sente')}</option>
+                          <option value="gote">{t('kifu_metadata.winner_gote')}</option>
+                          <option value="draw">{t('kifu_metadata.winner_draw')}</option>
+                          <option value="unknown">{t('kifu_metadata.winner_unknown')}</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          {t('kifu_metadata.match_date_label')}
+                        </label>
+                        <input
+                          type="date"
+                          value={importMatchDate}
+                          onChange={(e) => setImportMatchDate(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          {t('kifu_metadata.tournament_label')}
+                        </label>
+                        <input
+                          type="text"
+                          value={importTournament}
+                          onChange={(e) => setImportTournament(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          {t('kifu_metadata.opening_label')}
+                        </label>
+                        <input
+                          type="text"
+                          value={importOpeningName}
+                          onChange={(e) => setImportOpeningName(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">
+                        {t('kifu_metadata.folder_path_label')}
+                      </label>
+                      <input
+                        type="text"
+                        list="import-folder-path-datalist"
+                        value={importFolderPath}
+                        onChange={(e) => setImportFolderPath(e.target.value)}
+                        placeholder={t('kifu_metadata.folder_path_placeholder')}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                      />
+                      <datalist id="import-folder-path-datalist">
+                        {existingFolderPaths.map((fp) => (
+                          <option key={fp} value={fp} />
+                        ))}
+                      </datalist>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">
+                        {t('kifu_metadata.notes_label')}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={importNotes}
+                        onChange={(e) => setImportNotes(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 resize-none"
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={rememberImportMeta}
+                        onChange={(e) => setRememberImportMeta(e.target.checked)}
+                        className="rounded border-slate-600 bg-slate-950 text-amber-500 focus:ring-amber-500"
+                      />
+                      <span>{t('studio.kifu.remember_import_meta')}</span>
+                    </label>
                   </div>
 
                   {/* Auto AI Analysis Toggle during Import */}
