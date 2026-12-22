@@ -57,6 +57,7 @@ import { StudioSaveKifuModal } from '../components/kifu/StudioSaveKifuModal';
 import { StudioTacticsLibraryModal } from '../components/tactics/StudioTacticsLibraryModal';
 import { createStudioGameFromTactic } from '../utils/tacticsJkfConverter';
 import { loadTacticsItems, saveTacticsItem } from '../utils/tacticsStorage';
+import { auth } from '../services/firebase';
 import { saveFreeBoardDiagram } from '../utils/freeBoardDiagramStorage';
 import { sfenToFreeBoardDiagramPatch } from '../utils/bodParser';
 import {
