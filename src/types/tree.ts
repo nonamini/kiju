@@ -50,6 +50,7 @@ export interface IngestedGame {
   isAnalyzed: boolean; // Whether engine analysis has been run
   analysisStatus?: KifuAnalysisStatus;
   analysisEngineId?: string;
+  aiMatchMeta?: KifuAiMatchMeta;
   createdAt: string;
   updatedAt: string;
 }
