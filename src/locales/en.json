@@ -3572,6 +3572,8 @@
     "cat_export": "Export & Copy",
     "cat_nav": "Navigate & Guide",
     "action_tactic_clip": "Extract Joseki",
+    "action_quick_tactic_note": "New Tactic Note from Position",
+    "quick_tactic_note_diagram_caption": "Position at ply {{ply}}",
     "action_view_tier": "View Mode ({{mode}})",
     "tactic_clip_bar_label": "Joseki Clip",
     "tactic_clip_close": "Close",

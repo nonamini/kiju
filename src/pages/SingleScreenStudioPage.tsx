@@ -56,7 +56,15 @@ import { StudioSaveTacticModal } from '../components/kifu/StudioSaveTacticModal'
 import { StudioSaveKifuModal } from '../components/kifu/StudioSaveKifuModal';
 import { StudioTacticsLibraryModal } from '../components/tactics/StudioTacticsLibraryModal';
 import { createStudioGameFromTactic } from '../utils/tacticsJkfConverter';
-import { loadTacticsItems } from '../utils/tacticsStorage';
+import { loadTacticsItems, saveTacticsItem } from '../utils/tacticsStorage';
+import { saveFreeBoardDiagram } from '../utils/freeBoardDiagramStorage';
+import { sfenToFreeBoardDiagramPatch } from '../utils/bodParser';
+import {
+  uploadFreeBoardDiagramToFirestore,
+  uploadTacticToFirestore,
+} from '../services/firestoreKifuSync';
+import type { FreeBoardDiagram } from '../types/freeBoardDiagram';
+import type { TacticsNoteItem } from '../types/tacticsNote';
 import { extractUsiMovesFromJkf } from '../utils/kifuShareLink';
 import {
   collectResearchMoveSources,
@@ -5945,6 +5953,58 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     );
   }
 
+  const handleCreateQuickTacticNoteFromPosition = () => {
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const currentSfen = player.shogi.toSFENString();
+    const patch = sfenToFreeBoardDiagramPatch(currentSfen);
+    const caption = t('studio_menu.quick_tactic_note_diagram_caption', {
+      ply: currentPly,
+    });
+    const diagram: FreeBoardDiagram = {
+      id: `diag_${now}`,
+      title: caption,
+      description: '',
+      cols: patch.cols,
+      rows: patch.rows,
+      showCoords: true,
+      startFile: patch.startFile,
+      startRank: patch.startRank,
+      pieces: patch.pieces,
+      highlights: [],
+      markers: [],
+      arrows: [],
+      tags: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    saveFreeBoardDiagram(diagram);
+    const newItem: TacticsNoteItem = {
+      id: `tactic_${now}`,
+      category: 'custom',
+      title: t('tactics.untitled_note_title'),
+      tag: t('tactics.save_modal.default_custom_tag'),
+      summary: '',
+      freeBlocks: [
+        {
+          id: `blk_${now}`,
+          type: 'diagram',
+          diagramId: diagram.id,
+          caption,
+        },
+      ],
+      isCustom: true,
+      updatedAt: nowIso,
+    };
+    saveTacticsItem(newItem);
+    const uid = auth?.currentUser?.uid;
+    if (uid) {
+      void uploadFreeBoardDiagramToFirestore(uid, diagram);
+      void uploadTacticToFirestore(uid, newItem);
+    }
+    navigate(`/tactics/${newItem.id}?new=1`);
+  };
+
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden font-sans relative">
       {/* Toast Notification for Suspended Game */}
@@ -6156,6 +6216,13 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                           setIsTacticClipBarOpen(true);
                         }
                       },
+                    },
+                    {
+                      id: 'quick_tactic_note',
+                      icon: '📝',
+                      label: t('studio_menu.action_quick_tactic_note'),
+                      tooltip: t('studio_menu.action_quick_tactic_note'),
+                      onClick: handleCreateQuickTacticNoteFromPosition,
                     },
                   ],
                 },
