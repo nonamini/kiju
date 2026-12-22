@@ -94,17 +94,7 @@ export function getFilterRuleFieldLabel(
 }
 
 function getEnumFieldOptions(
-  field: Exclude<
-    FilterRuleField,
-    | 'tag'
-    | 'dateFrom'
-    | 'dateTo'
-    | 'minPlies'
-    | 'maxPlies'
-    | 'playerWin'
-    | 'playerLoss'
-    | 'openingQuery'
-  >,
+  field: FilterRuleField,
   t: TFunction
 ): FieldOption[] {
   switch (field) {
@@ -149,6 +139,8 @@ function getEnumFieldOptions(
         { value: 'joseki', label: t('library_page.game_kind_joseki') },
         { value: 'other', label: t('library_page.game_kind_other') },
       ];
+    default:
+      return [];
   }
 }
 

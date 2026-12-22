@@ -9,7 +9,7 @@ function makeRecord(overrides: Partial<KifuRecord>): KifuRecord {
   return {
     id: 'rec-1',
     schemaVersion: 1,
-    source: 'kif_import',
+    source: 'import',
     gameKind: 'pro',
     title: 'Sample Game',
     senteName: '羽生善治',
@@ -20,7 +20,6 @@ function makeRecord(overrides: Partial<KifuRecord>): KifuRecord {
     tags: [],
     jkfJson: '{}',
     analysisStatus: 'unanalyzed',
-    reviewStatus: 'unreviewed',
     includedInTree: true,
     isFavorite: false,
     createdAt: '2026-12-01T00:00:00.000Z',
