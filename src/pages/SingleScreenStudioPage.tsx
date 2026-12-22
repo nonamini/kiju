@@ -73,6 +73,9 @@ import {
   StudioMatchOutcome,
 } from '../components/kifu/StudioMatchResultModal';
 import { KifuShareModal } from '../components/kifu/KifuShareModal';
+import { StudyNotesEditorAiModal } from '../components/studio/modals/StudyNotesEditorAiModal';
+import { extractStudyNoteMaterials } from '../utils/studyNotesEditorAi';
+import { isByokLlmConfigured } from '../services/byokLlmClient';
 import { buildSharePayloadFromJkf } from '../utils/kifuShareLink';
 import { P2pConnectedSession, P2pMatchModal } from '../components/sparring/P2pMatchModal';
 import { P2pMatchMessage } from '../utils/p2pMatchEngine';
@@ -333,6 +336,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const { t } = useTranslation();
   const { settings, updateSettings, openSettings } = useSettings();
   const [isBlindfoldPeeking, setIsBlindfoldPeeking] = useState(false);
+  const [isEditorAiModalOpen, setIsEditorAiModalOpen] = useState(false);
   const blindfoldPeekTimerRef = useRef<number | null>(null);
   const blindfoldLevel: BlindfoldLevel = settings.blindfoldLevel ?? 0;
 
@@ -6119,6 +6123,16 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       disabled: (player.kifu.moves?.length ?? 0) <= 1,
                       onClick: () => setIsShareKifuModalOpen(true),
                     },
+                    ...(isByokLlmConfigured()
+                      ? [
+                          {
+                            id: 'editor_ai',
+                            icon: '✍️',
+                            label: t('studio.editor_ai.menu_label'),
+                            onClick: () => setIsEditorAiModalOpen(true),
+                          },
+                        ]
+                      : []),
                     {
                       id: 'tactics',
                       icon: '📁',
@@ -9749,6 +9763,22 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         isOpen={isRulebookModalOpen}
         onClose={() => setIsRulebookModalOpen(false)}
         initialTopic={rulebookInitialTab}
+      />
+
+      {/* Personal Editor AI Modal (#246) */}
+      <StudyNotesEditorAiModal
+        isOpen={isEditorAiModalOpen}
+        onClose={() => setIsEditorAiModalOpen(false)}
+        gameTitle={activeGameTitle || `${senteName} vs ${goteName}`}
+        materials={
+          isEditorAiModalOpen
+            ? extractStudyNoteMaterials(
+                player.kifu.moves,
+                (p) => player.getReadableKifu(p) || `${p}手目`,
+                Object.fromEntries(evalHistory)
+              )
+            : []
+        }
       />
 
       {/* Serverless QR Code & Link Kifu Share Modal (#32) */}
