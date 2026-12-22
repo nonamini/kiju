@@ -3157,6 +3157,19 @@
     "mainline_modified_warning_desc": "To protect the original match record (used for player stats and opening trees), saving as a new study copy is recommended.",
     "overwrite_protected_confirm": "[Warning] The original main line of \"{{title}}\" has been modified.\nOverwriting it will lose the original match moves and may affect player stats and opening trees.\nAre you sure you want to overwrite?"
   },
+  "kifu_metadata": {
+    "winner_label": "Winner",
+    "winner_sente": "Sente Win",
+    "winner_gote": "Gote Win",
+    "winner_draw": "Draw",
+    "winner_unknown": "Unknown",
+    "match_date_label": "Match Date",
+    "tournament_label": "Tournament / Event",
+    "opening_label": "Opening",
+    "folder_path_label": "Virtual Folder Path",
+    "folder_path_placeholder": "e.g. Research/Kakugawari/Koshikakegin",
+    "notes_label": "Notes"
+  },
   "diagram_editor": {
     "vision_ocr_btn": "Image OCR",
     "vision_ocr_loading": "Reading...",
