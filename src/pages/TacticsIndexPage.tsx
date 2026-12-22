@@ -21,7 +21,7 @@ import {
 } from '../components/studio/StudioQuickAccessMenu';
 import { usePageQuickPins } from '../hooks/usePageQuickPins';
 import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
-import { TacticsCategory, TacticsNoteItem } from '../types/tacticsNote';
+import { TacticsNoteItem } from '../types/tacticsNote';
 import {
   loadTacticsItems,
   saveTacticsItem,
@@ -41,7 +41,6 @@ import { TacticsIndexCard } from '../components/tactics/TacticsIndexCard';
 import { TacticsSnippetImportModal } from '../components/tactics/TacticsSnippetImportModal';
 import { TacticsShareModal } from '../components/tactics/TacticsShareModal';
 import {
-  DEFAULT_TACTICS_HIERARCHY_GROUPS,
   groupTacticsByHierarchy,
 } from '../utils/tacticsHierarchyAndLinks';
 
@@ -84,13 +83,6 @@ export const TacticsIndexPage: React.FC = () => {
   const activeUid = user?.uid ?? auth?.currentUser?.uid;
   const [activeTab, setActiveTab] = useState<TacticsTab>('all');
   const [tacticsList, setTacticsList] = useState<TacticsNoteItem[]>(() => loadTacticsItems());
-  const [isNewNoteModalOpen, setIsNewNoteModalOpen] = useState(false);
-  const [newNoteTitle, setNewNoteTitle] = useState('');
-  const [newNoteCategory, setNewNoteCategory] = useState<TacticsCategory>('custom');
-  const [newNoteHierarchyGroup, setNewNoteHierarchyGroup] = useState('');
-  const [newNoteTag, setNewNoteTag] = useState('');
-  const [newNoteSummary, setNewNoteSummary] = useState('');
-  const [newNoteError, setNewNoteError] = useState<string | null>(null);
   const [isGroupedView, setIsGroupedView] = useState(true);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
   const [isSnippetModalOpen, setIsSnippetModalOpen] = useState(false);
@@ -198,33 +190,15 @@ export const TacticsIndexPage: React.FC = () => {
     navigate('/studio');
   };
 
-  const handleOpenNewNoteModal = () => {
-    setNewNoteTitle('');
-    setNewNoteCategory(
-      activeTab === 'castles' || activeTab === 'attacks' ? activeTab : 'custom'
-    );
-    setNewNoteHierarchyGroup('');
-    setNewNoteTag('');
-    setNewNoteSummary('');
-    setNewNoteError(null);
-    setIsNewNoteModalOpen(true);
-  };
-
-  const handleCreateBlankNote = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedTitle = newNoteTitle.trim();
-    if (!trimmedTitle) {
-      setNewNoteError(t('tactics.title_required'));
-      return;
-    }
+  const handleCreateDirectNote = () => {
     const nowIso = new Date().toISOString();
     const newItem: TacticsNoteItem = {
       id: `tactic_${Date.now()}`,
-      category: newNoteCategory,
-      hierarchyGroup: newNoteHierarchyGroup.trim() || undefined,
-      title: trimmedTitle,
-      tag: newNoteTag.trim() || t('tactics.save_modal.default_custom_tag'),
-      summary: newNoteSummary.trim(),
+      category:
+        activeTab === 'castles' || activeTab === 'attacks' ? activeTab : 'custom',
+      title: t('tactics.untitled_note_title'),
+      tag: t('tactics.save_modal.default_custom_tag'),
+      summary: '',
       freeBlocks: [],
       isCustom: true,
       updatedAt: nowIso,
@@ -234,8 +208,7 @@ export const TacticsIndexPage: React.FC = () => {
     if (activeUid) {
       void uploadTacticToFirestore(activeUid, newItem);
     }
-    setIsNewNoteModalOpen(false);
-    navigate(`/tactics/${newItem.id}`);
+    navigate(`/tactics/${newItem.id}?new=1`);
   };
 
   return (
@@ -259,7 +232,7 @@ export const TacticsIndexPage: React.FC = () => {
                   id: 'new_note',
                   icon: '＋',
                   label: t('tactics.btn_new_note'),
-                  onClick: handleOpenNewNoteModal,
+                  onClick: handleCreateDirectNote,
                 },
                 {
                   id: 'snippet',
@@ -427,7 +400,7 @@ export const TacticsIndexPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
-                onClick={handleOpenNewNoteModal}
+                onClick={handleCreateDirectNote}
                 className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold transition inline-flex items-center gap-1"
               >
                 ＋ {t('tactics.btn_new_note')}
@@ -491,136 +464,6 @@ export const TacticsIndexPage: React.FC = () => {
           </div>
         )}
       </main>
-
-      {/* New Blank Tactics Note Modal */}
-      {isNewNoteModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <form
-            onSubmit={handleCreateBlankNote}
-            className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 text-xs text-slate-100"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-amber-300 text-sm">
-                📝 {t('tactics.new_note_modal_title')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsNewNoteModalOpen(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1">
-                  {t('tactics.new_note_title_label')}
-                </label>
-                <input
-                  type="text"
-                  value={newNoteTitle}
-                  onChange={(e) => {
-                    setNewNoteTitle(e.target.value);
-                    if (newNoteError) setNewNoteError(null);
-                  }}
-                  placeholder={t('tactics.new_note_title_placeholder')}
-                  autoFocus
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">
-                    {t('tactics.new_note_category_label')}
-                  </label>
-                  <select
-                    value={newNoteCategory}
-                    onChange={(e) =>
-                      setNewNoteCategory(e.target.value as TacticsCategory)
-                    }
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                  >
-                    <option value="custom">{t('tactics.category_custom')}</option>
-                    <option value="castles">{t('tactics.category_castles')}</option>
-                    <option value="attacks">{t('tactics.category_attacks')}</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">
-                    {t('tactics.new_note_tag_label')}
-                  </label>
-                  <input
-                    type="text"
-                    value={newNoteTag}
-                    onChange={(e) => setNewNoteTag(e.target.value)}
-                    placeholder={t('tactics.new_note_tag_placeholder')}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1">
-                  {t('tactics.hierarchy_group_label')}
-                </label>
-                <input
-                  type="text"
-                  list="tactics-hierarchy-datalist"
-                  value={newNoteHierarchyGroup}
-                  onChange={(e) => setNewNoteHierarchyGroup(e.target.value)}
-                  placeholder={t('tactics.hierarchy_group_placeholder')}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                />
-                <datalist id="tactics-hierarchy-datalist">
-                  {DEFAULT_TACTICS_HIERARCHY_GROUPS.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1">
-                  {t('tactics.new_note_summary_label')}
-                </label>
-                <textarea
-                  rows={3}
-                  value={newNoteSummary}
-                  onChange={(e) => setNewNoteSummary(e.target.value)}
-                  placeholder={t('tactics.new_note_summary_placeholder')}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500 resize-none"
-                />
-              </div>
-
-              {newNoteError && (
-                <p className="text-rose-400 font-semibold">{newNoteError}</p>
-              )}
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setIsNewNoteModalOpen(false)}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold shadow"
-              >
-                {t('tactics.new_note_create_btn')}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
 
       {/* Snippet / Direct KIF Input Modal */}
       <TacticsSnippetImportModal
