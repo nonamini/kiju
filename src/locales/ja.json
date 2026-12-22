@@ -1995,6 +1995,7 @@
     "mode_view_locked": "閲覧中 (ロック)",
     "mode_editing": "編集中 (クリックでロック)",
     "btn_new_note": "新規ノート作成",
+    "untitled_note_title": "無題のノート",
     "new_note_modal_title": "新規研究ノートの作成",
     "new_note_title_label": "ノートタイトル *",
     "new_note_title_placeholder": "例: 相掛かりの急所 / 基本手筋メモ",

@@ -84,13 +84,6 @@ export const TacticsIndexPage: React.FC = () => {
   const activeUid = user?.uid ?? auth?.currentUser?.uid;
   const [activeTab, setActiveTab] = useState<TacticsTab>('all');
   const [tacticsList, setTacticsList] = useState<TacticsNoteItem[]>(() => loadTacticsItems());
-  const [isNewNoteModalOpen, setIsNewNoteModalOpen] = useState(false);
-  const [newNoteTitle, setNewNoteTitle] = useState('');
-  const [newNoteCategory, setNewNoteCategory] = useState<TacticsCategory>('custom');
-  const [newNoteHierarchyGroup, setNewNoteHierarchyGroup] = useState('');
-  const [newNoteTag, setNewNoteTag] = useState('');
-  const [newNoteSummary, setNewNoteSummary] = useState('');
-  const [newNoteError, setNewNoteError] = useState<string | null>(null);
   const [isGroupedView, setIsGroupedView] = useState(true);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
   const [isSnippetModalOpen, setIsSnippetModalOpen] = useState(false);
@@ -198,33 +191,15 @@ export const TacticsIndexPage: React.FC = () => {
     navigate('/studio');
   };
 
-  const handleOpenNewNoteModal = () => {
-    setNewNoteTitle('');
-    setNewNoteCategory(
-      activeTab === 'castles' || activeTab === 'attacks' ? activeTab : 'custom'
-    );
-    setNewNoteHierarchyGroup('');
-    setNewNoteTag('');
-    setNewNoteSummary('');
-    setNewNoteError(null);
-    setIsNewNoteModalOpen(true);
-  };
-
-  const handleCreateBlankNote = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedTitle = newNoteTitle.trim();
-    if (!trimmedTitle) {
-      setNewNoteError(t('tactics.title_required'));
-      return;
-    }
+  const handleCreateDirectNote = () => {
     const nowIso = new Date().toISOString();
     const newItem: TacticsNoteItem = {
       id: `tactic_${Date.now()}`,
-      category: newNoteCategory,
-      hierarchyGroup: newNoteHierarchyGroup.trim() || undefined,
-      title: trimmedTitle,
-      tag: newNoteTag.trim() || t('tactics.save_modal.default_custom_tag'),
-      summary: newNoteSummary.trim(),
+      category:
+        activeTab === 'castles' || activeTab === 'attacks' ? activeTab : 'custom',
+      title: t('tactics.untitled_note_title'),
+      tag: t('tactics.save_modal.default_custom_tag'),
+      summary: '',
       freeBlocks: [],
       isCustom: true,
       updatedAt: nowIso,
@@ -234,8 +209,7 @@ export const TacticsIndexPage: React.FC = () => {
     if (activeUid) {
       void uploadTacticToFirestore(activeUid, newItem);
     }
-    setIsNewNoteModalOpen(false);
-    navigate(`/tactics/${newItem.id}`);
+    navigate(`/tactics/${newItem.id}?new=1`);
   };
 
   return (
@@ -259,7 +233,7 @@ export const TacticsIndexPage: React.FC = () => {
                   id: 'new_note',
                   icon: '＋',
                   label: t('tactics.btn_new_note'),
-                  onClick: handleOpenNewNoteModal,
+                  onClick: handleCreateDirectNote,
                 },
                 {
                   id: 'snippet',
@@ -427,7 +401,7 @@ export const TacticsIndexPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
-                onClick={handleOpenNewNoteModal}
+                onClick={handleCreateDirectNote}
                 className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold transition inline-flex items-center gap-1"
               >
                 ＋ {t('tactics.btn_new_note')}
@@ -492,8 +466,8 @@ export const TacticsIndexPage: React.FC = () => {
         )}
       </main>
 
-      {/* New Blank Tactics Note Modal */}
-      {isNewNoteModalOpen && (
+      {/* New Blank Tactics Note Modal (removed in #274) */}
+      {false && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"

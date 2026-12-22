@@ -1995,6 +1995,7 @@
     "mode_view_locked": "View Mode (Locked)",
     "mode_editing": "Editing (Click to Lock)",
     "btn_new_note": "New Blank Note",
+    "untitled_note_title": "Untitled Note",
     "new_note_modal_title": "Create New Study Note",
     "new_note_title_label": "Note Title *",
     "new_note_title_placeholder": "e.g. Aigakari Key Ideas / Tesuji Notes",

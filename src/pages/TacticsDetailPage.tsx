@@ -13,12 +13,13 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../hooks/useSmartBack';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { TacticsNoteBlock, TacticsNoteItem } from '../types/tacticsNote';
 import {
+  deleteTacticsItem,
   getTacticsItemById,
   saveTacticsItem,
   updateTacticsMoveComment,
@@ -26,6 +27,7 @@ import {
 import { auth } from '../services/firebase';
 import { useAuth } from '../hooks/useAuth';
 import {
+  deleteTacticFromFirestore,
   syncTacticsWithCloud,
   uploadTacticToFirestore,
 } from '../services/firestoreKifuSync';
@@ -50,11 +52,15 @@ export const TacticsDetailPage: React.FC = () => {
   const { user } = useAuth();
   const activeUid = user?.uid ?? auth?.currentUser?.uid;
 
+  const [searchParams] = useSearchParams();
+  const isNewDraftParam = searchParams.get('new') === '1';
   const [item, setItem] = useState<TacticsNoteItem | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [isEditingMeta, setIsEditingMeta] = useState(false);
   const initializedIdRef = useRef<string | null>(null);
+  const wasNewDraftRef = useRef<boolean>(false);
+  const latestItemRef = useRef<TacticsNoteItem | null>(null);
 
   // Editable metadata state
   const [editTitle, setEditTitle] = useState('');
@@ -67,6 +73,30 @@ export const TacticsDetailPage: React.FC = () => {
   const [linkedTargetSfen, setLinkedTargetSfen] = useState<string | null>(null);
   const [linkedMatches, setLinkedMatches] = useState<SfenReverseMatch[]>([]);
   const [isLoadingLinked, setIsLoadingLinked] = useState<boolean>(false);
+
+  useEffect(() => {
+    latestItemRef.current = item;
+  }, [item]);
+
+  useEffect(() => {
+    return () => {
+      const latest = latestItemRef.current;
+      if (!wasNewDraftRef.current || !latest) return;
+      const isUntouched =
+        latest.title === t('tactics.untitled_note_title') &&
+        !latest.summary.trim() &&
+        !latest.pros?.trim() &&
+        !latest.cons?.trim() &&
+        resolveInitialTacticsBlocks(latest).length === 0;
+      if (isUntouched) {
+        deleteTacticsItem(latest.id);
+        const uid = auth?.currentUser?.uid;
+        if (uid) {
+          void deleteTacticFromFirestore(uid, latest.id);
+        }
+      }
+    };
+  }, [t]);
 
   useEffect(() => {
     if (!id) return;
@@ -92,6 +122,7 @@ export const TacticsDetailPage: React.FC = () => {
           }
         }
         setItem(found);
+        latestItemRef.current = found;
         setEditTitle(found.title);
         setEditHierarchyGroup(found.hierarchyGroup || '');
         setEditSummary(found.summary);
@@ -104,8 +135,14 @@ export const TacticsDetailPage: React.FC = () => {
             !found.summary.trim() &&
             !found.pros?.trim() &&
             !found.cons?.trim();
-          setIsEditMode(isBlankNote);
-          setIsEditingMeta(false);
+          if (isNewDraftParam) {
+            wasNewDraftRef.current = true;
+            setIsEditMode(true);
+            setIsEditingMeta(true);
+          } else {
+            setIsEditMode(isBlankNote);
+            setIsEditingMeta(false);
+          }
         }
       }
     };
@@ -347,6 +384,7 @@ export const TacticsDetailPage: React.FC = () => {
                     type="text"
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
+                    autoFocus
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-slate-100"
                   />
                 </div>
