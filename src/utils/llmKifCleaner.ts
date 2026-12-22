@@ -84,8 +84,10 @@ export function tryDeterministicCleanseToKi2(rawText: string): {
 } | null {
   const lines = rawText.split(/\r?\n/);
   const moveByPly = new Map<number, string>();
+  const commentsByPly = new Map<number, string[]>();
   let senteName = '';
   let goteName = '';
+  let lastPly: number | null = null;
 
   for (const line of lines) {
     if (!senteName) {
@@ -98,25 +100,54 @@ export function tryDeterministicCleanseToKi2(rawText: string): {
     }
 
     const mm = line.match(/^\s*(\d+)\s*手(.*)$/);
-    if (!mm || !mm[1] || !mm[2]) continue;
-    const ply = Number(mm[1]);
-    // Strip `▲勝N手` / `△勝N手` win-mate badges before matching the actual move
-    const rest = mm[2].replace(/[▲△▽☗☖]勝\d+手/g, ' ');
-    const mvMatch = rest.match(/([▲△▽☗☖][^\s　]+)/);
-    if (mvMatch && mvMatch[1] && !moveByPly.has(ply)) {
-      moveByPly.set(ply, mvMatch[1]);
+    if (mm && mm[1] && mm[2]) {
+      const ply = Number(mm[1]);
+      const rest = mm[2].replace(/[▲△▽☗☖]勝\d+手/g, ' ');
+      const mvMatch = rest.match(/([▲△▽☗☖][^\s　]+)/);
+      if (mvMatch && mvMatch[1] && !moveByPly.has(ply)) {
+        moveByPly.set(ply, mvMatch[1]);
+      }
+      lastPly = ply;
+      continue;
+    }
+
+    const trimmedLine = line.trim();
+    if (!trimmedLine || line.includes('後手△') || line.includes('先手▲')) {
+      lastPly = null;
+      continue;
+    }
+
+    if (
+      lastPly !== null &&
+      /^[ 　]+/.test(line) &&
+      !trimmedLine.includes('▶PR◀') &&
+      !/^ー+/.test(trimmedLine)
+    ) {
+      const existing = commentsByPly.get(lastPly) ?? [];
+      existing.push(trimmedLine);
+      commentsByPly.set(lastPly, existing);
     }
   }
 
   if (moveByPly.size < 4) return null;
 
   const sortedPlies = [...moveByPly.keys()].sort((a, b) => a - b);
-  const movesStr = sortedPlies.map((p) => moveByPly.get(p)!).join(' ');
+  const moveLines: string[] = [];
+  for (const p of sortedPlies) {
+    moveLines.push(moveByPly.get(p)!);
+    const cmts = commentsByPly.get(p);
+    if (cmts && cmts.length > 0) {
+      for (const c of cmts) {
+        moveLines.push(`*${c}`);
+      }
+    }
+  }
+
   const headers = ['手合割：平手'];
   if (senteName) headers.push(`先手：${senteName}`);
   if (goteName) headers.push(`後手：${goteName}`);
 
-  const kifText = normalizeKi2Text([...headers, movesStr].join('\n'));
+  const kifText = normalizeKi2Text([...headers, ...moveLines].join('\n'));
   const validation = validateKifMoves(kifText);
   return { kifText, validation };
 }

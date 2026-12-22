@@ -74,6 +74,7 @@ describe('llmKifCleaner', () => {
     const broadcast = [
       '後手△羽生九段　先手▲深浦九段',
       '4手　51%　△32金 0:01',
+      '　相雁木',
       '3手　51%　▲76歩',
       '2手　51%　△84歩',
       '1手　51%　▲26歩',
@@ -84,5 +85,6 @@ describe('llmKifCleaner', () => {
     expect(res?.validation.validMoveCount).toBe(4);
     expect(res?.kifText).toContain('先手：深浦九段');
     expect(res?.kifText).toContain('後手：羽生九段');
+    expect(res?.kifText).toContain('*相雁木');
   });
 });
