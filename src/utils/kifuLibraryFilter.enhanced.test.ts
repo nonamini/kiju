@@ -16,6 +16,7 @@ function makeRecord(overrides: Partial<KifuRecord>): KifuRecord {
     goteName: '深浦康市',
     winner: 'sente',
     totalPlies: 100,
+    openingId: 'gangi',
     openingName: '相雁木',
     tags: [],
     jkfJson: '{}',
