@@ -17,7 +17,19 @@ describe('llmKifCleaner', () => {
     expect(res.validMoveCount).toBe(3);
   });
 
-  it('locates errorPly and provides partialValidKif on illegal move', () => {
+  it('validates a legal KI2 sequence without source coordinates', () => {
+    const ki2 = [
+      '手合割：平手',
+      '先手：深浦九段',
+      '後手：羽生九段',
+      '▲２六歩 △８四歩 ▲７六歩 △３二金',
+    ].join('\n');
+    const res = validateKifMoves(ki2);
+    expect(res.isValid).toBe(true);
+    expect(res.validMoveCount).toBe(4);
+  });
+
+  it('locates errorPly and provides partialValidKif on illegal KIF move', () => {
     const kif = [
       '手合割：平手',
       '手数----指手---------消費時間--',
@@ -30,6 +42,16 @@ describe('llmKifCleaner', () => {
     expect(res.validMoveCount).toBe(2);
     expect(res.errorPly).toBe(3);
     expect(res.partialValidKif).toContain('2 ３四歩(33)');
-    expect(res.partialValidKif).not.toContain('9九玉');
+    expect(res.partialValidKif).not.toContain('９九玉');
+  });
+
+  it('locates errorPly and provides partialValidKif on illegal KI2 move', () => {
+    const ki2 = '手合割：平手\n▲２六歩 △８四歩 ▲９九玉';
+    const res = validateKifMoves(ki2);
+    expect(res.isValid).toBe(false);
+    expect(res.validMoveCount).toBe(2);
+    expect(res.errorPly).toBe(3);
+    expect(res.partialValidKif).toContain('▲２六歩 △８四歩');
+    expect(res.partialValidKif).not.toContain('▲９九玉');
   });
 });
