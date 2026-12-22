@@ -83,6 +83,21 @@ export function validateAndNormalizeFilterPatch(
   if (typeof obj.favoriteOnly === 'boolean') {
     patch.favoriteOnly = obj.favoriteOnly;
   }
+  if (typeof obj.minPlies === 'number' && Number.isFinite(obj.minPlies) && obj.minPlies >= 0) {
+    patch.minPlies = Math.floor(obj.minPlies);
+  }
+  if (typeof obj.maxPlies === 'number' && Number.isFinite(obj.maxPlies) && obj.maxPlies >= 0) {
+    patch.maxPlies = Math.floor(obj.maxPlies);
+  }
+  if (typeof obj.playerWin === 'string' && obj.playerWin.trim()) {
+    patch.playerWin = obj.playerWin.trim().slice(0, 80);
+  }
+  if (typeof obj.playerLoss === 'string' && obj.playerLoss.trim()) {
+    patch.playerLoss = obj.playerLoss.trim().slice(0, 80);
+  }
+  if (typeof obj.openingQuery === 'string' && obj.openingQuery.trim()) {
+    patch.openingQuery = obj.openingQuery.trim().slice(0, 80);
+  }
 
   return patch;
 }
@@ -101,6 +116,11 @@ export async function buildFilterFromNaturalLanguage(
     '- analysisStatus: "all" | "analyzed" | "unanalyzed"',
     '- dateFrom: "YYYY-MM-DD"',
     '- dateTo: "YYYY-MM-DD"',
+    '- minPlies: number (minimum total plies)',
+    '- maxPlies: number (maximum total plies)',
+    '- playerWin: string (name of winning player)',
+    '- playerLoss: string (name of losing player)',
+    '- openingQuery: string (opening name keyword)',
     '- favoriteOnly: boolean',
     'Return ONLY valid JSON.',
   ].join('\n');

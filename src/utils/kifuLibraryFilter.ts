@@ -33,7 +33,12 @@ export type FilterRuleField =
   | 'source'
   | 'gameKind'
   | 'dateFrom'
-  | 'dateTo';
+  | 'dateTo'
+  | 'minPlies'
+  | 'maxPlies'
+  | 'playerWin'
+  | 'playerLoss'
+  | 'openingQuery';
 
 export type FilterRuleOperator = 'in' | 'not_in' | 'all';
 export type FilterRuleCombinator = 'and' | 'or';
@@ -51,6 +56,11 @@ export interface KifuLibraryFilterState {
   playerId: string;
   dateFrom: string;
   dateTo: string;
+  minPlies?: number;
+  maxPlies?: number;
+  playerWin?: string;
+  playerLoss?: string;
+  openingQuery?: string;
   winner: 'all' | KifuWinner;
   openingId: string;
   tagId: string;
@@ -205,6 +215,45 @@ export function evaluateFilterRule(
     const dateStr = getComparableDate(rec);
     return Boolean(dateStr) && dateStr <= nonEmptyValues[0]!;
   }
+  if (rule.field === 'minPlies') {
+    const n = Number(nonEmptyValues[0]);
+    if (!Number.isFinite(n)) return true;
+    const ok = (rec.totalPlies ?? 0) >= n;
+    return rule.operator === 'not_in' ? !ok : ok;
+  }
+  if (rule.field === 'maxPlies') {
+    const n = Number(nonEmptyValues[0]);
+    if (!Number.isFinite(n)) return true;
+    const ok = (rec.totalPlies ?? 0) <= n;
+    return rule.operator === 'not_in' ? !ok : ok;
+  }
+  if (rule.field === 'playerWin') {
+    const needle = nonEmptyValues[0]!.trim().toLowerCase();
+    const winnerName =
+      rec.winner === 'sente'
+        ? rec.senteName
+        : rec.winner === 'gote'
+          ? rec.goteName
+          : '';
+    const ok = winnerName.toLowerCase().includes(needle);
+    return rule.operator === 'not_in' ? !ok : ok;
+  }
+  if (rule.field === 'playerLoss') {
+    const needle = nonEmptyValues[0]!.trim().toLowerCase();
+    const loserName =
+      rec.winner === 'sente'
+        ? rec.goteName
+        : rec.winner === 'gote'
+          ? rec.senteName
+          : '';
+    const ok = loserName.toLowerCase().includes(needle);
+    return rule.operator === 'not_in' ? !ok : ok;
+  }
+  if (rule.field === 'openingQuery') {
+    const needle = nonEmptyValues[0]!.trim().toLowerCase();
+    const ok = (rec.openingName ?? '').toLowerCase().includes(needle);
+    return rule.operator === 'not_in' ? !ok : ok;
+  }
 
   if (rule.field === 'tag') {
     if (rule.operator === 'all') {
@@ -311,6 +360,37 @@ export function filterKifuRecords(
       if (filter.dateTo && dateStr > filter.dateTo) return false;
     }
 
+    if (typeof filter.minPlies === 'number' && Number.isFinite(filter.minPlies)) {
+      if ((rec.totalPlies ?? 0) < filter.minPlies) return false;
+    }
+    if (typeof filter.maxPlies === 'number' && Number.isFinite(filter.maxPlies)) {
+      if ((rec.totalPlies ?? 0) > filter.maxPlies) return false;
+    }
+    if (filter.playerWin && filter.playerWin.trim()) {
+      const needle = filter.playerWin.trim().toLowerCase();
+      const winnerName =
+        rec.winner === 'sente'
+          ? rec.senteName
+          : rec.winner === 'gote'
+            ? rec.goteName
+            : '';
+      if (!winnerName.toLowerCase().includes(needle)) return false;
+    }
+    if (filter.playerLoss && filter.playerLoss.trim()) {
+      const needle = filter.playerLoss.trim().toLowerCase();
+      const loserName =
+        rec.winner === 'sente'
+          ? rec.goteName
+          : rec.winner === 'gote'
+            ? rec.senteName
+            : '';
+      if (!loserName.toLowerCase().includes(needle)) return false;
+    }
+    if (filter.openingQuery && filter.openingQuery.trim()) {
+      const needle = filter.openingQuery.trim().toLowerCase();
+      if (!(rec.openingName ?? '').toLowerCase().includes(needle)) return false;
+    }
+
     if (activeRules.length > 0) {
       const rulesMatched =
         ruleCombinator === 'or'
@@ -345,6 +425,11 @@ export function countActiveFilters(filter: KifuLibraryFilterState): number {
   if (filter.playerId !== 'all') count++;
   if (filter.dateFrom) count++;
   if (filter.dateTo) count++;
+  if (typeof filter.minPlies === 'number' && Number.isFinite(filter.minPlies)) count++;
+  if (typeof filter.maxPlies === 'number' && Number.isFinite(filter.maxPlies)) count++;
+  if (filter.playerWin && filter.playerWin.trim()) count++;
+  if (filter.playerLoss && filter.playerLoss.trim()) count++;
+  if (filter.openingQuery && filter.openingQuery.trim()) count++;
   if (filter.winner !== 'all') count++;
   if (filter.openingId !== 'all') count++;
   if (getEffectiveSelectedTagIds(filter).length > 0) count++;

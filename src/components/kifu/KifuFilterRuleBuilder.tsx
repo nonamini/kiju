@@ -37,6 +37,11 @@ const RULE_FIELD_ORDER: readonly FilterRuleField[] = [
   'gameKind',
   'dateFrom',
   'dateTo',
+  'minPlies',
+  'maxPlies',
+  'playerWin',
+  'playerLoss',
+  'openingQuery',
 ];
 
 const TAG_GROUP_ORDER: readonly TagGroupId[] = [
@@ -75,11 +80,21 @@ export function getFilterRuleFieldLabel(
       return t('library_page.filter_date_from');
     case 'dateTo':
       return t('library_page.filter_date_to');
+    case 'minPlies':
+      return t('library_page.filter_min_plies');
+    case 'maxPlies':
+      return t('library_page.filter_max_plies');
+    case 'playerWin':
+      return t('library_page.filter_player_win');
+    case 'playerLoss':
+      return t('library_page.filter_player_loss');
+    case 'openingQuery':
+      return t('library_page.filter_opening_query');
   }
 }
 
 function getEnumFieldOptions(
-  field: Exclude<FilterRuleField, 'tag' | 'dateFrom' | 'dateTo'>,
+  field: FilterRuleField,
   t: TFunction
 ): FieldOption[] {
   switch (field) {
@@ -124,6 +139,8 @@ function getEnumFieldOptions(
         { value: 'joseki', label: t('library_page.game_kind_joseki') },
         { value: 'other', label: t('library_page.game_kind_other') },
       ];
+    default:
+      return [];
   }
 }
 
@@ -136,7 +153,15 @@ export function getFilterRuleValueLabel(
   if (field === 'tag') {
     return `#${tagNameById?.get(value) ?? value}`;
   }
-  if (field === 'dateFrom' || field === 'dateTo') {
+  if (
+    field === 'dateFrom' ||
+    field === 'dateTo' ||
+    field === 'minPlies' ||
+    field === 'maxPlies' ||
+    field === 'playerWin' ||
+    field === 'playerLoss' ||
+    field === 'openingQuery'
+  ) {
     return value;
   }
   const found = getEnumFieldOptions(field, t).find((o) => o.value === value);
@@ -145,6 +170,18 @@ export function getFilterRuleValueLabel(
 
 function isDateField(field: FilterRuleField): boolean {
   return field === 'dateFrom' || field === 'dateTo';
+}
+
+function isNumberInputField(field: FilterRuleField): boolean {
+  return field === 'minPlies' || field === 'maxPlies';
+}
+
+function isTextInputField(field: FilterRuleField): boolean {
+  return (
+    field === 'playerWin' ||
+    field === 'playerLoss' ||
+    field === 'openingQuery'
+  );
 }
 
 export const KifuFilterRuleBuilder: React.FC<KifuFilterRuleBuilderProps> = ({
@@ -339,6 +376,30 @@ export const KifuFilterRuleBuilder: React.FC<KifuFilterRuleBuilderProps> = ({
                         })
                       }
                       className="rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-100"
+                    />
+                  ) : isNumberInputField(rule.field) ? (
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={rule.values[0] ?? ''}
+                      onChange={(e) =>
+                        updateRule(rule.id, {
+                          values: e.target.value ? [e.target.value] : [],
+                        })
+                      }
+                      className="w-28 rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-100"
+                    />
+                  ) : isTextInputField(rule.field) ? (
+                    <input
+                      type="text"
+                      value={rule.values[0] ?? ''}
+                      onChange={(e) =>
+                        updateRule(rule.id, {
+                          values: e.target.value ? [e.target.value] : [],
+                        })
+                      }
+                      className="flex-1 min-w-[160px] rounded bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-100"
                     />
                   ) : (
                     <div className="flex-1 min-w-[180px] flex flex-wrap items-center gap-1">
