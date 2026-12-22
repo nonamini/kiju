@@ -8,6 +8,7 @@ import {
 function makeRecord(overrides: Partial<KifuRecord>): KifuRecord {
   return {
     id: 'rec-1',
+    contentHash: 'hash',
     source: 'import',
     gameKind: 'pro',
     title: 'Sample Game',
