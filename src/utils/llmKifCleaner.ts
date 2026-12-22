@@ -160,8 +160,14 @@ export function tryDeterministicCleanseToKi2(rawText: string): {
   let senteName = '';
   let goteName = '';
   let lastPly: number | null = null;
+  let resignedSide: 'sente' | 'gote' | 'auto' | null = null;
 
   for (const line of lines) {
+    if (!resignedSide && /投了/.test(line)) {
+      if (/[△▽☖]\s*投了/.test(line)) resignedSide = 'gote';
+      else if (/[▲☗]\s*投了/.test(line)) resignedSide = 'sente';
+      else resignedSide = 'auto';
+    }
     if (!senteName) {
       const sm = line.match(/先手[：:\s]*[▲☗]?\s*([^\s　]+)/);
       if (sm && sm[1]) senteName = sm[1];
@@ -218,6 +224,19 @@ export function tryDeterministicCleanseToKi2(rawText: string): {
   const headers = ['手合割：平手'];
   if (senteName) headers.push(`先手：${senteName}`);
   if (goteName) headers.push(`後手：${goteName}`);
+
+  if (resignedSide && sortedPlies.length > 0) {
+    const finalPly = sortedPlies[sortedPlies.length - 1]!;
+    const winnerLabel =
+      resignedSide === 'gote'
+        ? '先手の勝ち'
+        : resignedSide === 'sente'
+          ? '後手の勝ち'
+          : finalPly % 2 === 1
+            ? '先手の勝ち'
+            : '後手の勝ち';
+    moveLines.push(`まで${finalPly}手で${winnerLabel}`);
+  }
 
   const kifText = normalizeKi2Text([...headers, ...moveLines].join('\n'));
   const validation = validateKifMoves(kifText);

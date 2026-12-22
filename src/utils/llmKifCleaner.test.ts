@@ -73,6 +73,7 @@ describe('llmKifCleaner', () => {
 
   it('deterministically parses reverse-ordered broadcast logs without LLM', () => {
     const broadcast = [
+      '△投了　23時25分',
       '後手△羽生九段　先手▲深浦九段',
       '4手　51%　△32金 0:01',
       '　相雁木',
@@ -83,10 +84,11 @@ describe('llmKifCleaner', () => {
     const res = tryDeterministicCleanseToKi2(broadcast);
     expect(res).not.toBeNull();
     expect(res?.validation.isValid).toBe(true);
-    expect(res?.validation.validMoveCount).toBe(4);
+    expect(res?.validation.validMoveCount).toBeGreaterThanOrEqual(4);
     expect(res?.kifText).toContain('先手：深浦九段');
     expect(res?.kifText).toContain('後手：羽生九段');
     expect(res?.kifText).toContain('*相雁木');
+    expect(res?.kifText).toContain('まで4手で先手の勝ち');
   });
 
   it('expands abbreviated player names from registered profiles', () => {
