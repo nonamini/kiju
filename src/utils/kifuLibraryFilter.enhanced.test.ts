@@ -8,7 +8,6 @@ import {
 function makeRecord(overrides: Partial<KifuRecord>): KifuRecord {
   return {
     id: 'rec-1',
-    schemaVersion: 1,
     source: 'import',
     gameKind: 'pro',
     title: 'Sample Game',
