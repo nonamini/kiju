@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   normalizeKi2Text,
   preSortNumberedLinesIfReverse,
+  tryDeterministicCleanseToKi2,
   validateKifMoves,
 } from './llmKifCleaner';
 
@@ -67,5 +68,21 @@ describe('llmKifCleaner', () => {
     const rev = ['先手▲深浦', '4手 △32金', '3手 ▲76歩', '2手 △84歩', '1手 ▲26歩'].join('\n');
     const sorted = preSortNumberedLinesIfReverse(rev);
     expect(sorted.indexOf('1手 ▲26歩')).toBeLessThan(sorted.indexOf('4手 △32金'));
+  });
+
+  it('deterministically parses reverse-ordered broadcast logs without LLM', () => {
+    const broadcast = [
+      '後手△羽生九段　先手▲深浦九段',
+      '4手　51%　△32金 0:01',
+      '3手　51%　▲76歩',
+      '2手　51%　△84歩',
+      '1手　51%　▲26歩',
+    ].join('\n');
+    const res = tryDeterministicCleanseToKi2(broadcast);
+    expect(res).not.toBeNull();
+    expect(res?.validation.isValid).toBe(true);
+    expect(res?.validation.validMoveCount).toBe(4);
+    expect(res?.kifText).toContain('先手：深浦九段');
+    expect(res?.kifText).toContain('後手：羽生九段');
   });
 });

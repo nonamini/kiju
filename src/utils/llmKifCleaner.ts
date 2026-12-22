@@ -73,6 +73,54 @@ export function preSortNumberedLinesIfReverse(rawText: string): string {
   return rawText;
 }
 
+/**
+ * Deterministic fast-path for structured/semi-structured broadcast logs
+ * (e.g. `125手 ▲勝14手 ▲21銀 0:01`). Extracts ply + move token directly
+ * without LLM typos, sorts ascending, and validates via JKFPlayer.
+ */
+export function tryDeterministicCleanseToKi2(rawText: string): {
+  kifText: string;
+  validation: KifValidationResult;
+} | null {
+  const lines = rawText.split(/\r?\n/);
+  const moveByPly = new Map<number, string>();
+  let senteName = '';
+  let goteName = '';
+
+  for (const line of lines) {
+    if (!senteName) {
+      const sm = line.match(/先手[：:\s]*[▲☗]?\s*([^\s　]+)/);
+      if (sm && sm[1]) senteName = sm[1];
+    }
+    if (!goteName) {
+      const gm = line.match(/後手[：:\s]*[△▽☖]?\s*([^\s　]+)/);
+      if (gm && gm[1]) goteName = gm[1];
+    }
+
+    const mm = line.match(/^\s*(\d+)\s*手(.*)$/);
+    if (!mm || !mm[1] || !mm[2]) continue;
+    const ply = Number(mm[1]);
+    // Strip `▲勝N手` / `△勝N手` win-mate badges before matching the actual move
+    const rest = mm[2].replace(/[▲△▽☗☖]勝\d+手/g, ' ');
+    const mvMatch = rest.match(/([▲△▽☗☖][^\s　]+)/);
+    if (mvMatch && mvMatch[1] && !moveByPly.has(ply)) {
+      moveByPly.set(ply, mvMatch[1]);
+    }
+  }
+
+  if (moveByPly.size < 4) return null;
+
+  const sortedPlies = [...moveByPly.keys()].sort((a, b) => a - b);
+  const movesStr = sortedPlies.map((p) => moveByPly.get(p)!).join(' ');
+  const headers = ['手合割：平手'];
+  if (senteName) headers.push(`先手：${senteName}`);
+  if (goteName) headers.push(`後手：${goteName}`);
+
+  const kifText = normalizeKi2Text([...headers, movesStr].join('\n'));
+  const validation = validateKifMoves(kifText);
+  return { kifText, validation };
+}
+
 function parseKifOrKi2(text: string): JKFPlayer {
   const hasNumberedMoves = text
     .split(/\r?\n/)
@@ -178,6 +226,11 @@ export async function cleanseTextToKif(rawText: string): Promise<{
   kifText: string;
   validation: KifValidationResult;
 }> {
+  const fast = tryDeterministicCleanseToKi2(rawText);
+  if (fast && fast.validation.isValid) {
+    return fast;
+  }
+
   const systemPrompt = [
     'Extract Shogi game metadata and move sequence from the user text and format it as clean KI2.',
     'CRITICAL RULES:',
