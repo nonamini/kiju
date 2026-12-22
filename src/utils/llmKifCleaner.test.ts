@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   normalizeKi2Text,
   preSortNumberedLinesIfReverse,
+  resolvePlayerNameFromProfiles,
   tryDeterministicCleanseToKi2,
   validateKifMoves,
 } from './llmKifCleaner';
@@ -86,5 +87,18 @@ describe('llmKifCleaner', () => {
     expect(res?.kifText).toContain('先手：深浦九段');
     expect(res?.kifText).toContain('後手：羽生九段');
     expect(res?.kifText).toContain('*相雁木');
+  });
+
+  it('expands abbreviated player names from registered profiles', () => {
+    const expanded = resolvePlayerNameFromProfiles('羽生九段', [
+      {
+        id: 'p1',
+        name: '羽生善治',
+        category: 'pro',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    expect(expanded).toBe('羽生善治 九段');
   });
 });

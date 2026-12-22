@@ -7,7 +7,9 @@
  */
 
 import { JKFPlayer } from 'json-kifu-format';
-import { callByokLlm } from '../services/byokLlmClient';
+import { callByokLlm, isByokLlmConfigured } from '../services/byokLlmClient';
+import { loadPlayerProfiles } from './playerStorage';
+import type { ShogiPlayerProfile } from '../types/player';
 
 export interface KifValidationResult {
   isValid: boolean;
@@ -19,6 +21,76 @@ export interface KifValidationResult {
 
 const KIF_MOVE_LINE_RE = /^\s*(\d+)\s+\S+/;
 const KI2_MOVE_LINE_RE = /^\s*[▲△▽☗☖]/;
+const RANK_SUFFIX_RE = /(九段|八段|七段|六段|五段|四段|三段|二段|初段|竜王|名人|王位|叡王|王座|棋王|王将|棋聖|女流.+)$/;
+
+/**
+ * Expands an abbreviated player name (e.g. `羽生九段`) using registered
+ * player profiles when a unique surname match exists (`羽生善治 九段`).
+ */
+export function resolvePlayerNameFromProfiles(
+  rawName: string,
+  profiles: ShogiPlayerProfile[]
+): string | null {
+  const trimmed = rawName.trim();
+  if (!trimmed) return null;
+  const rankMatch = trimmed.match(RANK_SUFFIX_RE);
+  const rank = rankMatch ? rankMatch[1] : '';
+  const stem = (rank ? trimmed.slice(0, trimmed.length - rank.length) : trimmed).trim();
+  if (stem.length < 1 || stem.length > 3) return null;
+
+  const matches = profiles.filter(
+    (p) => !p.deletedAt && p.name.startsWith(stem) && p.name.length > stem.length
+  );
+  if (matches.length === 1 && matches[0]) {
+    return rank ? `${matches[0].name} ${rank}` : matches[0].name;
+  }
+  return null;
+}
+
+async function expandPlayerNamesInKif(kifText: string): Promise<string> {
+  const senteMatch = kifText.match(/^先手：(.+)$/m);
+  const goteMatch = kifText.match(/^後手：(.+)$/m);
+  const rawSente = senteMatch?.[1]?.trim() ?? '';
+  const rawGote = goteMatch?.[1]?.trim() ?? '';
+  if (!rawSente && !rawGote) return kifText;
+
+  const profiles = loadPlayerProfiles();
+  let nextSente = (rawSente && resolvePlayerNameFromProfiles(rawSente, profiles)) || rawSente;
+  let nextGote = (rawGote && resolvePlayerNameFromProfiles(rawGote, profiles)) || rawGote;
+
+  const needsLlm =
+    (nextSente === rawSente && rawSente.length <= 5) ||
+    (nextGote === rawGote && rawGote.length <= 5);
+
+  if (needsLlm && isByokLlmConfigured()) {
+    try {
+      const rawJson = await callByokLlm({
+        systemPrompt:
+          'Expand abbreviated Japanese Shogi player names (e.g. "羽生九段" -> "羽生善治 九段", "深浦九段" -> "深浦康市 九段") into full name + rank. Return ONLY JSON {"sente":"...","gote":"..."}. If unsure, keep original.',
+        userPrompt: JSON.stringify({ sente: nextSente, gote: nextGote }),
+        jsonMode: true,
+      });
+      const parsed = JSON.parse(rawJson.trim()) as { sente?: string; gote?: string };
+      if (typeof parsed.sente === 'string' && parsed.sente.trim()) {
+        nextSente = parsed.sente.trim();
+      }
+      if (typeof parsed.gote === 'string' && parsed.gote.trim()) {
+        nextGote = parsed.gote.trim();
+      }
+    } catch {
+      // keep resolved/original names on LLM error
+    }
+  }
+
+  let out = kifText;
+  if (rawSente && nextSente !== rawSente) {
+    out = out.replace(/^先手：.+$/m, `先手：${nextSente}`);
+  }
+  if (rawGote && nextGote !== rawGote) {
+    out = out.replace(/^後手：.+$/m, `後手：${nextGote}`);
+  }
+  return out;
+}
 
 const FULLWIDTH_DIGITS = ['０', '１', '２', '３', '４', '５', '６', '７', '８', '９'];
 const KANJI_RANKS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
@@ -259,7 +331,8 @@ export async function cleanseTextToKif(rawText: string): Promise<{
 }> {
   const fast = tryDeterministicCleanseToKi2(rawText);
   if (fast && fast.validation.isValid) {
-    return fast;
+    const expanded = await expandPlayerNamesInKif(fast.kifText);
+    return { kifText: expanded, validation: fast.validation };
   }
 
   const systemPrompt = [
