@@ -731,7 +731,6 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
     const finalTotalPlies = stats ? Math.max(stats.longestStreamPlies, importMeta.totalPlies) : importMeta.totalPlies;
 
     const gameId = `studio-game-${Date.now()}`;
-    const detectedWinner = detectGameWinner(importPlayer.kifu, importText);
     const newGame: SavedStudioGame = {
       id: gameId,
       title: (importCustomTitle || importMeta.autoTitle).trim(),
