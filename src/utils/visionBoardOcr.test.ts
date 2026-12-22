@@ -51,4 +51,25 @@ describe('visionBoardOcr', () => {
     ]);
     expect(parsed.notes).toBe('Clear diagram');
   });
+
+  it('assembles deterministic SFEN from coordinate-list pieces and hands', () => {
+    const raw = JSON.stringify({
+      turn: 'w',
+      pieces: [
+        { file: 5, rank: 1, piece: '玉', owner: 'w' },
+        { file: 5, rank: 9, piece: 'K', owner: 'b' },
+        { file: 2, rank: 3, piece: 'と', owner: 'b' },
+        { file: 8, rank: 2, piece: '龍', owner: 'w' },
+      ],
+      hands: {
+        b: { G: 1, P: 2 },
+        w: { 角: 1 },
+      },
+      uncertainSquares: [],
+    });
+
+    const parsed = parseVisionOcrResponse(raw);
+    expect(parsed.sfen).toBe('4k4/1+r7/7+P1/9/9/9/9/9/4K4 w G2Pb 1');
+    expect(parsed.validation.valid).toBe(true);
+  });
 });
