@@ -31,7 +31,7 @@ import {
 import { CategorizedTagCombobox } from './CategorizedTagCombobox';
 import { computeTreeSyncDiff } from '../../utils/openingTreeIndex';
 import { filterTagGroupsByGameKind } from '../../types/tagRegistry';
-import { loadKifuRecords, updateKifuRecord } from '../../utils/kifuRecordStorage';
+import { updateKifuRecord } from '../../utils/kifuRecordStorage';
 import { ShogiPlayerProfile } from '../../types/player';
 import {
   inferAutoKifuTags,
