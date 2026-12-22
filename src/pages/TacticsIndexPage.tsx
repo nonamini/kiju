@@ -21,7 +21,7 @@ import {
 } from '../components/studio/StudioQuickAccessMenu';
 import { usePageQuickPins } from '../hooks/usePageQuickPins';
 import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
-import { TacticsCategory, TacticsNoteItem } from '../types/tacticsNote';
+import { TacticsNoteItem } from '../types/tacticsNote';
 import {
   loadTacticsItems,
   saveTacticsItem,
@@ -41,7 +41,6 @@ import { TacticsIndexCard } from '../components/tactics/TacticsIndexCard';
 import { TacticsSnippetImportModal } from '../components/tactics/TacticsSnippetImportModal';
 import { TacticsShareModal } from '../components/tactics/TacticsShareModal';
 import {
-  DEFAULT_TACTICS_HIERARCHY_GROUPS,
   groupTacticsByHierarchy,
 } from '../utils/tacticsHierarchyAndLinks';
 
