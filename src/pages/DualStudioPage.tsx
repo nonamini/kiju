@@ -87,7 +87,7 @@ export const DualStudioPage: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <div className="h-screen bg-slate-950 text-slate-100 flex flex-col font-sans overflow-hidden">
       <PageHeaderShell
         onBack={goBack}
         icon="🪞"
@@ -122,20 +122,20 @@ export const DualStudioPage: React.FC = () => {
         }
       />
 
-      <main className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-1 bg-slate-900">
+      <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-1 bg-slate-900 overflow-hidden">
         <iframe
           ref={leftIframeRef}
           name="dual-studio-left"
           title="Left Study Board"
           src={leftSrc}
-          className="w-full h-[calc(100vh-58px)] border-0 bg-slate-950"
+          className="w-full h-full border-0 bg-slate-950"
         />
         <iframe
           ref={rightIframeRef}
           name="dual-studio-right"
           title="Right Study Board"
           src={rightSrc}
-          className="w-full h-[calc(100vh-58px)] border-0 bg-slate-950"
+          className="w-full h-full border-0 bg-slate-950"
         />
       </main>
     </div>
