@@ -594,7 +594,7 @@ fn main() {
                             let _ = child_guard.kill();
                         }
                     }
-                }
+                };
             }
         });
 }
