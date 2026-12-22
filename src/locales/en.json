@@ -3589,7 +3589,20 @@
     "novelty_summary_title": "Novelty & Unknown Branch Summary",
     "novelty_entry_label": "Diverged into new move ({{move}}) at ply {{ply}}",
     "novelty_jump_btn": "Open at Ply",
-    "novelty_dismiss_btn": "Dismiss"
+    "novelty_dismiss_btn": "Dismiss",
+    "ai_cleaner": {
+      "open_btn": "🧹 AI KIF Cleaner",
+      "title": "AI KIF Cleaner & Legality Validator",
+      "input_placeholder": "Paste messy kifu text or prose from web articles...",
+      "cleanse_btn": "Cleanse to KIF & Validate",
+      "cleansing": "Cleansing...",
+      "valid_msg": "✅ Verified all {{count}} moves as legal",
+      "invalid_msg": "⚠️ Illegal or unparseable move at ply {{ply}} ({{valid}} legal moves)",
+      "revalidate_btn": "Re-validate",
+      "import_partial_btn": "Import First {{count}} Legal Moves",
+      "import_btn": "Import KIF",
+      "error": "Failed to cleanse text to KIF"
+    }
   },
   "position_reverse_search": {
     "title": "Reverse Search by Position (SFEN)",

@@ -3589,7 +3589,20 @@
     "novelty_summary_title": "新手・未知分岐サマリー",
     "novelty_entry_label": "第{{ply}}手目で未知の変化（{{move}}）に入りました",
     "novelty_jump_btn": "該当手を開く",
-    "novelty_dismiss_btn": "閉じる"
+    "novelty_dismiss_btn": "閉じる",
+    "ai_cleaner": {
+      "open_btn": "🧹 AI棋譜整形",
+      "title": "AI 棋譜クレンジング＆KIF整形器",
+      "input_placeholder": "Web記事の指し手や書式が崩れた棋譜テキストを貼り付けてください...",
+      "cleanse_btn": "AIでKIF整形＆合法手検証",
+      "cleansing": "整形・検証中...",
+      "valid_msg": "✅ 全 {{count}} 手の合法性を確認しました",
+      "invalid_msg": "⚠️ {{ply}}手目で非合法手または解析エラーを検出（{{valid}}手目まで合法）",
+      "revalidate_btn": "再検証",
+      "import_partial_btn": "{{count}}手目まで部分取込",
+      "import_btn": "KIFを取り込む",
+      "error": "KIF整形に失敗しました"
+    }
   },
   "position_reverse_search": {
     "title": "同一局面の棋譜逆引き検索",

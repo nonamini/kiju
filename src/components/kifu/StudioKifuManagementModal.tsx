@@ -11,6 +11,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { AiKifCleanerModal } from './AiKifCleanerModal';
+import { isByokLlmConfigured } from '../../services/byokLlmClient';
 import { JKFPlayer } from 'json-kifu-format';
 import { decodeKifBuffer } from '../../utils/encoding';
 import {
@@ -287,6 +289,7 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
 
   // Import state
   const [importText, setImportText] = useState('');
+  const [isAiCleanerOpen, setIsAiCleanerOpen] = useState(false);
   const lastInitializedKifuRef = useRef<string | null>(null);
   const [detectedEncoding, setDetectedEncoding] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -2780,6 +2783,15 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                     >
                       📋 {t('studio.kifu_mgmt.paste_clipboard_btn', 'クリップボード貼付')}
                     </button>
+                    {isByokLlmConfigured() && (
+                      <button
+                        type="button"
+                        onClick={() => setIsAiCleanerOpen(true)}
+                        className="text-indigo-300 hover:underline text-xs font-semibold"
+                      >
+                        {t('kifu.ai_cleaner.open_btn')}
+                      </button>
+                    )}
                   </div>
                 </div>
                 <input
@@ -3675,6 +3687,11 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
           />
         )}
       </div>
+      <AiKifCleanerModal
+        isOpen={isAiCleanerOpen}
+        onClose={() => setIsAiCleanerOpen(false)}
+        onApplyKif={(kif) => setImportText(kif)}
+      />
     </div>
   );
 };
