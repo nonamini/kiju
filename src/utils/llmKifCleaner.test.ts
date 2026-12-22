@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { validateKifMoves } from './llmKifCleaner';
+import {
+  normalizeKi2Text,
+  preSortNumberedLinesIfReverse,
+  validateKifMoves,
+} from './llmKifCleaner';
 
 describe('llmKifCleaner', () => {
   it('validates a legal KIF sequence', () => {
@@ -53,5 +57,15 @@ describe('llmKifCleaner', () => {
     expect(res.errorPly).toBe(3);
     expect(res.partialValidKif).toContain('▲２六歩 △８四歩');
     expect(res.partialValidKif).not.toContain('▲９九玉');
+  });
+
+  it('normalizes full-width/half-width digit ranks in KI2 moves', () => {
+    expect(normalizeKi2Text('▲７７角 △84歩')).toBe('▲７七角 △８四歩');
+  });
+
+  it('pre-sorts reverse-ordered numbered move lines into ascending order', () => {
+    const rev = ['先手▲深浦', '4手 △32金', '3手 ▲76歩', '2手 △84歩', '1手 ▲26歩'].join('\n');
+    const sorted = preSortNumberedLinesIfReverse(rev);
+    expect(sorted.indexOf('1手 ▲26歩')).toBeLessThan(sorted.indexOf('4手 △32金'));
   });
 });

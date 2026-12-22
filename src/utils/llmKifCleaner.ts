@@ -20,6 +20,59 @@ export interface KifValidationResult {
 const KIF_MOVE_LINE_RE = /^\s*(\d+)\s+\S+/;
 const KI2_MOVE_LINE_RE = /^\s*[▲△▽☗☖]/;
 
+const FULLWIDTH_DIGITS = ['０', '１', '２', '３', '４', '５', '６', '７', '８', '９'];
+const KANJI_RANKS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+function toDigitIndex(ch: string): number {
+  if (ch >= '1' && ch <= '9') return Number(ch);
+  const code = ch.charCodeAt(0);
+  if (code >= 0xff11 && code <= 0xff19) return code - 0xff10;
+  return 0;
+}
+
+/**
+ * Normalizes KI2 move coordinates such as `▲７７角` or `▲77角` into `▲７七角`.
+ */
+export function normalizeKi2Text(text: string): string {
+  return text.replace(
+    /([▲△▽☗☖])\s*([1-9１-９])([1-9１-９])/g,
+    (_m, turn: string, fCh: string, rCh: string) => {
+      const f = toDigitIndex(fCh);
+      const r = toDigitIndex(rCh);
+      if (!f || !r) return _m;
+      return `${turn}${FULLWIDTH_DIGITS[f]}${KANJI_RANKS[r]}`;
+    }
+  );
+}
+
+/**
+ * If numbered move lines (e.g. `125手 ...` down to `1手 ...`) are in descending
+ * order, sorts them into ascending order deterministically before calling the LLM.
+ */
+export function preSortNumberedLinesIfReverse(rawText: string): string {
+  const lines = rawText.split(/\r?\n/);
+  const numbered: Array<{ ply: number; line: string }> = [];
+  const other: string[] = [];
+
+  for (const line of lines) {
+    const m = line.match(/^\s*(\d+)\s*手/);
+    if (m && m[1]) {
+      numbered.push({ ply: Number(m[1]), line });
+    } else if (line.trim()) {
+      other.push(line);
+    }
+  }
+
+  if (
+    numbered.length >= 4 &&
+    (numbered[0]?.ply ?? 0) > (numbered[numbered.length - 1]?.ply ?? 0)
+  ) {
+    numbered.sort((a, b) => a.ply - b.ply);
+    return [...other, ...numbered.map((n) => n.line)].join('\n');
+  }
+  return rawText;
+}
+
 function parseKifOrKi2(text: string): JKFPlayer {
   const hasNumberedMoves = text
     .split(/\r?\n/)
@@ -44,7 +97,7 @@ function parseKifOrKi2(text: string): JKFPlayer {
  * failing ply and builds `partialValidKif` up to the last legal move.
  */
 export function validateKifMoves(kifText: string): KifValidationResult {
-  const trimmed = kifText.trim();
+  const trimmed = normalizeKi2Text(kifText.trim());
   if (!trimmed) {
     return { isValid: false, validMoveCount: 0, errorMessage: 'Empty KIF/KI2' };
   }
@@ -135,16 +188,19 @@ export async function cleanseTextToKif(rawText: string): Promise<{
     '5. Return ONLY the KI2 text without markdown fences or explanations.',
   ].join('\n');
 
+  const preparedInput = preSortNumberedLinesIfReverse(rawText);
   const rawOut = await callByokLlm({
     systemPrompt,
-    userPrompt: rawText,
+    userPrompt: preparedInput,
     jsonMode: false,
   });
 
-  const kifText = rawOut
-    .trim()
-    .replace(/^```(?:kif|ki2)?\s*/i, '')
-    .replace(/\s*```$/, '');
+  const kifText = normalizeKi2Text(
+    rawOut
+      .trim()
+      .replace(/^```(?:kif|ki2)?\s*/i, '')
+      .replace(/\s*```$/, '')
+  );
 
   return {
     kifText,
