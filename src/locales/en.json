@@ -3156,6 +3156,15 @@
     "overwrite_protected_confirm": "[Warning] The original main line of \"{{title}}\" has been modified.\nOverwriting it will lose the original match moves and may affect player stats and opening trees.\nAre you sure you want to overwrite?"
   },
   "diagram_editor": {
+    "vision_ocr_btn": "Image OCR",
+    "vision_ocr_loading": "Reading...",
+    "vision_ocr_no_key": "Please configure your BYOK AI API key in Settings first.",
+    "vision_ocr_error": "Failed to recognize board from image.",
+    "vision_ocr_banner_title": "Board OCR Correction Preview",
+    "vision_ocr_uncertain_count": "Uncertain squares: {{count}} (highlighted in amber)",
+    "vision_ocr_clear_highlights": "Clear Highlights",
+    "vision_ocr_count_warning": "Piece count limit exceeded",
+    "vision_ocr_sfen_label": "Recognized SFEN",
     "modal_title": "Partial Board Diagram Editor",
     "title_label": "Title *",
     "title_placeholder": "e.g. Mino Castle Shape / 3x3 Edge Attack",
