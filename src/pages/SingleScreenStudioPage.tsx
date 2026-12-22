@@ -1548,6 +1548,13 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         )
       ) {
         saveStudioGame(savedMatch);
+        updateKifuRecord(targetId, {
+          aiMatchMeta: {
+            sparringProfileId: activeSparringProfile.id,
+            sparringProfileName: activeSparringProfile.name,
+            isRivalTarget: isRivalAiProfileId(activeSparringProfile.id),
+          },
+        });
         setActiveGameId(targetId);
         setActiveGameTitle(title);
         if (serializedMatchKif) {
@@ -1558,6 +1565,23 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       console.warn('Failed to auto-save match result:', err);
     }
   };
+  useEffect(() => {
+    const paramProfileId = searchParams.get('sparringProfileId');
+    if (paramProfileId) {
+      setSelectedSparringProfileId(paramProfileId);
+      return;
+    }
+    if (searchParams.get('mode') === 'MATCH') {
+      const gId = searchParams.get('gameId');
+      if (gId) {
+        const rec = getKifuRecord(gId);
+        if (rec?.aiMatchMeta?.sparringProfileId) {
+          setSelectedSparringProfileId(rec.aiMatchMeta.sparringProfileId);
+        }
+      }
+    }
+  }, [searchParams, setSelectedSparringProfileId]);
+
   const [suspendToast, setSuspendToast] = useState<boolean>(false);
   const [quizCreatedToast, setQuizCreatedToast] = useState<{ count: number } | null>(null);
   const [editingQuizCard, setEditingQuizCard] = useState<TacticalQuizCard | null>(null);

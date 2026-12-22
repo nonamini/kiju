@@ -71,6 +71,12 @@ export type KifuAnalysisStatus =
   | 'failed'
   | 'analyzing';
 
+export interface KifuAiMatchMeta {
+  sparringProfileId?: string;
+  sparringProfileName?: string;
+  isRivalTarget?: boolean;
+}
+
 export interface KifuRecord {
   // === Identity & basics ===
   id: string; // UUID
@@ -105,6 +111,8 @@ export interface KifuRecord {
   notes?: string;
   favorite?: boolean;
   reviewStatus?: KifuReviewStatus;
+  /** AI sparring profile / rival target metadata recorded during AI matches (Issue #275). */
+  aiMatchMeta?: KifuAiMatchMeta;
 
   // === Analysis ===
   evaluations?: Record<number, MoveEvaluation>;
