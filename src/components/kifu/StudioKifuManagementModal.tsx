@@ -31,7 +31,7 @@ import {
 import { CategorizedTagCombobox } from './CategorizedTagCombobox';
 import { computeTreeSyncDiff } from '../../utils/openingTreeIndex';
 import { filterTagGroupsByGameKind } from '../../types/tagRegistry';
-import { updateKifuRecord } from '../../utils/kifuRecordStorage';
+import { loadKifuRecords, updateKifuRecord } from '../../utils/kifuRecordStorage';
 import { ShogiPlayerProfile } from '../../types/player';
 import {
   inferAutoKifuTags,
@@ -317,6 +317,20 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
   });
   const [importNotes, setImportNotes] = useState('');
   const [rememberImportMeta, setRememberImportMeta] = useState(true);
+
+  const existingFolderPaths = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of loadKifuRecords()) {
+      if (r.deletedAt || !r.folderPath) continue;
+      const parts = r.folderPath.split('/').filter(Boolean);
+      let acc = '';
+      for (const part of parts) {
+        acc = acc ? `${acc}/${part}` : part;
+        set.add(acc);
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
+  }, [games]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bulkFileInputRef = useRef<HTMLInputElement>(null);
   const bulkDirInputRef = useRef<HTMLInputElement>(null);
@@ -3270,11 +3284,17 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                       </label>
                       <input
                         type="text"
+                        list="import-folder-path-datalist"
                         value={importFolderPath}
                         onChange={(e) => setImportFolderPath(e.target.value)}
                         placeholder={t('kifu_metadata.folder_path_placeholder')}
                         className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                       />
+                      <datalist id="import-folder-path-datalist">
+                        {existingFolderPaths.map((fp) => (
+                          <option key={fp} value={fp} />
+                        ))}
+                      </datalist>
                     </div>
                     <div>
                       <label className="block text-[11px] text-slate-400 mb-1">
