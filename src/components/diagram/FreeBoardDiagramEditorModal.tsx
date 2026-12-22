@@ -7,7 +7,7 @@
  * Strictly TypeScript strict typed without any (Rule 2).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { auth } from '../../services/firebase';
 import { uploadFreeBoardDiagramToFirestore } from '../../services/firestoreKifuSync';
@@ -37,6 +37,11 @@ import {
   saveDiagramSnippetFromDiagram,
 } from '../../utils/diagramSnippetStorage';
 import { BodPasteModal } from '../board/BodPasteModal';
+import { isByokLlmConfigured } from '../../services/byokLlmClient';
+import {
+  recognizeBoardImageWithByokVision,
+  VisionBoardOcrResult,
+} from '../../utils/visionBoardOcr';
 
 export interface FreeBoardDiagramEditorModalProps {
   isOpen: boolean;
@@ -118,6 +123,10 @@ export const FreeBoardDiagramEditorModal: React.FC<
   const [pieceKind, setPieceKind] = useState<DiagramPieceKind>('G');
   const [pieceOwner, setPieceOwner] = useState<'b' | 'w'>('b');
   const [activeColor, setActiveColor] = useState<DiagramHighlightColor>('amber');
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrResult, setOcrResult] = useState<VisionBoardOcrResult | null>(null);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const ocrFileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeMarker, setActiveMarker] = useState<DiagramMarkerSymbol>('○');
   const [arrowStart, setArrowStart] = useState<{ col: number; row: number } | null>(
     null
@@ -163,6 +172,66 @@ export const FreeBoardDiagramEditorModal: React.FC<
   }, [isOpen, initialDiagram]);
 
   if (!isOpen) return null;
+
+  const handleOcrButtonClick = () => {
+    setOcrError(null);
+    if (!isByokLlmConfigured()) {
+      setOcrError(t('diagram_editor.vision_ocr_no_key'));
+      return;
+    }
+    ocrFileInputRef.current?.click();
+  };
+
+  const handleOcrFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setOcrLoading(true);
+    setOcrError(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] ?? '' : dataUrl;
+        const res = await recognizeBoardImageWithByokVision(
+          base64,
+          file.type || 'image/png'
+        );
+        const patch = sfenToFreeBoardDiagramPatch(res.sfen);
+        setArrowStart(null);
+        setDiagram((prev) => ({
+          ...prev,
+          cols: patch.cols,
+          rows: patch.rows,
+          startFile: patch.startFile,
+          startRank: patch.startRank,
+          pieces: patch.pieces,
+          highlights: res.uncertainSquares.map((sq) => ({
+            col: sq.col,
+            row: sq.row,
+            color: 'amber' as const,
+          })),
+          markers: [],
+          arrows: [],
+        }));
+        setOcrResult(res);
+      } catch (err) {
+        setOcrError(
+          err instanceof Error
+            ? err.message
+            : t('diagram_editor.vision_ocr_error')
+        );
+      } finally {
+        setOcrLoading(false);
+      }
+    };
+    reader.onerror = () => {
+      setOcrLoading(false);
+      setOcrError(t('diagram_editor.vision_ocr_error'));
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleResize = (nextCols: number, nextRows: number) => {
     setArrowStart(null);
@@ -415,6 +484,46 @@ export const FreeBoardDiagramEditorModal: React.FC<
               />
             </div>
 
+            {ocrError && (
+              <div className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 text-[11px] text-rose-200">
+                {ocrError}
+              </div>
+            )}
+            {ocrResult && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-2.5 space-y-1.5 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-amber-200">
+                    📷 {t('diagram_editor.vision_ocr_banner_title')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDiagram((prev) => ({ ...prev, highlights: [] }))
+                    }
+                    className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-500/20 hover:bg-amber-500/30 text-[10px] font-semibold text-amber-100 transition"
+                  >
+                    {t('diagram_editor.vision_ocr_clear_highlights')}
+                  </button>
+                </div>
+                <div className="text-slate-300">
+                  {t('diagram_editor.vision_ocr_uncertain_count', {
+                    count: ocrResult.uncertainSquares.length,
+                  })}
+                </div>
+                {!ocrResult.validation.valid && (
+                  <div className="rounded border border-rose-500/40 bg-rose-950/40 px-2 py-1 text-rose-200">
+                    {t('diagram_editor.vision_ocr_count_warning')}:{' '}
+                    {ocrResult.validation.violations
+                      .map((v) => `${v.piece}: ${v.count}/${v.max}`)
+                      .join(', ')}
+                  </div>
+                )}
+                <div className="font-mono text-[10px] text-slate-400 break-all">
+                  {t('diagram_editor.vision_ocr_sfen_label')}: {ocrResult.sfen}
+                </div>
+              </div>
+            )}
+
             {/* Size & Coordinate Offset */}
             <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -429,6 +538,24 @@ export const FreeBoardDiagramEditorModal: React.FC<
                   >
                     📋 {t('bod_paste.btn_label')}
                   </button>
+                  <button
+                    type="button"
+                    onClick={handleOcrButtonClick}
+                    disabled={ocrLoading}
+                    className="px-2 py-0.5 rounded border border-violet-500/40 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-50 text-[10px] font-bold text-violet-200 transition mr-1"
+                  >
+                    📷{' '}
+                    {ocrLoading
+                      ? t('diagram_editor.vision_ocr_loading')
+                      : t('diagram_editor.vision_ocr_btn')}
+                  </button>
+                  <input
+                    ref={ocrFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleOcrFileChange}
+                    className="hidden"
+                  />
                   {SIZE_PRESETS.map((p) => {
                     const active = diagram.cols === p.cols && diagram.rows === p.rows;
                     return (

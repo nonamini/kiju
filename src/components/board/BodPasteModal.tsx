@@ -5,9 +5,14 @@
  * Strictly TypeScript strict typed without any (Rule 2).
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseBodOrSfenToSfen } from '../../utils/bodParser';
+import { isByokLlmConfigured } from '../../services/byokLlmClient';
+import {
+  recognizeBoardImageWithByokVision,
+  VisionBoardOcrResult,
+} from '../../utils/visionBoardOcr';
 
 export interface BodPasteModalProps {
   isOpen: boolean;
@@ -22,11 +27,61 @@ export const BodPasteModal: React.FC<BodPasteModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const [rawText, setRawText] = useState<string>('');
+  const [ocrLoading, setOcrLoading] = useState<boolean>(false);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [ocrResult, setOcrResult] = useState<VisionBoardOcrResult | null>(null);
+  const ocrFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setRawText('');
+    setOcrError(null);
+    setOcrResult(null);
   }, [isOpen]);
+
+  const handleOcrButtonClick = () => {
+    setOcrError(null);
+    if (!isByokLlmConfigured()) {
+      setOcrError(t('diagram_editor.vision_ocr_no_key'));
+      return;
+    }
+    ocrFileInputRef.current?.click();
+  };
+
+  const handleOcrFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setOcrLoading(true);
+    setOcrError(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] ?? '' : dataUrl;
+        const res = await recognizeBoardImageWithByokVision(
+          base64,
+          file.type || 'image/png'
+        );
+        setOcrResult(res);
+        setRawText(res.sfen);
+      } catch (err) {
+        setOcrError(
+          err instanceof Error
+            ? err.message
+            : t('diagram_editor.vision_ocr_error')
+        );
+      } finally {
+        setOcrLoading(false);
+      }
+    };
+    reader.onerror = () => {
+      setOcrLoading(false);
+      setOcrError(t('diagram_editor.vision_ocr_error'));
+    };
+    reader.readAsDataURL(file);
+  };
 
   const parsedSfen = useMemo(() => parseBodOrSfenToSfen(rawText), [rawText]);
 
@@ -65,6 +120,39 @@ export const BodPasteModal: React.FC<BodPasteModalProps> = ({
         </div>
 
         <div className="p-5 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleOcrButtonClick}
+              disabled={ocrLoading}
+              className="px-2.5 py-1 rounded-lg border border-violet-500/40 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-50 text-[11px] font-bold text-violet-200 transition"
+            >
+              📷{' '}
+              {ocrLoading
+                ? t('diagram_editor.vision_ocr_loading')
+                : t('diagram_editor.vision_ocr_btn')}
+            </button>
+            <input
+              ref={ocrFileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleOcrFileChange}
+              className="hidden"
+            />
+          </div>
+          {ocrError && (
+            <div className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 text-[11px] text-rose-200">
+              {ocrError}
+            </div>
+          )}
+          {ocrResult && !ocrResult.validation.valid && (
+            <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-[11px] text-rose-200">
+              {t('diagram_editor.vision_ocr_count_warning')}:{' '}
+              {ocrResult.validation.violations
+                .map((v) => `${v.piece}: ${v.count}/${v.max}`)
+                .join(', ')}
+            </div>
+          )}
           <textarea
             rows={12}
             value={rawText}
