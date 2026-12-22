@@ -1874,7 +1874,7 @@
       "copy_failed": "Clipboard image copy is not supported in this browser"
     },
     "editor_ai": {
-      "menu_label": "✍️ Personal Editor AI",
+      "menu_label": "Personal Editor AI",
       "title": "Personal Editor AI (Structure Your Notes)",
       "material_count": "Extracted {{count}} user comments from the current game.",
       "generate_btn": "Structure with AI",

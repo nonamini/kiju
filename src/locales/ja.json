@@ -1874,7 +1874,7 @@
       "copy_failed": "クリップボードへのコピーに非対応の環境です"
     },
     "editor_ai": {
-      "menu_label": "✍️ 専属編集者AI (メモ清書)",
+      "menu_label": "専属編集者AI (メモ清書)",
       "title": "専属編集者AI（自分メモ構造化・創作禁止）",
       "material_count": "現在の棋譜から {{count}} 件のユーザーコメントを抽出しました。",
       "generate_btn": "AIで清書する",
