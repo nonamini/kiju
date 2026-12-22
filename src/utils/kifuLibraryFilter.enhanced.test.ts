@@ -19,7 +19,7 @@ function makeRecord(overrides: Partial<KifuRecord>): KifuRecord {
     tags: [],
     jkfJson: '{}',
     analysisStatus: 'unanalyzed',
-    includedInTree: true,
+    isIncludedInTree: true,
     isFavorite: false,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
