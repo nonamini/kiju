@@ -13,13 +13,12 @@ import { useTranslation } from 'react-i18next';
 import { PageHeaderShell } from '../components/layout/PageHeaderShell';
 import { useSmartBack } from '../hooks/useSmartBack';
 import {
-  DualStudioPaneSnapshot,
   loadDualStudioSession,
 } from '../utils/studioKifuStorage';
 
 function buildPaneSrc(
   pane: 'left' | 'right',
-  snap?: { gameId?: string; currentPly: number }
+  snap?: { gameId?: string | null; currentPly: number }
 ): string {
   const rawBase = import.meta.env.BASE_URL || '/';
   const basePrefix =
