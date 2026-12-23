@@ -10,6 +10,53 @@ import type { KifuRecord } from '../types/kifuRecord';
 import { getSafeStorage } from './matchHistoryStorage';
 
 export const REVENGE_OVERCOME_STORAGE_KEY = 'joseki_tree_revenge_overcome_v1';
+export const REVENGE_STATS_STORAGE_KEY = 'joseki_tree_revenge_stats_v1';
+
+export interface RevengeAttemptStats {
+  attempts: number;
+  wins: number;
+  lastAttemptAt?: string;
+}
+
+export function loadRevengeStatsMap(): Record<string, RevengeAttemptStats> {
+  try {
+    const raw = getSafeStorage().getItem(REVENGE_STATS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, RevengeAttemptStats>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function recordRevengeAttempt(
+  id: string,
+  isWin: boolean
+): Record<string, RevengeAttemptStats> {
+  const map = loadRevengeStatsMap();
+  const prev = map[id] ?? { attempts: 0, wins: 0 };
+  map[id] = {
+    attempts: prev.attempts + 1,
+    wins: prev.wins + (isWin ? 1 : 0),
+    lastAttemptAt: new Date().toISOString(),
+  };
+  try {
+    getSafeStorage().setItem(REVENGE_STATS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+  if (isWin) {
+    markRevengeOvercome(id);
+  }
+  return map;
+}
+
+export function computeRevengeWinRate(
+  stats?: RevengeAttemptStats
+): number | null {
+  if (!stats || stats.attempts <= 0) return null;
+  return Math.round((stats.wins / stats.attempts) * 100);
+}
 
 export interface RevengePositionItem {
   id: string; // `${gameId}:${blunderPly}`

@@ -11,9 +11,11 @@ import { resolveAiMatchPresetLabel } from '../../utils/aiSparringPersonality';
 import type { KifuRecord } from '../../types/kifuRecord';
 import {
   RevengeExtractMode,
+  computeRevengeWinRate,
   extractOpeningCollapsePositions,
   extractRevengePositions,
   loadOvercomeRevengeMap,
+  loadRevengeStatsMap,
   markRevengeOvercome,
   unmarkRevengeOvercome,
 } from '../../utils/revengeSimulator';
@@ -30,6 +32,7 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
   const [overcomeMap, setOvercomeMap] = useState<Record<string, string>>(() =>
     loadOvercomeRevengeMap()
   );
+  const [statsMap] = useState(() => loadRevengeStatsMap());
   const [activeTab, setActiveTab] = useState<RevengeExtractMode>('blunder_eve');
 
   const blunderItems = useMemo(
@@ -115,6 +118,19 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
                       🤖 {aiProfileName}
                     </span>
                   )}
+                  {(() => {
+                    const st = statsMap[item.id];
+                    const rate = computeRevengeWinRate(st);
+                    return st && st.attempts > 0 ? (
+                      <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 font-semibold text-[10px]">
+                        {t('revenge.stats_badge', {
+                          attempts: st.attempts,
+                          wins: st.wins,
+                          rate: rate ?? 0,
+                        })}
+                      </span>
+                    ) : null;
+                  })()}
                   {item.overcome && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">
                       {t('revenge.overcome_badge')}
@@ -142,7 +158,7 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
                   type="button"
                   onClick={() =>
                     navigate(
-                      `/studio?gameId=${encodeURIComponent(item.gameId)}&ply=${item.startPly}&mode=match&side=${item.sideToMove}${aiProfileId ? `&sparringProfileId=${encodeURIComponent(aiProfileId)}` : ''}`
+                      `/studio?gameId=${encodeURIComponent(item.gameId)}&ply=${item.startPly}&mode=match&side=${item.sideToMove}&revengeId=${encodeURIComponent(item.id)}${aiProfileId ? `&sparringProfileId=${encodeURIComponent(aiProfileId)}` : ''}`
                     )
                   }
                   className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-200 font-bold text-[11px] transition"
