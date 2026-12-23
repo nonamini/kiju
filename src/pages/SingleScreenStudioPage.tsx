@@ -1551,8 +1551,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         updateKifuRecord(targetId, {
           aiMatchMeta: {
             sparringProfileId: activeSparringProfile.id,
-            sparringProfileName: activeSparringProfile.nameKey
-              ? t(activeSparringProfile.nameKey, activeSparringProfile.name)
+            sparringProfileName: activeSparringProfile.isBuiltin
+              ? t(`ai_sparring.preset_${activeSparringProfile.id}`, activeSparringProfile.name)
               : activeSparringProfile.name,
             isRivalTarget: isRivalAiProfileId(activeSparringProfile.id),
           },
@@ -6853,7 +6853,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   ? 'h-[96vh] w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] max-w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:max-w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] justify-center lg:justify-between'
                   : isEmbeddedPane
                     ? 'w-full max-w-[min(480px,calc((100vh-320px)*0.92))] h-full justify-center'
-                    : 'w-full md:max-w-[min(640px,calc((100vh-195px)*0.92))] h-full justify-start lg:justify-between'
+                    : activeMode === 'MATCH'
+                      ? 'w-full md:max-w-[min(600px,calc((100vh-210px)*0.92))] h-full justify-start lg:justify-between'
+                      : 'w-full md:max-w-[min(540px,calc((100vh-295px)*0.92))] h-full justify-start lg:justify-between'
               }`}
             >
               {!isZenMode &&

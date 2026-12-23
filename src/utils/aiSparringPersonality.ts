@@ -30,7 +30,9 @@ export function resolveAiMatchPresetLabel(
       (p) => p.id === meta.sparringProfileId
     );
     if (prof) {
-      return prof.nameKey ? t(prof.nameKey, prof.name) : prof.name;
+      return prof.isBuiltin
+        ? t(`ai_sparring.preset_${prof.id}`, prof.name)
+        : prof.name;
     }
   }
   return meta.sparringProfileName ?? null;
