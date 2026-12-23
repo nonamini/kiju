@@ -1516,7 +1516,48 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         !isRevengeSession && activeGameId && activeGameId.startsWith('studio-game-')
           ? activeGameId
           : `studio-game-${Date.now()}`;
-      const matchJkfJson = JSON.stringify(player.kifu);
+      const kifuForSave = isRevengeSession
+        ? (() => {
+            const states = player.getReadableKifuState();
+            const linearMoves = states.slice(0, player.tesuu + 1).map((st, idx) =>
+              idx === 0
+                ? { comments: st.comments }
+                : {
+                    move: player.kifu.moves[idx]?.move,
+                    comments: st.comments,
+                    ...(st.move ? {} : {}),
+                  }
+            );
+            // Walk active fork pointers to preserve exact played moves
+            const activeMoves: typeof player.kifu.moves = [
+              { ...(player.kifu.moves[0] ?? {}), forks: undefined },
+            ];
+            let stream = player.kifu.moves;
+            let forkIdx = 0;
+            const fps = player.forkPointers ?? [];
+            for (let p = 1; p <= player.tesuu; p++) {
+              const fp = fps[forkIdx];
+              let moveObj = stream[p];
+              if (fp && fp.te === p && stream[p]?.forks?.[fp.forkIndex]) {
+                const branch = stream[p]!.forks![fp.forkIndex]!;
+                moveObj = branch[0];
+                // Remaining moves in branch are indexed relative to branch start
+                stream = [
+                  ...stream.slice(0, p),
+                  ...branch.map((m) => ({ ...m, forks: undefined })),
+                ];
+                forkIdx++;
+              }
+              if (moveObj) {
+                const { forks: _f, ...rest } = moveObj;
+                activeMoves.push(rest);
+              }
+            }
+            void linearMoves;
+            return { ...player.kifu, moves: activeMoves };
+          })()
+        : player.kifu;
+      const matchJkfJson = JSON.stringify(kifuForSave);
       const matchPayload: SavedStudioGame = {
         id: targetId,
         title,
@@ -9659,7 +9700,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 const origPly = Number(searchParams.get('ply') ?? '0') || 0;
                 setIsResultModalOpen(false);
                 navigate(
-                  `/dual-studio?leftGameId=${encodeURIComponent(origGameId)}&rightGameId=${encodeURIComponent(activeGameId)}&ply=${origPly}${isFlipped ? '&flip=1' : ''}`
+                  `/dual-studio?leftGameId=${encodeURIComponent(origGameId)}&rightGameId=${encodeURIComponent(activeGameId)}&ply=${origPly + 1}${isFlipped ? '&flip=1' : ''}`
                 );
               }
             : undefined
