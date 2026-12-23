@@ -9,6 +9,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { resolveAiMatchPresetLabel } from '../../utils/aiSparringPersonality';
 import type {
   KifuGameKind,
   KifuRecord,
@@ -184,6 +185,14 @@ export const RecordMetadataEditorModal: React.FC<
           <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
             <span>📝</span>
             <span>{t('library_page.meta_editor_title')}</span>
+            {(() => {
+              const label = resolveAiMatchPresetLabel(record.aiMatchMeta, t);
+              return label ? (
+                <span className="px-2 py-0.5 rounded bg-violet-500/20 border border-violet-500/40 text-violet-200 text-[11px] font-semibold">
+                  🤖 {label}
+                </span>
+              ) : null;
+            })()}
           </h2>
           <button
             type="button"

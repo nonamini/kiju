@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { resolveAiMatchPresetLabel } from '../utils/aiSparringPersonality';
 import { ConfirmModal } from '../components/common/ConfirmModal';
 import { useSmartBack } from '../hooks/useSmartBack';
 import {
@@ -2411,9 +2412,19 @@ export const KifuLibraryPage: React.FC = () => {
                           </button>
                         </div>
                       )}
-                      <div className="text-[11px] text-slate-400 truncate">
-                        {rec.openingName}
-                        {rec.tournament ? ` · ${rec.tournament}` : ''}
+                      <div className="text-[11px] text-slate-400 truncate flex items-center gap-1.5">
+                        <span>
+                          {rec.openingName}
+                          {rec.tournament ? ` · ${rec.tournament}` : ''}
+                        </span>
+                        {(() => {
+                          const label = resolveAiMatchPresetLabel(rec.aiMatchMeta, t);
+                          return label ? (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 font-semibold text-[10px] shrink-0">
+                              🤖 {label}
+                            </span>
+                          ) : null;
+                        })()}
                       </div>
                     </td>
                     <td className="px-2 py-2.5 text-slate-300 font-mono whitespace-nowrap">

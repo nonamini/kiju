@@ -7,6 +7,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { resolveAiMatchPresetLabel } from '../../utils/aiSparringPersonality';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { IngestedGame } from '../../types/tree';
 import { OPENING_CATEGORIES } from '../../utils/openingClassifier';
@@ -294,6 +295,14 @@ export const KifuLibraryTable: React.FC<KifuLibraryTableProps> = ({
                     ) : (
                       <div className="flex items-center gap-1.5 group">
                         <div className="truncate max-w-xs">{g.title}</div>
+                        {(() => {
+                          const label = resolveAiMatchPresetLabel(g.aiMatchMeta, t);
+                          return label ? (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 font-semibold text-[10px] shrink-0">
+                              🤖 {label}
+                            </span>
+                          ) : null;
+                        })()}
                         {onUpdateTitle && (
                           <button
                             type="button"

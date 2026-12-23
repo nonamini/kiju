@@ -1548,6 +1548,15 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         )
       ) {
         saveStudioGame(savedMatch);
+        updateKifuRecord(targetId, {
+          aiMatchMeta: {
+            sparringProfileId: activeSparringProfile.id,
+            sparringProfileName: activeSparringProfile.nameKey
+              ? t(activeSparringProfile.nameKey, activeSparringProfile.name)
+              : activeSparringProfile.name,
+            isRivalTarget: isRivalAiProfileId(activeSparringProfile.id),
+          },
+        });
         setActiveGameId(targetId);
         setActiveGameTitle(title);
         if (serializedMatchKif) {
@@ -1558,6 +1567,23 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       console.warn('Failed to auto-save match result:', err);
     }
   };
+  useEffect(() => {
+    const paramProfileId = searchParams.get('sparringProfileId');
+    if (paramProfileId) {
+      setSelectedSparringProfileId(paramProfileId);
+      return;
+    }
+    if (searchParams.get('mode') === 'MATCH') {
+      const gId = searchParams.get('gameId');
+      if (gId) {
+        const rec = getKifuRecord(gId);
+        if (rec?.aiMatchMeta?.sparringProfileId) {
+          setSelectedSparringProfileId(rec.aiMatchMeta.sparringProfileId);
+        }
+      }
+    }
+  }, [searchParams, setSelectedSparringProfileId]);
+
   const [suspendToast, setSuspendToast] = useState<boolean>(false);
   const [quizCreatedToast, setQuizCreatedToast] = useState<{ count: number } | null>(null);
   const [editingQuizCard, setEditingQuizCard] = useState<TacticalQuizCard | null>(null);
@@ -6824,10 +6850,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               onClick={handleEditMarginClick}
               className={`flex flex-col items-center ${isCompactLayout ? 'gap-0.5' : 'gap-1 sm:gap-1.5'} ${
                 isZenMode
-                  ? 'h-[96vh] w-[min(calc(100vw-16px),86vh)] lg:w-[min(calc(100vw-160px),86vh)] max-w-[min(calc(100vw-16px),86vh)] lg:max-w-[min(calc(100vw-160px),86vh)] justify-center lg:justify-between'
+                  ? 'h-[96vh] w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] max-w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:max-w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] justify-center lg:justify-between'
                   : isEmbeddedPane
                     ? 'w-full max-w-[min(480px,calc((100vh-320px)*0.92))] h-full justify-center'
-                    : 'w-full md:max-w-[540px] h-full justify-start lg:justify-between'
+                    : 'w-full md:max-w-[min(640px,calc((100vh-195px)*0.92))] h-full justify-start lg:justify-between'
               }`}
             >
               {!isZenMode &&

@@ -7,6 +7,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { resolveAiMatchPresetLabel } from '../../utils/aiSparringPersonality';
 import type { KifuRecord } from '../../types/kifuRecord';
 import {
   extractRevengePositions,
@@ -32,6 +33,10 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
     () => extractRevengePositions(records, overcomeMap).slice(0, 12),
     [records, overcomeMap]
   );
+  const recordById = useMemo(
+    () => new Map(records.map((r) => [r.id, r])),
+    [records]
+  );
 
   return (
     <section className="rounded-2xl border border-rose-500/30 bg-slate-900/70 p-4 space-y-3">
@@ -47,7 +52,11 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
         <p className="text-xs text-slate-500 italic">{t('revenge.empty_desc')}</p>
       ) : (
         <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-          {items.map((item) => (
+          {items.map((item) => {
+            const rec = recordById.get(item.gameId);
+            const aiProfileName = resolveAiMatchPresetLabel(rec?.aiMatchMeta, t);
+            const aiProfileId = rec?.aiMatchMeta?.sparringProfileId;
+            return (
             <div
               key={item.id}
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
@@ -56,13 +65,18 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
                 <div className="font-semibold text-slate-100 truncate">
                   {item.gameTitle}
                 </div>
-                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                   <span>
                     {t('revenge.drop_label', {
                       ply: item.blunderPly,
                       drop: item.evalDropCp,
                     })}
                   </span>
+                  {aiProfileName && (
+                    <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 font-semibold text-[10px]">
+                      🤖 {aiProfileName}
+                    </span>
+                  )}
                   {item.overcome && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">
                       {t('revenge.overcome_badge')}
@@ -90,7 +104,7 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
                   type="button"
                   onClick={() =>
                     navigate(
-                      `/studio?gameId=${encodeURIComponent(item.gameId)}&ply=${item.startPly}&mode=MATCH`
+                      `/studio?gameId=${encodeURIComponent(item.gameId)}&ply=${item.startPly}&mode=MATCH${aiProfileId ? `&sparringProfileId=${encodeURIComponent(aiProfileId)}` : ''}`
                     )
                   }
                   className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-200 font-bold text-[11px] transition"
@@ -99,7 +113,8 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

@@ -17,6 +17,25 @@ import { loadTacticsItems } from './tacticsStorage';
 import { parseUsiMove } from './usiFormatter';
 import { RIVAL_AI_PROFILES } from './rivalAiTargets';
 
+import type { TFunction } from 'i18next';
+import type { KifuAiMatchMeta } from '../types/kifuRecord';
+
+export function resolveAiMatchPresetLabel(
+  meta: KifuAiMatchMeta | undefined,
+  t: TFunction
+): string | null {
+  if (!meta) return null;
+  if (meta.sparringProfileId) {
+    const prof = loadAiSparringProfiles().find(
+      (p) => p.id === meta.sparringProfileId
+    );
+    if (prof) {
+      return prof.nameKey ? t(prof.nameKey, prof.name) : prof.name;
+    }
+  }
+  return meta.sparringProfileName ?? null;
+}
+
 export type AiFormationStyle = 'balanced' | 'ibisha' | 'furibisha';
 export type AiPaceStyle = 'balanced' | 'aggressive' | 'positional';
 
