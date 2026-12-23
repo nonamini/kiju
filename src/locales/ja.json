@@ -56,6 +56,8 @@
     "select_kifu": "棋譜を選択（平手初期局面）",
     "sync_plies_on": "手数同期 ON",
     "sync_plies_off": "手数同期 OFF",
+    "diff_highlight_on": "差分ハイライト ON",
+    "diff_highlight_off": "差分ハイライト OFF",
     "copy_left_to_right": "左→右へ局面コピー",
     "flip_board": "反転",
     "reset_board": "初期化",

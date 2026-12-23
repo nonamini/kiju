@@ -15,6 +15,7 @@ import { useSmartBack } from '../hooks/useSmartBack';
 import {
   loadDualStudioSession,
 } from '../utils/studioKifuStorage';
+import { computeBoardDiffSquares } from '../utils/dualBoardDiff';
 
 function buildPaneSrc(
   pane: 'left' | 'right',
@@ -44,6 +45,31 @@ export const DualStudioPage: React.FC = () => {
   const [syncPlies, setSyncPlies] = useState(() =>
     Boolean(leftGameId && rightGameId)
   );
+  const [showDiffHighlight, setShowDiffHighlight] = useState(false);
+  const leftSfenRef = useRef<string>('');
+  const rightSfenRef = useRef<string>('');
+
+  const broadcastDiffSquares = useCallback(
+    (enabled: boolean) => {
+      const squares =
+        enabled && leftSfenRef.current && rightSfenRef.current
+          ? computeBoardDiffSquares(leftSfenRef.current, rightSfenRef.current)
+          : [];
+      leftIframeRef.current?.contentWindow?.postMessage(
+        { type: 'DUAL_STUDIO_DIFF_SQUARES', squares },
+        window.location.origin
+      );
+      rightIframeRef.current?.contentWindow?.postMessage(
+        { type: 'DUAL_STUDIO_DIFF_SQUARES', squares },
+        window.location.origin
+      );
+    },
+    []
+  );
+
+  useEffect(() => {
+    broadcastDiffSquares(showDiffHighlight);
+  }, [showDiffHighlight, broadcastDiffSquares]);
 
   const { leftSrc, rightSrc } = useMemo(() => {
     const saved = loadDualStudioSession();
@@ -93,12 +119,22 @@ export const DualStudioPage: React.FC = () => {
             window.location.origin
           );
         }
+      } else if (
+        data.type === 'DUAL_STUDIO_SFEN_CHANGED' &&
+        typeof data.sfen === 'string'
+      ) {
+        if (data.pane === 'left') {
+          leftSfenRef.current = data.sfen;
+        } else if (data.pane === 'right') {
+          rightSfenRef.current = data.sfen;
+        }
+        broadcastDiffSquares(showDiffHighlight);
       }
     };
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [syncPlies]);
+  }, [syncPlies, showDiffHighlight, broadcastDiffSquares]);
 
   const handleCopyLeftToRight = useCallback(() => {
     leftIframeRef.current?.contentWindow?.postMessage(
@@ -138,6 +174,19 @@ export const DualStudioPage: React.FC = () => {
               {syncPlies
                 ? t('dual_studio.sync_plies_on')
                 : t('dual_studio.sync_plies_off')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDiffHighlight((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                showDiffHighlight
+                  ? 'bg-sky-500/20 border-sky-500/50 text-sky-200'
+                  : 'bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+            >
+              {showDiffHighlight
+                ? t('dual_studio.diff_highlight_on')
+                : t('dual_studio.diff_highlight_off')}
             </button>
           </div>
         }

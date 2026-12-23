@@ -60,6 +60,7 @@ export interface StudioShogiBoardViewProps {
   selectedSquare?: StudioBoardSquare | null;
   targetSquares?: StudioBoardSquare[];
   lastMove?: { from?: StudioBoardSquare; to: StudioBoardSquare } | null;
+  diffHighlightSquares?: StudioBoardSquare[];
   hintSquares?: StudioBoardSquare[];
   candidateArrows?: StudioCandidateArrow[];
   threatArrow?: StudioThreatArrow | null;
@@ -83,6 +84,7 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
   selectedSquare,
   targetSquares = [],
   lastMove,
+  diffHighlightSquares,
   hintSquares = [],
   candidateArrows = [],
   threatArrow = null,
@@ -327,6 +329,20 @@ export const StudioShogiBoardView: React.FC<StudioShogiBoardViewProps> = ({
         )}
 
         {/* Layer 2: Move Highlights (Last Move, Selection, Target, Hint) */}
+        {diffHighlightSquares?.map((sq, idx) => (
+          <rect
+            key={`diff-${sq.x}-${sq.y}-${idx}`}
+            x={getCellX(sq.x)}
+            y={getCellY(sq.y)}
+            width={CELL_W}
+            height={CELL_H}
+            fill="rgba(56, 189, 248, 0.24)"
+            stroke="rgba(56, 189, 248, 0.85)"
+            strokeWidth={2.5}
+            pointerEvents="none"
+          />
+        ))}
+
         {blindfoldLevel < 3 && lastMove?.from && (
           <rect
             x={getCellX(lastMove.from.x)}
