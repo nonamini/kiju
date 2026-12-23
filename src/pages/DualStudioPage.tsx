@@ -19,7 +19,7 @@ import {
 
 function buildPaneSrc(
   pane: 'left' | 'right',
-  snap?: DualStudioPaneSnapshot
+  snap?: { gameId?: string; currentPly: number }
 ): string {
   const rawBase = import.meta.env.BASE_URL || '/';
   const basePrefix =
