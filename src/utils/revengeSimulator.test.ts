@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { KifuRecord } from '../types/kifuRecord';
 import {
+  extractOpeningCollapsePositions,
   extractRevengePositions,
   isRepeatedBlunder,
 } from './revengeSimulator';
@@ -72,5 +73,21 @@ describe('revengeSimulator', () => {
   it('detects repeated blunder USI moves', () => {
     expect(isRepeatedBlunder('7g7f', '7g7f')).toBe(true);
     expect(isRepeatedBlunder('2g2f', '7g7f')).toBe(false);
+  });
+
+  it('extracts first opening/middlegame collapse from even position', () => {
+    const rec = makeRecord({
+      id: 'open1',
+      evaluations: {
+        19: { scoreCp: 50, bestMove: '2g2f', depth: 12, evaluatedAt: '2026-01-01T00:00:00Z' },
+        20: { scoreCp: 450, depth: 12, evaluatedAt: '2026-01-01T00:00:00Z' }, // Gote dropped 400cp from even (+50)
+        80: { scoreCp: -30000, depth: 12, evaluatedAt: '2026-01-01T00:00:00Z' }, // Endgame mate should be ignored
+      },
+    });
+    const res = extractOpeningCollapsePositions([rec]);
+    expect(res).toHaveLength(1);
+    expect(res[0]?.blunderPly).toBe(20);
+    expect(res[0]?.startPly).toBe(19);
+    expect(res[0]?.evalDropCp).toBe(400);
   });
 });

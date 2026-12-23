@@ -120,3 +120,68 @@ export function extractRevengePositions(
     return b.evalDropCp - a.evalDropCp;
   });
 }
+
+export type RevengeExtractMode = 'blunder_eve' | 'opening_collapse';
+
+export interface OpeningCollapseOptions {
+  maxEvenCp?: number;
+  minDropCp?: number;
+  maxPly?: number;
+}
+
+export function extractOpeningCollapsePositions(
+  records: KifuRecord[],
+  overcomeMap: Record<string, string> = {},
+  options: OpeningCollapseOptions = {}
+): RevengePositionItem[] {
+  const maxEvenCp = options.maxEvenCp ?? 300;
+  const minDropCp = options.minDropCp ?? 350;
+  const maxPly = options.maxPly ?? 65;
+  const items: RevengePositionItem[] = [];
+
+  for (const rec of records) {
+    if (rec.deletedAt) continue;
+    if (rec.gameKind !== 'self') continue;
+    if (!rec.evaluations) continue;
+
+    const plies = Object.keys(rec.evaluations)
+      .map((k) => Number(k))
+      .filter((n) => Number.isFinite(n) && n >= 2 && n <= maxPly)
+      .sort((a, b) => a - b);
+
+    for (const ply of plies) {
+      const prevEval = rec.evaluations[ply - 1];
+      const curEval = rec.evaluations[ply];
+      if (!prevEval || !curEval) continue;
+      if (Math.abs(prevEval.scoreCp) > maxEvenCp) continue;
+
+      const isSenteMove = ply % 2 === 1;
+      const drop = isSenteMove
+        ? prevEval.scoreCp - curEval.scoreCp
+        : curEval.scoreCp - prevEval.scoreCp;
+
+      if (drop >= minDropCp) {
+        const id = `${rec.id}:open:${ply}`;
+        const overcomeAt = overcomeMap[id];
+        items.push({
+          id,
+          gameId: rec.id,
+          gameTitle: rec.title,
+          blunderPly: ply,
+          startPly: ply - 1,
+          sideToMove: isSenteMove ? 'b' : 'w',
+          bestMoveUsi: prevEval.bestMove,
+          evalDropCp: Math.round(drop),
+          overcome: Boolean(overcomeAt),
+          overcomeAt,
+        });
+        break;
+      }
+    }
+  }
+
+  return items.sort((a, b) => {
+    if (a.overcome !== b.overcome) return a.overcome ? 1 : -1;
+    return b.evalDropCp - a.evalDropCp;
+  });
+}
