@@ -18,15 +18,17 @@ import {
 
 function buildPaneSrc(
   pane: 'left' | 'right',
-  snap?: { gameId?: string | null; currentPly: number }
+  snap?: { gameId?: string | null; currentPly: number },
+  flip?: boolean
 ): string {
   const rawBase = import.meta.env.BASE_URL || '/';
   const basePrefix =
     rawBase === './' || rawBase === '/' ? '' : rawBase.replace(/\/$/, '');
+  const flipQuery = flip ? '&flip=1' : '';
   if (snap?.gameId) {
-    return `${basePrefix}/studio?embedded=1&pane=${pane}&gameId=${encodeURIComponent(snap.gameId)}&ply=${snap.currentPly}`;
+    return `${basePrefix}/studio?embedded=1&pane=${pane}&gameId=${encodeURIComponent(snap.gameId)}&ply=${snap.currentPly}${flipQuery}`;
   }
-  return `${basePrefix}/studio?embedded=1&pane=${pane}&new=true`;
+  return `${basePrefix}/studio?embedded=1&pane=${pane}&new=true${flipQuery}`;
 }
 
 export const DualStudioPage: React.FC = () => {
@@ -38,6 +40,7 @@ export const DualStudioPage: React.FC = () => {
   const leftGameId = searchParams.get('leftGameId');
   const rightGameId = searchParams.get('rightGameId');
   const plyParam = Number(searchParams.get('ply') ?? '0') || 0;
+  const flipParam = searchParams.get('flip') === '1';
   const [syncPlies, setSyncPlies] = useState(() =>
     Boolean(leftGameId && rightGameId)
   );
@@ -49,16 +52,18 @@ export const DualStudioPage: React.FC = () => {
         'left',
         leftGameId
           ? { gameId: leftGameId, currentPly: plyParam }
-          : saved?.left
+          : saved?.left,
+        flipParam
       ),
       rightSrc: buildPaneSrc(
         'right',
         rightGameId
           ? { gameId: rightGameId, currentPly: plyParam }
-          : saved?.right
+          : saved?.right,
+        flipParam
       ),
     };
-  }, [leftGameId, rightGameId, plyParam]);
+  }, [leftGameId, rightGameId, plyParam, flipParam]);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {

@@ -1511,8 +1511,11 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           ? '持将棋'
           : '終局';
 
+      const isRevengeSession = Boolean(searchParams.get('revengeId'));
       const targetId =
-        activeGameId && activeGameId.startsWith('studio-game-')
+        !isRevengeSession && activeGameId && activeGameId.startsWith('studio-game-')
+          ? activeGameId
+          : `studio-game-${Date.now()}`;
           ? activeGameId
           : `studio-game-${Date.now()}`;
       const matchJkfJson = JSON.stringify(player.kifu);
@@ -1576,6 +1579,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     const paramProfileId = searchParams.get('sparringProfileId');
     if (paramProfileId) {
       setSelectedSparringProfileId(paramProfileId);
+    }
+    if (searchParams.get('flip') === '1') {
+      setIsFlipped(true);
     }
     if (searchParams.get('mode')?.toLowerCase() === 'match') {
       setActiveMode('AI_MATCH');
@@ -9655,7 +9661,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 const origPly = Number(searchParams.get('ply') ?? '0') || 0;
                 setIsResultModalOpen(false);
                 navigate(
-                  `/dual-studio?leftGameId=${encodeURIComponent(origGameId)}&rightGameId=${encodeURIComponent(activeGameId)}&ply=${origPly}`
+                  `/dual-studio?leftGameId=${encodeURIComponent(origGameId)}&rightGameId=${encodeURIComponent(activeGameId)}&ply=${origPly}${isFlipped ? '&flip=1' : ''}`
                 );
               }
             : undefined
