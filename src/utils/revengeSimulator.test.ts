@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import type { KifuRecord } from '../types/kifuRecord';
 import {
+  computeRevengeWinRate,
   extractOpeningCollapsePositions,
   extractRevengePositions,
   isRepeatedBlunder,
+  loadOvercomeRevengeMap,
+  recordRevengeAttempt,
 } from './revengeSimulator';
 
 const makeRecord = (overrides: Partial<KifuRecord>): KifuRecord => ({
@@ -89,5 +92,18 @@ describe('revengeSimulator', () => {
     expect(res[0]?.blunderPly).toBe(20);
     expect(res[0]?.startPly).toBe(19);
     expect(res[0]?.evalDropCp).toBe(400);
+  });
+
+  it('tracks revenge attempts, wins, win rate, and marks overcome on win', () => {
+    const afterLoss = recordRevengeAttempt('g1:20', false);
+    expect(afterLoss['g1:20']?.attempts).toBe(1);
+    expect(afterLoss['g1:20']?.wins).toBe(0);
+    expect(computeRevengeWinRate(afterLoss['g1:20'])).toBe(0);
+
+    const afterWin = recordRevengeAttempt('g1:20', true);
+    expect(afterWin['g1:20']?.attempts).toBe(2);
+    expect(afterWin['g1:20']?.wins).toBe(1);
+    expect(computeRevengeWinRate(afterWin['g1:20'])).toBe(50);
+    expect(loadOvercomeRevengeMap()['g1:20']).toBeTruthy();
   });
 });
