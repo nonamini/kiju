@@ -1518,16 +1518,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           : `studio-game-${Date.now()}`;
       const kifuForSave = isRevengeSession
         ? (() => {
-            const states = player.getReadableKifuState();
-            const linearMoves = states.slice(0, player.tesuu + 1).map((st, idx) =>
-              idx === 0
-                ? { comments: st.comments }
-                : {
-                    move: player.kifu.moves[idx]?.move,
-                    comments: st.comments,
-                    ...(st.move ? {} : {}),
-                  }
-            );
             // Walk active fork pointers to preserve exact played moves
             const activeMoves: typeof player.kifu.moves = [
               { ...(player.kifu.moves[0] ?? {}), forks: undefined },
@@ -1541,7 +1531,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
               if (fp && fp.te === p && stream[p]?.forks?.[fp.forkIndex]) {
                 const branch = stream[p]!.forks![fp.forkIndex]!;
                 moveObj = branch[0];
-                // Remaining moves in branch are indexed relative to branch start
                 stream = [
                   ...stream.slice(0, p),
                   ...branch.map((m) => ({ ...m, forks: undefined })),
@@ -1553,7 +1542,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 activeMoves.push(rest);
               }
             }
-            void linearMoves;
             return { ...player.kifu, moves: activeMoves };
           })()
         : player.kifu;
