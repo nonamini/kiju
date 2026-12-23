@@ -152,6 +152,8 @@ export function extractRevengePositions(
 
       const isSenteMove = ply % 2 === 1;
       if (userSide && (isSenteMove ? 'b' : 'w') !== userSide) continue;
+      const afterScoreForMover = isSenteMove ? curEval.scoreCp : -curEval.scoreCp;
+      if (afterScoreForMover >= 500) continue;
       const drop = isSenteMove
         ? prevEval.scoreCp - curEval.scoreCp
         : curEval.scoreCp - prevEval.scoreCp;
@@ -218,6 +220,8 @@ export function extractOpeningCollapsePositions(
 
       const isSenteMove = ply % 2 === 1;
       if (userSide && (isSenteMove ? 'b' : 'w') !== userSide) continue;
+      const afterScoreForMover = isSenteMove ? curEval.scoreCp : -curEval.scoreCp;
+      if (afterScoreForMover >= 500) continue;
       const drop = isSenteMove
         ? prevEval.scoreCp - curEval.scoreCp
         : curEval.scoreCp - prevEval.scoreCp;

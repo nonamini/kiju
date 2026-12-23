@@ -106,4 +106,15 @@ describe('revengeSimulator', () => {
     expect(computeRevengeWinRate(afterWin['g1:20'])).toBe(50);
     expect(loadOvercomeRevengeMap()['g1:20']).toBeTruthy();
   });
+
+  it('excludes blunders where mover remains clearly winning (>= +500cp)', () => {
+    const rec = makeRecord({
+      id: 'win-miss-mate',
+      evaluations: {
+        31: { scoreCp: -29996, depth: 12, evaluatedAt: '2026-01-01T00:00:00Z' },
+        32: { scoreCp: -3322, depth: 12, evaluatedAt: '2026-01-01T00:00:00Z' }, // Gote missed mate but still +3322cp
+      },
+    });
+    expect(extractRevengePositions([rec])).toEqual([]);
+  });
 });
