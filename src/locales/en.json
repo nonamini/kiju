@@ -3969,6 +3969,7 @@
     "tab_opening_collapse": "Opening Collapse Point",
     "opening_collapse_empty_desc": "No opening/early-middlegame collapse positions found yet.",
     "stats_badge": "{{wins}}/{{attempts}} cleared ({{rate}}%)",
+    "compare_with_original_btn": "Compare with Original Game",
     "section_desc": "Replay against the AI starting 1 ply before major evaluation drops in your analyzed games.",
     "start_btn": "Revenge Match",
     "overcome_badge": "Overcome",

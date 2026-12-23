@@ -3969,6 +3969,7 @@
     "tab_opening_collapse": "序盤・互角からの崩れ起点",
     "opening_collapse_empty_desc": "互角から大きく崩れた序盤〜中盤の局面はまだありません。",
     "stats_badge": "挑戦{{attempts}}回・克服{{wins}}回 ({{rate}}%)",
+    "compare_with_original_btn": "元実戦と2画面で分岐比較",
     "section_desc": "解析済みの自戦譜で評価値が急落した1手前から AI 相手にやり直し対局ができます。",
     "start_btn": "リベンジ対局",
     "overcome_badge": "克服済み",

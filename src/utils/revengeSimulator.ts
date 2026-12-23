@@ -8,6 +8,17 @@
 
 import type { KifuRecord } from '../types/kifuRecord';
 import { getSafeStorage } from './matchHistoryStorage';
+import { DEFAULT_APP_USER_ID } from './playerStorage';
+
+function resolveSelfUserSide(rec: KifuRecord): 'b' | 'w' | null {
+  if (rec.sentePlayerId === DEFAULT_APP_USER_ID) return 'b';
+  if (rec.gotePlayerId === DEFAULT_APP_USER_ID) return 'w';
+  const s = (rec.senteName || '').trim();
+  const g = (rec.goteName || '').trim();
+  if (s === 'あなた' || s === 'You') return 'b';
+  if (g === 'あなた' || g === 'You') return 'w';
+  return null;
+}
 
 export const REVENGE_OVERCOME_STORAGE_KEY = 'joseki_tree_revenge_overcome_v1';
 export const REVENGE_STATS_STORAGE_KEY = 'joseki_tree_revenge_stats_v1';
@@ -127,6 +138,7 @@ export function extractRevengePositions(
     if (rec.deletedAt) continue;
     if (rec.gameKind !== 'self') continue;
     if (!rec.evaluations) continue;
+    const userSide = resolveSelfUserSide(rec);
 
     const plies = Object.keys(rec.evaluations)
       .map((k) => Number(k))
@@ -139,6 +151,7 @@ export function extractRevengePositions(
       if (!prevEval || !curEval) continue;
 
       const isSenteMove = ply % 2 === 1;
+      if (userSide && (isSenteMove ? 'b' : 'w') !== userSide) continue;
       const drop = isSenteMove
         ? prevEval.scoreCp - curEval.scoreCp
         : curEval.scoreCp - prevEval.scoreCp;
@@ -190,6 +203,7 @@ export function extractOpeningCollapsePositions(
     if (rec.deletedAt) continue;
     if (rec.gameKind !== 'self') continue;
     if (!rec.evaluations) continue;
+    const userSide = resolveSelfUserSide(rec);
 
     const plies = Object.keys(rec.evaluations)
       .map((k) => Number(k))
@@ -203,6 +217,7 @@ export function extractOpeningCollapsePositions(
       if (Math.abs(prevEval.scoreCp) > maxEvenCp) continue;
 
       const isSenteMove = ply % 2 === 1;
+      if (userSide && (isSenteMove ? 'b' : 'w') !== userSide) continue;
       const drop = isSenteMove
         ? prevEval.scoreCp - curEval.scoreCp
         : curEval.scoreCp - prevEval.scoreCp;
