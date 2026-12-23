@@ -1551,8 +1551,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         updateKifuRecord(targetId, {
           aiMatchMeta: {
             sparringProfileId: activeSparringProfile.id,
-            sparringProfileName: activeSparringProfile.nameKey
-              ? t(activeSparringProfile.nameKey, activeSparringProfile.name)
+            sparringProfileName: activeSparringProfile.isBuiltin
+              ? t(`ai_sparring.preset_${activeSparringProfile.id}`, activeSparringProfile.name)
               : activeSparringProfile.name,
             isRivalTarget: isRivalAiProfileId(activeSparringProfile.id),
           },
