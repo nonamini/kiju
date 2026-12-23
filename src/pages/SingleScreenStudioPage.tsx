@@ -9648,6 +9648,18 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         senteName={senteName}
         goteName={goteName}
         isPlayerSente={matchPlayerSide === 0}
+        onCompareWithOriginal={
+          searchParams.get('revengeId') && searchParams.get('gameId') && activeGameId
+            ? () => {
+                const origGameId = searchParams.get('gameId')!;
+                const origPly = Number(searchParams.get('ply') ?? '0') || 0;
+                setIsResultModalOpen(false);
+                navigate(
+                  `/dual-studio?leftGameId=${encodeURIComponent(origGameId)}&rightGameId=${encodeURIComponent(activeGameId)}&ply=${origPly}`
+                );
+              }
+            : undefined
+        }
         processAwards={
           isResultModalOpen
             ? (() => {

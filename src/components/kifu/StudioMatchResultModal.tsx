@@ -36,6 +36,7 @@ export interface StudioMatchResultModalProps {
   onStudy: () => void;
   onOpenReview?: () => void;
   onShareKifu?: () => void;
+  onCompareWithOriginal?: () => void;
   onRematch: () => void;
   divergence?: ResearchDivergenceResult | null;
   onJumpToDivergencePly?: (ply: number) => void;
@@ -54,6 +55,7 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
   onStudy,
   onOpenReview,
   onShareKifu,
+  onCompareWithOriginal,
   onRematch,
   divergence,
   onJumpToDivergencePly,
@@ -278,6 +280,17 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
               <span>🔍</span>
               <span>{t('studio.match.result_action_study')}</span>
             </button>
+
+            {onCompareWithOriginal && (
+              <button
+                type="button"
+                onClick={onCompareWithOriginal}
+                className="w-full py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-500/40 font-semibold text-xs transition flex items-center justify-center gap-1.5"
+              >
+                <span>🪞</span>
+                <span>{t('revenge.compare_with_original_btn')}</span>
+              </button>
+            )}
 
             {onShareKifu && (
               <button
