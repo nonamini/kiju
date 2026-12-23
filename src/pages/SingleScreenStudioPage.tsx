@@ -390,7 +390,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
   // Current active mode
   const [activeMode, setActiveMode] = useState<StudioMode>(() => {
-    const modeParam = searchParams.get('mode');
+    const modeParam = searchParams.get('mode')?.toLowerCase();
     if (modeParam === 'match') return 'AI_MATCH';
     if (modeParam === 'trace') return 'SHOGI_TRACE';
     if (modeParam === 'quiz' || searchParams.get('quiz') === 'true') return 'QUIZ';
@@ -1551,8 +1551,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         updateKifuRecord(targetId, {
           aiMatchMeta: {
             sparringProfileId: activeSparringProfile.id,
-            sparringProfileName: activeSparringProfile.nameKey
-              ? t(activeSparringProfile.nameKey, activeSparringProfile.name)
+            sparringProfileName: activeSparringProfile.isBuiltin
+              ? t(`ai_sparring.preset_${activeSparringProfile.id}`, activeSparringProfile.name)
               : activeSparringProfile.name,
             isRivalTarget: isRivalAiProfileId(activeSparringProfile.id),
           },
@@ -1571,18 +1571,32 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     const paramProfileId = searchParams.get('sparringProfileId');
     if (paramProfileId) {
       setSelectedSparringProfileId(paramProfileId);
-      return;
     }
-    if (searchParams.get('mode') === 'MATCH') {
-      const gId = searchParams.get('gameId');
-      if (gId) {
-        const rec = getKifuRecord(gId);
-        if (rec?.aiMatchMeta?.sparringProfileId) {
-          setSelectedSparringProfileId(rec.aiMatchMeta.sparringProfileId);
+    if (searchParams.get('mode')?.toLowerCase() === 'match') {
+      setActiveMode('AI_MATCH');
+      setMatchStartOrigin('resume');
+      const side = searchParams.get('side');
+      const aiEngineId = engine.activeEngineId || 'fairy-stockfish';
+      if (side === 'w') {
+        setMatchSentePlayer(aiEngineId);
+        setMatchGotePlayer('human');
+        setIsFlipped(true);
+      } else if (side === 'b') {
+        setMatchSentePlayer('human');
+        setMatchGotePlayer(aiEngineId);
+        setIsFlipped(false);
+      }
+      if (!paramProfileId) {
+        const gId = searchParams.get('gameId');
+        if (gId) {
+          const rec = getKifuRecord(gId);
+          if (rec?.aiMatchMeta?.sparringProfileId) {
+            setSelectedSparringProfileId(rec.aiMatchMeta.sparringProfileId);
+          }
         }
       }
     }
-  }, [searchParams, setSelectedSparringProfileId]);
+  }, [searchParams, setSelectedSparringProfileId, engine.activeEngineId]);
 
   const [suspendToast, setSuspendToast] = useState<boolean>(false);
   const [quizCreatedToast, setQuizCreatedToast] = useState<{ count: number } | null>(null);
@@ -6853,7 +6867,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   ? 'h-[96vh] w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] max-w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:max-w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] justify-center lg:justify-between'
                   : isEmbeddedPane
                     ? 'w-full max-w-[min(480px,calc((100vh-320px)*0.92))] h-full justify-center'
-                    : 'w-full md:max-w-[min(640px,calc((100vh-195px)*0.92))] h-full justify-start lg:justify-between'
+                    : activeMode === 'AI_MATCH'
+                      ? 'w-full md:max-w-[min(600px,calc((100vh-210px)*0.92))] h-full justify-start lg:justify-between'
+                      : 'w-full md:max-w-[min(540px,calc((100vh-295px)*0.92))] h-full justify-start lg:justify-between'
               }`}
             >
               {!isZenMode &&

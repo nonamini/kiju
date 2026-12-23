@@ -3965,6 +3965,9 @@
   },
   "revenge": {
     "section_title": "Blunder Revenge Simulator",
+    "tab_blunder_eve": "Blunder Eve (Max Drop)",
+    "tab_opening_collapse": "Opening Collapse Point",
+    "opening_collapse_empty_desc": "No opening/early-middlegame collapse positions found yet.",
     "section_desc": "Replay against the AI starting 1 ply before major evaluation drops in your analyzed games.",
     "start_btn": "Revenge Match",
     "overcome_badge": "Overcome",
