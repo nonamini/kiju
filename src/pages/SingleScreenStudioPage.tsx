@@ -6853,7 +6853,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                   ? 'h-[96vh] w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] max-w-[min(calc(100vw-16px),calc((100vh-135px)*0.92))] lg:max-w-[min(calc(100vw-160px),calc((100vh-135px)*0.92))] justify-center lg:justify-between'
                   : isEmbeddedPane
                     ? 'w-full max-w-[min(480px,calc((100vh-320px)*0.92))] h-full justify-center'
-                    : activeMode === 'MATCH'
+                    : activeMode === 'AI_MATCH'
                       ? 'w-full md:max-w-[min(600px,calc((100vh-210px)*0.92))] h-full justify-start lg:justify-between'
                       : 'w-full md:max-w-[min(540px,calc((100vh-295px)*0.92))] h-full justify-start lg:justify-between'
               }`}
