@@ -7,6 +7,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { resolveAiMatchPresetLabel } from '../../utils/aiSparringPersonality';
 import type { KifuRecord } from '../../types/kifuRecord';
 import {
   extractRevengePositions,
@@ -53,7 +54,7 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
         <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
           {items.map((item) => {
             const rec = recordById.get(item.gameId);
-            const aiProfileName = rec?.aiMatchMeta?.sparringProfileName;
+            const aiProfileName = resolveAiMatchPresetLabel(rec?.aiMatchMeta, t);
             const aiProfileId = rec?.aiMatchMeta?.sparringProfileId;
             return (
             <div
