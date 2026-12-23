@@ -384,6 +384,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const isEmbeddedPane =
     embeddedPaneId === 'left' || embeddedPaneId === 'right';
   const prevEmbeddedPlyRef = useRef<number>(0);
+  const [dualDiffSquares, setDualDiffSquares] = useState<
+    Array<{ x: number; y: number }>
+  >([]);
   const suppressSyncEmitRef = useRef<boolean>(false);
   const lastStudioLocationKeyRef = useRef<string | null>(null);
   const wasRouteActiveRef = useRef<boolean>(isRouteActive);
@@ -448,11 +451,35 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           suppressSyncEmitRef.current = true;
           boardSession.gotoPly(boardSession.player.tesuu + data.delta);
         }
+      } else if (
+        data.type === 'DUAL_STUDIO_DIFF_SQUARES' &&
+        Array.isArray(data.squares)
+      ) {
+        setDualDiffSquares(
+          data.squares.filter(
+            (s): s is { x: number; y: number } =>
+              Boolean(s) &&
+              typeof (s as { x?: unknown }).x === 'number' &&
+              typeof (s as { y?: unknown }).y === 'number'
+          )
+        );
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
   }, [isEmbeddedPane, embeddedPaneId, boardSession]);
+
+  useEffect(() => {
+    if (!isEmbeddedPane || window.parent === window) return;
+    window.parent.postMessage(
+      {
+        type: 'DUAL_STUDIO_SFEN_CHANGED',
+        pane: embeddedPaneId,
+        sfen: player.shogi.toSFENString(),
+      },
+      window.location.origin
+    );
+  }, [isEmbeddedPane, embeddedPaneId, currentPly, version, player]);
 
   useEffect(() => {
     const delta = currentPly - prevEmbeddedPlyRef.current;
@@ -7322,6 +7349,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 })()}
                 onBoardWrapperClick={handleEditMarginClick}
                 boardProps={{
+                  diffHighlightSquares: isEmbeddedPane
+                    ? dualDiffSquares
+                    : undefined,
                   shogi: displayShogi,
                   isFlipped,
                   blindfoldLevel: effLv,

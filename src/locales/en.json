@@ -56,6 +56,8 @@
     "select_kifu": "Select Kifu (Hirate Start)",
     "sync_plies_on": "Sync Plies ON",
     "sync_plies_off": "Sync Plies OFF",
+    "diff_highlight_on": "Diff Highlight ON",
+    "diff_highlight_off": "Diff Highlight OFF",
     "copy_left_to_right": "Copy Left → Right",
     "flip_board": "Flip",
     "reset_board": "Reset",
