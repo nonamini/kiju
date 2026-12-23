@@ -1574,9 +1574,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
     if (searchParams.get('mode')?.toLowerCase() === 'match') {
       setActiveMode('AI_MATCH');
-      setMatchStartOrigin('current');
+      setMatchStartOrigin('resume');
       const side = searchParams.get('side');
-      const aiEngineId = engine.selectedEngineId || 'fairy-stockfish';
+      const aiEngineId = engine.activeEngineId || 'fairy-stockfish';
       if (side === 'w') {
         setMatchSentePlayer(aiEngineId);
         setMatchGotePlayer('human');
@@ -1596,7 +1596,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         }
       }
     }
-  }, [searchParams, setSelectedSparringProfileId, engine.selectedEngineId]);
+  }, [searchParams, setSelectedSparringProfileId, engine.activeEngineId]);
 
   const [suspendToast, setSuspendToast] = useState<boolean>(false);
   const [quizCreatedToast, setQuizCreatedToast] = useState<{ count: number } | null>(null);
