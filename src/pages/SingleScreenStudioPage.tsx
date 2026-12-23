@@ -390,7 +390,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
   // Current active mode
   const [activeMode, setActiveMode] = useState<StudioMode>(() => {
-    const modeParam = searchParams.get('mode');
+    const modeParam = searchParams.get('mode')?.toLowerCase();
     if (modeParam === 'match') return 'AI_MATCH';
     if (modeParam === 'trace') return 'SHOGI_TRACE';
     if (modeParam === 'quiz' || searchParams.get('quiz') === 'true') return 'QUIZ';
@@ -1571,18 +1571,32 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     const paramProfileId = searchParams.get('sparringProfileId');
     if (paramProfileId) {
       setSelectedSparringProfileId(paramProfileId);
-      return;
     }
-    if (searchParams.get('mode') === 'MATCH') {
-      const gId = searchParams.get('gameId');
-      if (gId) {
-        const rec = getKifuRecord(gId);
-        if (rec?.aiMatchMeta?.sparringProfileId) {
-          setSelectedSparringProfileId(rec.aiMatchMeta.sparringProfileId);
+    if (searchParams.get('mode')?.toLowerCase() === 'match') {
+      setActiveMode('AI_MATCH');
+      setMatchStartOrigin('current');
+      const side = searchParams.get('side');
+      const aiEngineId = engine.selectedEngineId || 'fairy-stockfish';
+      if (side === 'w') {
+        setMatchSentePlayer(aiEngineId);
+        setMatchGotePlayer('human');
+        setIsFlipped(true);
+      } else if (side === 'b') {
+        setMatchSentePlayer('human');
+        setMatchGotePlayer(aiEngineId);
+        setIsFlipped(false);
+      }
+      if (!paramProfileId) {
+        const gId = searchParams.get('gameId');
+        if (gId) {
+          const rec = getKifuRecord(gId);
+          if (rec?.aiMatchMeta?.sparringProfileId) {
+            setSelectedSparringProfileId(rec.aiMatchMeta.sparringProfileId);
+          }
         }
       }
     }
-  }, [searchParams, setSelectedSparringProfileId]);
+  }, [searchParams, setSelectedSparringProfileId, engine.selectedEngineId]);
 
   const [suspendToast, setSuspendToast] = useState<boolean>(false);
   const [quizCreatedToast, setQuizCreatedToast] = useState<{ count: number } | null>(null);

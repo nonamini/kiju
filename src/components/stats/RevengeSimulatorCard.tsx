@@ -142,7 +142,7 @@ export const RevengeSimulatorCard: React.FC<RevengeSimulatorCardProps> = ({
                   type="button"
                   onClick={() =>
                     navigate(
-                      `/studio?gameId=${encodeURIComponent(item.gameId)}&ply=${item.startPly}&mode=MATCH${aiProfileId ? `&sparringProfileId=${encodeURIComponent(aiProfileId)}` : ''}`
+                      `/studio?gameId=${encodeURIComponent(item.gameId)}&ply=${item.startPly}&mode=match&side=${item.sideToMove}${aiProfileId ? `&sparringProfileId=${encodeURIComponent(aiProfileId)}` : ''}`
                     )
                   }
                   className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-200 font-bold text-[11px] transition"
