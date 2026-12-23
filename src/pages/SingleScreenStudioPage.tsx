@@ -1516,8 +1516,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         !isRevengeSession && activeGameId && activeGameId.startsWith('studio-game-')
           ? activeGameId
           : `studio-game-${Date.now()}`;
-          ? activeGameId
-          : `studio-game-${Date.now()}`;
       const matchJkfJson = JSON.stringify(player.kifu);
       const matchPayload: SavedStudioGame = {
         id: targetId,
