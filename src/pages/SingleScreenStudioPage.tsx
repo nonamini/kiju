@@ -7281,9 +7281,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 return (
                   <div className="relative w-full">
                     <BoardStage
-                      diffHighlightSquares={
-                        isEmbeddedPane ? dualDiffSquares : undefined
-                      }
                 topKomadai={(() => {
                   const topColor: 0 | 1 = isFlipped ? 0 : 1;
                   const canNormalSelect =
@@ -7352,6 +7349,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                 })()}
                 onBoardWrapperClick={handleEditMarginClick}
                 boardProps={{
+                  diffHighlightSquares: isEmbeddedPane
+                    ? dualDiffSquares
+                    : undefined,
                   shogi: displayShogi,
                   isFlipped,
                   blindfoldLevel: effLv,
