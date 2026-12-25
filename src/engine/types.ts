@@ -44,7 +44,16 @@ export type EngineCommand =
   | { type: 'ISREADY' }
   | { type: 'SET_OPTION'; name: string; value: string | number | boolean }
   | { type: 'POSITION'; sfen?: string; moves?: string[] }
-  | { type: 'GO'; depth?: number; movetime?: number; byoyomi?: number; btime?: number; wtime?: number }
+  | {
+      type: 'GO';
+      depth?: number;
+      movetime?: number;
+      byoyomi?: number;
+      btime?: number;
+      wtime?: number;
+      binc?: number;
+      winc?: number;
+    }
   | { type: 'STOP' }
   | { type: 'RAW_COMMAND'; command: string }
   | {

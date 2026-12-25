@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getSafeStorage } from '../utils/matchHistoryStorage';
 import {
+  BUILTIN_DENNO_KIJU_PROFILE,
   BUILTIN_FAIRY_STOCKFISH_PROFILE,
   CUSTOM_ENGINES_STORAGE_KEY,
   DEFAULT_ENGINE_ID,
+  DENNO_KIJU_ENGINE_ID,
   deleteCustomEngineProfile,
   ENGINE_PROFILES,
   formatEngineSizeBytes,
@@ -29,13 +31,15 @@ describe('engineConfig dynamic USI registry (#141, #142)', () => {
     loadCustomEngineProfiles();
   });
 
-  it('includes only the license-clean built-in Fairy-Stockfish engine by default', () => {
+  it('includes only the license-clean built-in engines by default', () => {
     const engines = getAllEngineProfiles();
-    expect(engines).toHaveLength(1);
+    expect(engines).toHaveLength(2);
     expect(engines[0]?.id).toBe(DEFAULT_ENGINE_ID);
     expect(engines[0]?.isBuiltin).toBe(true);
+    expect(engines[1]?.id).toBe(DENNO_KIJU_ENGINE_ID);
+    expect(engines[1]?.isBuiltin).toBe(true);
     expect(engines[0]?.transportType).toBe('builtin-wasm');
-    expect(Object.keys(ENGINE_PROFILES)).toEqual([DEFAULT_ENGINE_ID]);
+    expect(Object.keys(ENGINE_PROFILES)).toEqual([DEFAULT_ENGINE_ID, DENNO_KIJU_ENGINE_ID]);
   });
 
   it('registers, resolves credits/display names, notifies subscribers, and deletes custom engines', () => {
@@ -69,7 +73,12 @@ describe('engineConfig dynamic USI registry (#141, #142)', () => {
 
     expect(notified).toBe(2);
     const list = getAllEngineProfiles();
-    expect(list.map((e) => e.id)).toEqual([DEFAULT_ENGINE_ID, 'ws-suisho', 'nnue-custom']);
+    expect(list.map((e) => e.id)).toEqual([
+      DEFAULT_ENGINE_ID,
+      DENNO_KIJU_ENGINE_ID,
+      'ws-suisho',
+      'nnue-custom',
+    ]);
     expect(ENGINE_PROFILES['ws-suisho']?.wsUrl).toBe('ws://localhost:9000');
 
     const wsProfile = getEngineProfile('ws-suisho');
@@ -78,14 +87,20 @@ describe('engineConfig dynamic USI registry (#141, #142)', () => {
     expect(resolveEngineDescription(wsProfile!)).toBe('Local GPU/CPU workstation');
     expect(resolveEngineDisplayName('nnue-custom')).toBe('My Custom NNUE');
 
-    // Deleting built-in engine is ignored
+    // Deleting built-in engines is ignored
     deleteCustomEngineProfile(DEFAULT_ENGINE_ID);
+    deleteCustomEngineProfile(DENNO_KIJU_ENGINE_ID);
     expect(getEngineProfile(DEFAULT_ENGINE_ID)).toEqual(BUILTIN_FAIRY_STOCKFISH_PROFILE);
+    expect(getEngineProfile(DENNO_KIJU_ENGINE_ID)).toEqual(BUILTIN_DENNO_KIJU_PROFILE);
 
     // Deleting custom engine removes it cleanly
     deleteCustomEngineProfile('ws-suisho');
     expect(getEngineProfile('ws-suisho')).toBeUndefined();
-    expect(getAllEngineProfiles().map((e) => e.id)).toEqual([DEFAULT_ENGINE_ID, 'nnue-custom']);
+    expect(getAllEngineProfiles().map((e) => e.id)).toEqual([
+      DEFAULT_ENGINE_ID,
+      DENNO_KIJU_ENGINE_ID,
+      'nnue-custom',
+    ]);
 
     unsub();
   });

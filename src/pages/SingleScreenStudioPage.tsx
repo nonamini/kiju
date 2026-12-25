@@ -1091,8 +1091,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       setIsQueuingSpot(false);
     }
   };
+  const aiMatchInFlightKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!isRouteActive || !isMatchActive || matchResult || p2pSession !== null || !engine.isReady || engine.isSearching) return;
+    if (!isRouteActive || !isMatchActive || matchResult || p2pSession !== null || !engine.isReady) return;
 
     // Check who is on turn
     const turn = player.shogi.turn;
@@ -1105,10 +1107,16 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     // If manual clock switch is enabled and player hasn't pressed clock yet, don't start AI search
     if (clockSwitchMode === 'manual' && isWaitingClockPress) return;
 
-    // Switch engine if active participant differs
+    // Switch engine if active participant differs, and wait for the next render once ready
     if (activeParticipant !== engine.activeEngineId) {
-      engine.switchEngine(activeParticipant);
+      aiMatchInFlightKeyRef.current = null;
+      void engine.switchEngine(activeParticipant);
+      return;
     }
+
+    const turnSearchKey = `${currentPly}:${turn}:${activeParticipant}`;
+    if (aiMatchInFlightKeyRef.current === turnSearchKey) return;
+    aiMatchInFlightKeyRef.current = turnSearchKey;
 
     // Guided Sparring (Issue #111): follow tactic note line before free play
     const guidedResolution = resolveGuidedAiMove(
@@ -1168,6 +1176,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       .searchPosition(sfen, undefined, { movetime: dynamicMovetime })
       .then((res) => {
         if (!isSubscribed || !isMatchActive) return;
+        if (!res.bestMove) return;
+        if (!res.bestMove) return;
 
         // Update live evaluation history for the current position so the Eval Bar reflects it immediately!
         if (res.evaluation) {
@@ -1214,19 +1224,29 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             executeStudyMove(parsed.from, parsed.to, parsed.piece, parsed.promote);
           }
         } else if (selection.selectedUsi === 'resign') {
-          // AI resigned -> Human victory!
-          handleFinishMatch('resign_win');
+          // AI resigned -> Human victory (or opposite AI victory in AI-vs-AI)
+          handleFinishMatch(turnColor === matchPlayerSide ? 'resign_lose' : 'resign_win');
+        } else if (selection.selectedUsi === 'win') {
+          handleFinishMatch(turnColor === matchPlayerSide ? 'win' : 'mate_lose');
         }
       })
       .catch((err) => {
         console.warn('AI match move search error:', err);
+      })
+      .finally(() => {
+        if (aiMatchInFlightKeyRef.current === turnSearchKey) {
+          aiMatchInFlightKeyRef.current = null;
+        }
       });
 
     return () => {
       isSubscribed = false;
+      if (aiMatchInFlightKeyRef.current === turnSearchKey) {
+        aiMatchInFlightKeyRef.current = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRouteActive, isMatchActive, player.shogi.turn, currentPly, matchResult, engine.isReady, version, matchAiThinkTime, matchSentePlayer, matchGotePlayer, clockSwitchMode, isWaitingClockPress]);
+  }, [isRouteActive, isMatchActive, player.shogi.turn, currentPly, matchResult, engine.isReady, engine.activeEngineId, version, matchAiThinkTime, matchSentePlayer, matchGotePlayer, clockSwitchMode, isWaitingClockPress]);
 
   // Request hint during AI Match
   const handleRequestMatchHint = () => {
@@ -1331,6 +1351,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     setMatchSfenHistory([freshPlayer.shogi.toSFENString()]);
     setP2pPendingUndoPly(null);
     setActiveMode('AI_MATCH');
+    aiMatchInFlightKeyRef.current = null;
+    engine.stop();
     setIsMatchActive(true);
     if (origin === 'new' && guidedTacticId) {
       const targetTactic = loadTacticsItems().find((tItem) => tItem.id === guidedTacticId);
@@ -1414,6 +1436,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       setMatchPlayerSide(0);
     }
 
+    aiMatchInFlightKeyRef.current = null;
+    engine.stop();
     setIsMatchActive(true);
     if (origin === 'new' && guidedTacticId) {
       const targetTactic = loadTacticsItems().find((tItem) => tItem.id === guidedTacticId);
@@ -1450,6 +1474,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
   // Exit match mode
   const handleExitMatch = () => {
+    aiMatchInFlightKeyRef.current = null;
     if (p2pSessionRef.current) {
       p2pSessionRef.current.connection.close();
       setP2pSession(null);

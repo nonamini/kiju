@@ -10,6 +10,7 @@ import { Color, MoveEvaluation, MultiPvCandidate } from '../types/shogi';
 import { loadCustomEngineModelBinary } from './customEngineModelStore';
 import {
   DEFAULT_ENGINE_ID,
+  DENNO_KIJU_ENGINE_ID,
   EngineId,
   EngineProfile,
   getEngineProfile,
@@ -54,6 +55,8 @@ function determineSideToMove(sfen?: string, moves?: string[]): Color {
 export class ShogiEngineBridge {
   private worker: Worker | null = null;
   private workerUrl: string;
+  private kijuWorkerUrl: string;
+  private activeWorkerKind: 'stockfish' | 'kiju' = 'stockfish';
   private status: EngineStatus = 'uninitialized';
   private readyPromise: Promise<void> | null = null;
   private readyResolve: (() => void) | null = null;
@@ -65,6 +68,9 @@ export class ShogiEngineBridge {
   private activeEngineName: string = 'Fairy-Stockfish 14 Wasm';
   private configuredEngineId: EngineId | null = null;
   private hasAppliedInitialConfig = false;
+  private switchingTargetId: EngineId | null = null;
+  private switchGeneration = 0;
+  private readyWaiters: Array<() => void> = [];
 
   // External USI transport state (WebSocket #142 or Local .exe #143)
   private ws: WebSocket | null = null;
@@ -90,6 +96,7 @@ export class ShogiEngineBridge {
   constructor(options: ShogiEngineBridgeOptions = {}) {
     const assetBase = import.meta.env.BASE_URL === './' ? '/' : import.meta.env.BASE_URL;
     this.workerUrl = options.workerUrl ?? `${assetBase}engine/stockfishBridgeWorker.js`;
+    this.kijuWorkerUrl = `${assetBase}engine/kijuBridgeWorker.js`;
     this.configuredEngineId = options.defaultEngineId ?? null;
     if (this.configuredEngineId && getEngineProfile(this.configuredEngineId)) {
       this.activeEngineId = this.configuredEngineId;
@@ -122,7 +129,11 @@ export class ShogiEngineBridge {
       this.readyResolve = resolve;
 
       try {
-        this.worker = new Worker(this.workerUrl);
+        const targetKind =
+          this.activeEngineId === DENNO_KIJU_ENGINE_ID ? 'kiju' : 'stockfish';
+        this.activeWorkerKind = targetKind;
+        const scriptUrl = targetKind === 'kiju' ? this.kijuWorkerUrl : this.workerUrl;
+        this.worker = new Worker(scriptUrl);
 
         this.worker.onmessage = (event: MessageEvent<EngineMessage>) => {
           this.handleWorkerMessage(event.data);
@@ -228,6 +239,7 @@ export class ShogiEngineBridge {
         break;
 
       case 'ENGINE_SWITCHED':
+        this.switchingTargetId = null;
         this.activeEngineId = msg.engineId;
         this.activeEngineName = msg.engineName;
         this.updateStatus('ready');
@@ -247,6 +259,46 @@ export class ShogiEngineBridge {
       for (const listener of this.statusListeners) {
         listener(newStatus);
       }
+    }
+    if (
+      newStatus === 'ready' ||
+      newStatus === 'error' ||
+      newStatus === 'offline' ||
+      newStatus === 'terminated'
+    ) {
+      const waiters = this.readyWaiters.splice(0, this.readyWaiters.length);
+      for (const resolve of waiters) {
+        resolve();
+      }
+    }
+  }
+
+  public async waitUntilReady(): Promise<void> {
+    if (this.status === 'ready') {
+      return;
+    }
+    if (this.status === 'uninitialized') {
+      await this.init();
+      return;
+    }
+    if (this.status === 'initializing') {
+      await new Promise<void>((resolve) => {
+        this.readyWaiters.push(resolve);
+      });
+    }
+  }
+
+  private terminateWorker(): void {
+    if (this.worker) {
+      try {
+        this.worker.postMessage({ type: 'QUIT' } as EngineCommand);
+        this.worker.terminate();
+      } catch {
+        // Ignore worker termination errors
+      }
+      this.worker = null;
+      this.readyPromise = null;
+      this.readyResolve = null;
     }
   }
 
@@ -326,6 +378,7 @@ export class ShogiEngineBridge {
       if (!this.extReadyEmitted) {
         this.extHandshakeState = 'ready';
         this.extReadyEmitted = true;
+        this.switchingTargetId = null;
         this.activeEngineId = profileId;
         this.activeEngineName = displayName;
         this.sendCommand({ type: 'RAW_COMMAND', command: 'usinewgame' });
@@ -506,27 +559,72 @@ export class ShogiEngineBridge {
       getEngineProfile(engineId) ?? getEngineProfile(DEFAULT_ENGINE_ID);
     if (!profile) return;
 
+    if (this.switchingTargetId === profile.id && this.status === 'initializing') {
+      return;
+    }
+    if (
+      this.activeEngineId === profile.id &&
+      this.status === 'ready' &&
+      this.switchingTargetId === null
+    ) {
+      return;
+    }
+
+    const gen = ++this.switchGeneration;
+    this.switchingTargetId = profile.id;
+    this.interruptSearch();
     this.closeExternalTransports();
 
     if (profile.transportType === 'local-exe' && profile.exePath) {
+      this.terminateWorker();
       await this.connectLocalExeEngine(profile);
       return;
     }
 
     if (profile.transportType === 'websocket-usi' && profile.wsUrl) {
+      this.terminateWorker();
       await this.connectWebSocketEngine(profile);
       return;
     }
 
+    const targetKind =
+      profile.id === DENNO_KIJU_ENGINE_ID ? 'kiju' : 'stockfish';
+    const hadSameWorker =
+      this.worker !== null && this.activeWorkerKind === targetKind;
+
+    if (this.worker && !hadSameWorker) {
+      this.terminateWorker();
+    }
+
+    this.updateStatus('initializing');
+
     if (!this.worker) {
+      this.activeEngineId = profile.id;
+      this.activeEngineName = resolveEngineDisplayName(profile);
       await this.init();
+      if (gen !== this.switchGeneration) {
+        return;
+      }
+    }
+
+    if (targetKind === 'kiju') {
+      this.switchingTargetId = null;
+      this.activeEngineId = profile.id;
+      this.activeEngineName = resolveEngineDisplayName(profile);
+      this.updateStatus('ready');
+      this.emitEngineSwitched(profile.id, this.activeEngineName);
+      return;
     }
 
     if (profile.transportType === 'custom-nnue' && profile.customModelId) {
       const displayName = resolveEngineDisplayName(profile);
       this.emitProgress(20, `Loading ${displayName} from IndexedDB...`);
       const stored = await loadCustomEngineModelBinary(profile.customModelId);
+      if (gen !== this.switchGeneration) {
+        return;
+      }
       if (!stored) {
+        this.switchingTargetId = null;
         this.updateStatus('error');
         return;
       }
@@ -541,11 +639,20 @@ export class ShogiEngineBridge {
       return;
     }
 
-    this.sendCommandToWorker({
-      type: 'SWITCH_ENGINE',
-      engineId: DEFAULT_ENGINE_ID,
-      engineName: 'Fairy-Stockfish 14 Wasm',
-    });
+    if (hadSameWorker) {
+      this.sendCommandToWorker({
+        type: 'SWITCH_ENGINE',
+        engineId: DEFAULT_ENGINE_ID,
+        engineName: 'Fairy-Stockfish 14 Wasm',
+      });
+      return;
+    }
+
+    this.switchingTargetId = null;
+    this.activeEngineId = DEFAULT_ENGINE_ID;
+    this.activeEngineName = 'Fairy-Stockfish 14 Wasm';
+    this.updateStatus('ready');
+    this.emitEngineSwitched(DEFAULT_ENGINE_ID, this.activeEngineName);
   }
 
   /**
@@ -572,6 +679,8 @@ export class ShogiEngineBridge {
       byoyomi?: number;
       btime?: number;
       wtime?: number;
+      binc?: number;
+      winc?: number;
     } = {}
   ): Promise<EngineSearchResult> {
     if (this.searchPromise) {
@@ -591,9 +700,10 @@ export class ShogiEngineBridge {
 
     this.searchGeneration += 1;
     const hasDepth = options.depth !== undefined && options.depth > 0;
+    const explicitBudgetMs = options.movetime ?? options.byoyomi ?? 3000;
     const timeoutMs = hasDepth
-      ? Math.max((options.movetime ?? 3000) + 3000, (options.depth ?? 8) * 1200)
-      : (options.movetime ?? 3000) + 2500;
+      ? Math.max(explicitBudgetMs + 3000, (options.depth ?? 8) * 1200)
+      : explicitBudgetMs + 2500;
 
     this.searchPromise = new Promise<EngineSearchResult>((resolve, reject) => {
       const wrappedResolve = (res: EngineSearchResult) => {
@@ -688,9 +798,9 @@ export class ShogiEngineBridge {
   /**
    * Switches active thinking engine to any registered profile (Wasm, user NNUE, or WebSocket USI).
    */
-  public switchEngine(engineId: EngineId): void {
+  public switchEngine(engineId: EngineId): Promise<void> {
     this.hasAppliedInitialConfig = true;
-    void this.performEngineSwitch(engineId);
+    return this.performEngineSwitch(engineId);
   }
 
   /**

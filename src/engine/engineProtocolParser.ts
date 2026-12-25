@@ -172,8 +172,14 @@ export function formatGoCommand(options: {
   byoyomi?: number;
   btime?: number;
   wtime?: number;
+  binc?: number;
+  winc?: number;
 }): string {
   const tokens = ['go'];
+
+  const hasTimeControl =
+    (options.btime !== undefined && options.btime > 0) ||
+    (options.wtime !== undefined && options.wtime > 0);
 
   if (options.depth !== undefined && options.depth > 0) {
     tokens.push(`depth ${options.depth}`);
@@ -181,7 +187,7 @@ export function formatGoCommand(options: {
     tokens.push(`movetime ${options.movetime}`);
   } else if (options.byoyomi !== undefined && options.byoyomi > 0) {
     tokens.push(`byoyomi ${options.byoyomi}`);
-  } else {
+  } else if (!hasTimeControl) {
     // Default safe fallback search bounds
     tokens.push('depth 8');
   }
@@ -191,6 +197,12 @@ export function formatGoCommand(options: {
   }
   if (options.wtime !== undefined && options.wtime > 0) {
     tokens.push(`wtime ${options.wtime}`);
+  }
+  if (options.binc !== undefined && options.binc > 0) {
+    tokens.push(`binc ${options.binc}`);
+  }
+  if (options.winc !== undefined && options.winc > 0) {
+    tokens.push(`winc ${options.winc}`);
   }
 
   return tokens.join(' ');

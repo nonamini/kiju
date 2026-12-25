@@ -48,6 +48,7 @@ export interface EngineProfile {
 }
 
 export const DEFAULT_ENGINE_ID: EngineId = 'fairy-stockfish';
+export const DENNO_KIJU_ENGINE_ID: EngineId = 'denno-kiju-type0';
 export const CUSTOM_ENGINES_STORAGE_KEY = 'joseki_tree_custom_engines';
 
 export const BUILTIN_FAIRY_STOCKFISH_PROFILE: EngineProfile = {
@@ -64,12 +65,27 @@ export const BUILTIN_FAIRY_STOCKFISH_PROFILE: EngineProfile = {
   sizeFormatted: '1.6 MB',
 };
 
+export const BUILTIN_DENNO_KIJU_PROFILE: EngineProfile = {
+  id: DENNO_KIJU_ENGINE_ID,
+  nameKey: 'engine.dennoKijuType0.name',
+  displayName: 'DennoKiju-Type0',
+  descriptionKey: 'engine.dennoKijuType0.description',
+  author: 'Kiju Project',
+  architecture: 'Original Rust USI Wasm',
+  isDefault: false,
+  isBuiltin: true,
+  transportType: 'builtin-wasm',
+  sizeBytes: 148839,
+  sizeFormatted: '145 KB',
+};
+
 /**
  * Reactive record mirrored from built-in + custom profiles so callers inspecting
  * `Object.values(ENGINE_PROFILES)` stay synchronized.
  */
 export const ENGINE_PROFILES: Record<string, EngineProfile> = {
   'fairy-stockfish': BUILTIN_FAIRY_STOCKFISH_PROFILE,
+  [DENNO_KIJU_ENGINE_ID]: BUILTIN_DENNO_KIJU_PROFILE,
 };
 
 type RegistryListener = () => void;
@@ -104,7 +120,7 @@ function sanitizeCustomProfile(raw: unknown): EngineProfile | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const obj = raw as Record<string, unknown>;
   const id = typeof obj.id === 'string' ? obj.id.trim() : '';
-  if (!id || id === DEFAULT_ENGINE_ID) return null;
+  if (!id || id === DEFAULT_ENGINE_ID || id === DENNO_KIJU_ENGINE_ID) return null;
 
   const transportType: EngineTransportType = isValidTransportType(obj.transportType)
     ? obj.transportType
@@ -162,11 +178,12 @@ function sanitizeCustomProfile(raw: unknown): EngineProfile | null {
 
 function syncEngineProfilesRecord(customProfiles: EngineProfile[]): void {
   for (const key of Object.keys(ENGINE_PROFILES)) {
-    if (key !== DEFAULT_ENGINE_ID) {
+    if (key !== DEFAULT_ENGINE_ID && key !== DENNO_KIJU_ENGINE_ID) {
       delete ENGINE_PROFILES[key];
     }
   }
   ENGINE_PROFILES[DEFAULT_ENGINE_ID] = BUILTIN_FAIRY_STOCKFISH_PROFILE;
+  ENGINE_PROFILES[DENNO_KIJU_ENGINE_ID] = BUILTIN_DENNO_KIJU_PROFILE;
   for (const profile of customProfiles) {
     ENGINE_PROFILES[profile.id] = profile;
   }
@@ -225,7 +242,7 @@ export function saveCustomEngineProfile(profile: EngineProfile): EngineProfile[]
  * Removes a user-registered custom engine profile by id. Built-in profiles cannot be deleted.
  */
 export function deleteCustomEngineProfile(id: string): EngineProfile[] {
-  if (id === DEFAULT_ENGINE_ID) {
+  if (id === DEFAULT_ENGINE_ID || id === DENNO_KIJU_ENGINE_ID) {
     return loadCustomEngineProfiles();
   }
   const next = loadCustomEngineProfiles().filter((p) => p.id !== id);
@@ -245,7 +262,7 @@ export function deleteCustomEngineProfile(id: string): EngineProfile[] {
  */
 export function getAllEngineProfiles(): EngineProfile[] {
   const custom = loadCustomEngineProfiles();
-  return [BUILTIN_FAIRY_STOCKFISH_PROFILE, ...custom];
+  return [BUILTIN_FAIRY_STOCKFISH_PROFILE, BUILTIN_DENNO_KIJU_PROFILE, ...custom];
 }
 
 /**
@@ -254,6 +271,9 @@ export function getAllEngineProfiles(): EngineProfile[] {
 export function getEngineProfile(engineId: string): EngineProfile | undefined {
   if (engineId === DEFAULT_ENGINE_ID) {
     return BUILTIN_FAIRY_STOCKFISH_PROFILE;
+  }
+  if (engineId === DENNO_KIJU_ENGINE_ID) {
+    return BUILTIN_DENNO_KIJU_PROFILE;
   }
   return loadCustomEngineProfiles().find((p) => p.id === engineId);
 }

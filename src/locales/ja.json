@@ -312,6 +312,10 @@
       "name": "Fairy-Stockfish 14",
       "description": "即時起動の標準思考エンジン。軽快で安定して動作します。"
     },
+    "dennoKijuType0": {
+      "name": "電脳棋樹・零式",
+      "description": "棋樹オリジナルUSI将棋エンジン（Wasm版）。駒落ち・時間制御・将来の棋風拡張に対応。"
+    },
     "tuyouraou11Mini": {
       "name": "つようら王11 mini",
       "description": "NNUE高棋力エンジン（パラメータ約8.7MB）。"

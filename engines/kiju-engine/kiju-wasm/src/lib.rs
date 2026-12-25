@@ -1,0 +1,111 @@
+//! Pure C-ABI WebAssembly wrapper for DennoKiju-Type0.
+//! Loaded directly via WebAssembly.instantiate in kijuBridgeWorker.js.
+
+use kiju_core::UsiEngine;
+use std::alloc::{alloc, dealloc, Layout};
+use std::slice;
+
+pub struct WasmEngineHandle {
+    engine: UsiEngine,
+    output_buf: Vec<u8>,
+}
+
+#[no_mangle]
+pub extern "C" fn kiju_alloc(len: usize) -> *mut u8 {
+    if len == 0 {
+        return std::ptr::null_mut();
+    }
+    let layout = Layout::from_size_align(len, 1).expect("valid layout");
+    unsafe { alloc(layout) }
+}
+
+#[no_mangle]
+pub extern "C" fn kiju_dealloc(ptr: *mut u8, len: usize) {
+    if ptr.is_null() || len == 0 {
+        return;
+    }
+    let layout = Layout::from_size_align(len, 1).expect("valid layout");
+    unsafe { dealloc(ptr, layout) }
+}
+
+#[no_mangle]
+pub extern "C" fn kiju_create() -> *mut WasmEngineHandle {
+    let handle = Box::new(WasmEngineHandle {
+        engine: UsiEngine::new(),
+        output_buf: Vec::new(),
+    });
+    Box::into_raw(handle)
+}
+
+#[no_mangle]
+pub extern "C" fn kiju_destroy(handle: *mut WasmEngineHandle) {
+    if !handle.is_null() {
+        unsafe {
+            drop(Box::from_raw(handle));
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kiju_command(
+    handle: *mut WasmEngineHandle,
+    ptr: *const u8,
+    len: usize,
+    now_ms: f64,
+) {
+    if handle.is_null() || ptr.is_null() {
+        return;
+    }
+    let h = unsafe { &mut *handle };
+    let bytes = unsafe { slice::from_raw_parts(ptr, len) };
+    if let Ok(cmd) = std::str::from_utf8(bytes) {
+        h.engine.handle_command(cmd, now_ms.max(0.0) as u64);
+        flush_output(h);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kiju_step(
+    handle: *mut WasmEngineHandle,
+    max_nodes: u32,
+    now_ms: f64,
+) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    let still_searching = h.engine.step(max_nodes as u64, now_ms.max(0.0) as u64);
+    flush_output(h);
+    if still_searching {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kiju_output_ptr(handle: *const WasmEngineHandle) -> *const u8 {
+    if handle.is_null() {
+        return std::ptr::null();
+    }
+    let h = unsafe { &*handle };
+    h.output_buf.as_ptr()
+}
+
+#[no_mangle]
+pub extern "C" fn kiju_output_len(handle: *const WasmEngineHandle) -> usize {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &*handle };
+    h.output_buf.len()
+}
+
+fn flush_output(h: &mut WasmEngineHandle) {
+    h.output_buf.clear();
+    let lines = h.engine.drain_output();
+    for line in lines {
+        h.output_buf.extend_from_slice(line.as_bytes());
+        h.output_buf.push(b'\n');
+    }
+}

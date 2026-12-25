@@ -180,4 +180,62 @@ describe('ShogiEngineBridge', () => {
 
     bridge.terminate();
   });
+
+  it('waits cleanly when switching engines between turns in AI-vs-AI', async () => {
+    let onLineA: ((line: string) => void) | null = null;
+    let onLineB: ((line: string) => void) | null = null;
+
+    vi.spyOn(engineConfig, 'getEngineProfile').mockImplementation((id) => ({
+      id,
+      displayName: id,
+      author: 'Test',
+      architecture: 'USI',
+      sizeBytes: 0,
+      sizeFormatted: '0 B',
+      transportType: 'local-exe',
+      exePath: `C:\\engines\\${id}.exe`,
+    }));
+
+    vi.spyOn(localUsiRuntime, 'startLocalUsiSession').mockImplementation(
+      async (exePath, onLine) => {
+        if (exePath.includes('engine-a')) {
+          onLineA = onLine;
+        } else {
+          onLineB = onLine;
+        }
+        return {
+          sessionId: exePath,
+          send: () => {},
+          close: async () => {},
+        };
+      }
+    );
+
+    const bridge = new ShogiEngineBridge();
+    void bridge.switchEngine('engine-a');
+    await Promise.resolve();
+    expect(bridge.getStatus()).toBe('initializing');
+
+    let readyResolved = false;
+    const waitPromise = bridge.waitUntilReady().then(() => {
+      readyResolved = true;
+    });
+
+    onLineA!('usiok');
+    onLineA!('readyok');
+    await waitPromise;
+    expect(readyResolved).toBe(true);
+    expect(bridge.getActiveEngineId()).toBe('engine-a');
+
+    void bridge.switchEngine('engine-b');
+    await Promise.resolve();
+    expect(bridge.getStatus()).toBe('initializing');
+    onLineB!('usiok');
+    onLineB!('readyok');
+    await bridge.waitUntilReady();
+    expect(bridge.getActiveEngineId()).toBe('engine-b');
+    expect(bridge.getStatus()).toBe('ready');
+
+    bridge.terminate();
+  });
 });
