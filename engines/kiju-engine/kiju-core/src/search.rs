@@ -1055,18 +1055,17 @@ impl Searcher {
         }
 
         let mut moves = Vec::with_capacity(64);
-        board.generate_legal_moves(&mut moves);
-        if moves.is_empty() {
-            return if in_check { -SCORE_MATE + qply as i32 } else { 0 };
+        if in_check {
+            board.generate_legal_moves(&mut moves);
+            if moves.is_empty() {
+                return -SCORE_MATE + qply as i32;
+            }
+        } else {
+            board.generate_tactical_moves(&mut moves);
         }
 
         let mut tactical: Vec<(KijuMove, i32)> = moves
             .into_iter()
-            .filter(|mv| {
-                in_check
-                    || mv.is_promote()
-                    || (!mv.is_drop() && board.piece_at(mv.to_sq()).is_some())
-            })
             .map(|mv| {
                 let s = if !mv.is_drop() {
                     board

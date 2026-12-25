@@ -1,6 +1,9 @@
 //! Classical evaluation with Shogi-specific features and profile weights.
 //! Evaluates from the side-to-move's perspective in centipawns.
 
+use crate::bitboard::{
+    bishop_attacks, lance_attacks, rook_attacks, KING_RING_DIST2, STEP_KING,
+};
 use crate::board::Board;
 use crate::profile::CompiledProfileParams;
 use crate::types::{KijuColor, KijuPieceKind};
@@ -48,7 +51,11 @@ pub fn evaluate_breakdown(
     let black_king_sq = board.king_square(KijuColor::Black);
     let white_king_sq = board.king_square(KijuColor::White);
 
-    for sq in 0..81u8 {
+    let occ = board.occupied_bb();
+    let mut occ_iter = occ;
+    while occ_iter != 0 {
+        let sq = occ_iter.trailing_zeros() as u8;
+        occ_iter &= occ_iter - 1;
         let Some(piece) = board.piece_at(sq) else {
             continue;
         };
@@ -66,17 +73,16 @@ pub fn evaluate_breakdown(
             }
         }
 
-        // Ray mobility for sliding pieces
+        // Bitboard ray mobility for sliding pieces
         let mob = match piece.kind {
             KijuPieceKind::Rook | KijuPieceKind::Dragon => {
-                count_ray_squares(board, sq, &[(1, 0), (-1, 0), (0, 1), (0, -1)]) * 10
+                (rook_attacks(sq as usize, occ).count_ones() as i32) * 10
             }
             KijuPieceKind::Bishop | KijuPieceKind::Horse => {
-                count_ray_squares(board, sq, &[(1, 1), (1, -1), (-1, 1), (-1, -1)]) * 10
+                (bishop_attacks(sq as usize, occ).count_ones() as i32) * 10
             }
             KijuPieceKind::Lance => {
-                let dr = if is_black { -1 } else { 1 };
-                count_ray_squares(board, sq, &[(0, dr)]) * 4
+                (lance_attacks(piece.color, sq as usize, occ).count_ones() as i32) * 4
             }
             _ => 0,
         };
@@ -87,7 +93,9 @@ pub fn evaluate_breakdown(
             piece.kind,
             KijuPieceKind::Gold | KijuPieceKind::Silver | KijuPieceKind::Pawn
         ) {
-            let conn = count_friendly_neighbors(board, sq, piece.color);
+            let friendly_non_king =
+                board.color_bb(piece.color) & !board.piece_bb(piece.color, KijuPieceKind::King);
+            let conn = (STEP_KING[sq as usize] & friendly_non_king).count_ones() as i32;
             conn_black += sign * conn * 6;
         }
 
@@ -243,7 +251,6 @@ fn king_safety_and_danger(
     let Some(ksq) = ksq_opt else {
         return (0, 0);
     };
-    let kf = (ksq / 9) as i32;
     let kr = (ksq % 9) as i32;
     let enemy_color = king_color.flip();
 
@@ -251,96 +258,98 @@ fn king_safety_and_danger(
     let mut shield_units = 0i32;
     let mut board_danger = 0i32;
 
-    for df in -2..=2 {
-        for dr in -2..=2 {
-            if df == 0 && dr == 0 {
-                continue;
-            }
-            let nf = kf + df;
-            let nr = kr + dr;
-            if !(0..9).contains(&nf) || !(0..9).contains(&nr) {
-                continue;
-            }
-            let dist = df.abs().max(dr.abs());
-            let nsq = (nf * 9 + nr) as u8;
-            if let Some(p) = board.piece_at(nsq) {
-                if p.color == king_color {
-                    if dist == 1 {
-                        match p.kind {
-                            KijuPieceKind::Gold
-                            | KijuPieceKind::Silver
-                            | KijuPieceKind::ProPawn
-                            | KijuPieceKind::ProLance
-                            | KijuPieceKind::ProKnight
-                            | KijuPieceKind::ProSilver => {
-                                safety += 32;
-                                shield_units += 2;
-                            }
-                            _ => {
-                                safety += 10;
-                                shield_units += 1;
-                            }
-                        }
+    let ring1 = STEP_KING[ksq as usize];
+    let mut r1_iter = ring1 & board.occupied_bb();
+    while r1_iter != 0 {
+        let nsq = r1_iter.trailing_zeros() as u8;
+        r1_iter &= r1_iter - 1;
+        if let Some(p) = board.piece_at(nsq) {
+            if p.color == king_color {
+                match p.kind {
+                    KijuPieceKind::Gold
+                    | KijuPieceKind::Silver
+                    | KijuPieceKind::ProPawn
+                    | KijuPieceKind::ProLance
+                    | KijuPieceKind::ProKnight
+                    | KijuPieceKind::ProSilver => {
+                        safety += 32;
+                        shield_units += 2;
                     }
-                } else if dist == 1 {
-                    board_danger += match p.kind {
-                        KijuPieceKind::Dragon | KijuPieceKind::Horse => 45,
-                        KijuPieceKind::Rook
-                        | KijuPieceKind::Bishop
-                        | KijuPieceKind::Gold
-                        | KijuPieceKind::Silver
-                        | KijuPieceKind::ProPawn
-                        | KijuPieceKind::ProLance
-                        | KijuPieceKind::ProKnight
-                        | KijuPieceKind::ProSilver => 34,
-                        _ => 22,
-                    };
-                } else {
-                    board_danger += match p.kind {
-                        KijuPieceKind::Dragon | KijuPieceKind::Horse => 28,
-                        KijuPieceKind::Rook | KijuPieceKind::Bishop => 20,
-                        KijuPieceKind::Gold
-                        | KijuPieceKind::Silver
-                        | KijuPieceKind::ProPawn
-                        | KijuPieceKind::ProLance
-                        | KijuPieceKind::ProKnight
-                        | KijuPieceKind::ProSilver => 18,
-                        KijuPieceKind::Knight => 16,
-                        _ => 10,
-                    };
+                    _ => {
+                        safety += 10;
+                        shield_units += 1;
+                    }
                 }
+            } else {
+                board_danger += match p.kind {
+                    KijuPieceKind::Dragon | KijuPieceKind::Horse => 45,
+                    KijuPieceKind::Rook
+                    | KijuPieceKind::Bishop
+                    | KijuPieceKind::Gold
+                    | KijuPieceKind::Silver
+                    | KijuPieceKind::ProPawn
+                    | KijuPieceKind::ProLance
+                    | KijuPieceKind::ProKnight
+                    | KijuPieceKind::ProSilver => 34,
+                    _ => 22,
+                };
             }
         }
     }
 
+    let mut r2_iter = KING_RING_DIST2[ksq as usize] & board.color_bb(enemy_color);
+    while r2_iter != 0 {
+        let nsq = r2_iter.trailing_zeros() as u8;
+        r2_iter &= r2_iter - 1;
+        if let Some(p) = board.piece_at(nsq) {
+            board_danger += match p.kind {
+                KijuPieceKind::Dragon | KijuPieceKind::Horse => 28,
+                KijuPieceKind::Rook | KijuPieceKind::Bishop => 20,
+                KijuPieceKind::Gold
+                | KijuPieceKind::Silver
+                | KijuPieceKind::ProPawn
+                | KijuPieceKind::ProLance
+                | KijuPieceKind::ProKnight
+                | KijuPieceKind::ProSilver => 18,
+                KijuPieceKind::Knight => 16,
+                _ => 10,
+            };
+        }
+    }
+
     // Long-range enemy sliding rays aimed at the king's 3x3 zone (dist > 2)
+    let king_zone = ring1 | (1u128 << (ksq as usize));
+    let near_mask = ring1 | KING_RING_DIST2[ksq as usize] | (1u128 << (ksq as usize));
+    let occ = board.occupied_bb();
     let mut ray_danger = 0i32;
-    for sq in 0..81u8 {
-        let Some(p) = board.piece_at(sq) else {
-            continue;
-        };
-        if p.color != enemy_color {
-            continue;
+
+    let mut rooks = (board.piece_bb(enemy_color, KijuPieceKind::Rook)
+        | board.piece_bb(enemy_color, KijuPieceKind::Dragon))
+        & !near_mask;
+    while rooks != 0 {
+        let sq = rooks.trailing_zeros() as usize;
+        rooks &= rooks - 1;
+        if (rook_attacks(sq, occ) & king_zone) != 0 {
+            ray_danger += 20;
         }
-        let pf = (sq / 9) as i32;
-        let pr = (sq % 9) as i32;
-        if (pf - kf).abs().max((pr - kr).abs()) <= 2 {
-            continue;
+    }
+
+    let mut bishops = (board.piece_bb(enemy_color, KijuPieceKind::Bishop)
+        | board.piece_bb(enemy_color, KijuPieceKind::Horse))
+        & !near_mask;
+    while bishops != 0 {
+        let sq = bishops.trailing_zeros() as usize;
+        bishops &= bishops - 1;
+        if (bishop_attacks(sq, occ) & king_zone) != 0 {
+            ray_danger += 20;
         }
-        let hits_zone = match p.kind {
-            KijuPieceKind::Rook | KijuPieceKind::Dragon => {
-                ray_hits_king_zone(board, pf, pr, kf, kr, &[(1, 0), (-1, 0), (0, 1), (0, -1)])
-            }
-            KijuPieceKind::Bishop | KijuPieceKind::Horse => {
-                ray_hits_king_zone(board, pf, pr, kf, kr, &[(1, 1), (1, -1), (-1, 1), (-1, -1)])
-            }
-            KijuPieceKind::Lance => {
-                let dr = if enemy_color == KijuColor::Black { -1 } else { 1 };
-                ray_hits_king_zone(board, pf, pr, kf, kr, &[(0, dr)])
-            }
-            _ => false,
-        };
-        if hits_zone {
+    }
+
+    let mut lances = board.piece_bb(enemy_color, KijuPieceKind::Lance) & !near_mask;
+    while lances != 0 {
+        let sq = lances.trailing_zeros() as usize;
+        lances &= lances - 1;
+        if (lance_attacks(enemy_color, sq, occ) & king_zone) != 0 {
             ray_danger += 20;
         }
     }

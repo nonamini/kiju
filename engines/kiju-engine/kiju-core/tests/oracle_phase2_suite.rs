@@ -13,6 +13,7 @@ fn oracle_01_hirate_perft_and_zobrist_sfen_invariance() {
     assert_eq!(board.perft(1), 30);
     assert_eq!(board.perft(2), 900);
     assert_eq!(board.perft(3), 25470);
+    assert_eq!(board.perft(4), 719_731);
 
     let orig_hash = board.zobrist();
     let orig_sfen = board.to_normalized_sfen();
@@ -161,4 +162,32 @@ fn oracle_10_book_transposition_and_usi_hit() {
     let out = engine.drain_output();
     assert!(out.iter().any(|l| l.contains("book hit")));
     assert!(out.iter().any(|l| l == "bestmove 8c8d ponder 2g2f"));
+}
+
+#[test]
+fn oracle_11_double_check_and_pinned_defender_uchifuzume() {
+    // 1. Double check: White King 5a is checked by Black Bishop 7c and Black Rook 5c
+    //    Only King moves are legal (blocking or capturing only one checker is illegal).
+    let dc_board = Board::from_sfen("4k4/9/2B1R4/9/9/9/9/9/4K4 w G 1").unwrap();
+    let mut dc_moves = Vec::new();
+    dc_board.generate_legal_moves(&mut dc_moves);
+    assert!(!dc_moves.is_empty());
+    assert!(
+        dc_moves.iter().all(|m| !m.is_drop() && m.from_sq() == dc_board.king_square(kiju_core::types::KijuColor::White).unwrap()),
+        "double check must allow only king moves"
+    );
+
+    // 2. Pinned-defender Uchifuzume: White King 5a, White Silver 4a is pinned by Black Rook 1a,
+    //    Black Gold 4b & 6b block escape, Black has P in hand -> P*5b is illegal Uchifuzume
+    //    because White Silver 4a cannot capture 5b without exposing White King 5a to Rook 1a!
+    let pinned_uchi = Board::from_sfen("4ks2R/3G1G3/3P1P3/9/9/9/9/9/4K4 b P 1").unwrap();
+    assert!(
+        pinned_uchi.parse_usi_move("P*5b").is_none(),
+        "P*5b must be illegal Uchifuzume when only defender is pinned"
+    );
+
+    // 3. Compulsory promotion: Black Pawn on 5b -> 5a+ legal, 5a illegal
+    let comp_promo = Board::from_sfen("4k4/4P4/9/9/9/9/9/9/4K4 b - 1").unwrap();
+    assert!(comp_promo.parse_usi_move("5b5a+").is_some());
+    assert!(comp_promo.parse_usi_move("5b5a").is_none());
 }
