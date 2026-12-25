@@ -847,4 +847,22 @@ mod tests {
         let out = engine.drain_output();
         assert!(out.iter().any(|l| l.starts_with("bestmove ")));
     }
+
+    #[test]
+    fn nonlinear_king_danger_overrides_material_optimism_when_king_exposed() {
+        // Black is up material (extra Rook) but Black's King is exposed at 1f (rel_rank 3)
+        // under attack by White's Dragon (3f), Bishop (2f), and hand Gold+Silver,
+        // while White's King (7b) is safely defended by Gold & Silver.
+        let board = Board::from_sfen(
+            "9/2k1g4/2s6/9/9/6+R1b/8K/7R1/9 b gs 1",
+        )
+        .unwrap();
+        let params = CompiledProfileParams::default();
+        let score = evaluate_with_params(&board, &params, 0);
+        assert!(
+            score < -400,
+            "exposed king under heavy attack should evaluate strongly negative despite extra Rook, got {}",
+            score
+        );
+    }
 }

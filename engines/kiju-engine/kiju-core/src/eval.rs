@@ -140,11 +140,28 @@ pub fn evaluate_breakdown(
         mat_black -= handicap_baseline_black_cp;
     }
 
-    let (b_safety, w_attack_on_b) = king_zone_eval(board, KijuColor::Black, black_king_sq);
-    let (w_safety, b_attack_on_w) = king_zone_eval(board, KijuColor::White, white_king_sq);
+    // Opening Bishop/Rook pawn development polish (symmetric for Black & White)
+    let mut dev_black = 0i32;
+    if board.piece_at(6 * 9 + 6).map_or(true, |p| !(p.color == KijuColor::Black && p.kind == KijuPieceKind::Pawn)) {
+        dev_black += 16; // Black 7g pawn advanced
+    }
+    if board.piece_at(1 * 9 + 6).map_or(true, |p| !(p.color == KijuColor::Black && p.kind == KijuPieceKind::Pawn)) {
+        dev_black += 14; // Black 2g pawn advanced
+    }
+    if board.piece_at(2 * 9 + 2).map_or(true, |p| !(p.color == KijuColor::White && p.kind == KijuPieceKind::Pawn)) {
+        dev_black -= 16; // White 3c pawn advanced
+    }
+    if board.piece_at(7 * 9 + 2).map_or(true, |p| !(p.color == KijuColor::White && p.kind == KijuPieceKind::Pawn)) {
+        dev_black -= 14; // White 8c pawn advanced
+    }
+    pos_black += dev_black;
+
+    let (b_safety, w_danger_on_b) = king_safety_and_danger(board, KijuColor::Black, black_king_sq);
+    let (w_safety, b_danger_on_w) = king_safety_and_danger(board, KijuColor::White, white_king_sq);
 
     let safety_black = (b_safety - w_safety) * params.king_safety_weight / 100;
-    let attack_black = (b_attack_on_w - w_attack_on_b) * params.attack_weight / 100;
+    let attack_black = (b_danger_on_w * params.attack_weight / 100)
+        - (w_danger_on_b * params.king_safety_weight / 100);
     let mobility_black = mob_black * params.mobility_weight / 100;
     let connectivity_black = conn_black * params.connectivity_weight / 100;
     let idle_scaled_black = idle_black * params.idle_piece_penalty / 100;
@@ -218,14 +235,21 @@ fn count_friendly_neighbors(board: &Board, sq: u8, color: KijuColor) -> i32 {
     count
 }
 
-fn king_zone_eval(board: &Board, king_color: KijuColor, ksq_opt: Option<u8>) -> (i32, i32) {
+fn king_safety_and_danger(
+    board: &Board,
+    king_color: KijuColor,
+    ksq_opt: Option<u8>,
+) -> (i32, i32) {
     let Some(ksq) = ksq_opt else {
         return (0, 0);
     };
     let kf = (ksq / 9) as i32;
     let kr = (ksq % 9) as i32;
+    let enemy_color = king_color.flip();
+
     let mut safety = 0i32;
-    let mut enemy_attack = 0i32;
+    let mut shield_units = 0i32;
+    let mut board_danger = 0i32;
 
     for df in -2..=2 {
         for dr in -2..=2 {
@@ -242,33 +266,153 @@ fn king_zone_eval(board: &Board, king_color: KijuColor, ksq_opt: Option<u8>) -> 
             if let Some(p) = board.piece_at(nsq) {
                 if p.color == king_color {
                     if dist == 1 {
-                        safety += match p.kind {
-                            KijuPieceKind::Gold | KijuPieceKind::Silver => 30,
-                            KijuPieceKind::ProPawn
+                        match p.kind {
+                            KijuPieceKind::Gold
+                            | KijuPieceKind::Silver
+                            | KijuPieceKind::ProPawn
                             | KijuPieceKind::ProLance
                             | KijuPieceKind::ProKnight
-                            | KijuPieceKind::ProSilver => 24,
-                            _ => 8,
-                        };
+                            | KijuPieceKind::ProSilver => {
+                                safety += 32;
+                                shield_units += 2;
+                            }
+                            _ => {
+                                safety += 10;
+                                shield_units += 1;
+                            }
+                        }
                     }
+                } else if dist == 1 {
+                    board_danger += match p.kind {
+                        KijuPieceKind::Dragon | KijuPieceKind::Horse => 45,
+                        KijuPieceKind::Rook
+                        | KijuPieceKind::Bishop
+                        | KijuPieceKind::Gold
+                        | KijuPieceKind::Silver
+                        | KijuPieceKind::ProPawn
+                        | KijuPieceKind::ProLance
+                        | KijuPieceKind::ProKnight
+                        | KijuPieceKind::ProSilver => 34,
+                        _ => 22,
+                    };
                 } else {
-                    let base_threat = match p.kind {
-                        KijuPieceKind::Dragon | KijuPieceKind::Horse => 48,
-                        KijuPieceKind::Rook | KijuPieceKind::Bishop => 32,
+                    board_danger += match p.kind {
+                        KijuPieceKind::Dragon | KijuPieceKind::Horse => 28,
+                        KijuPieceKind::Rook | KijuPieceKind::Bishop => 20,
                         KijuPieceKind::Gold
                         | KijuPieceKind::Silver
                         | KijuPieceKind::ProPawn
                         | KijuPieceKind::ProLance
                         | KijuPieceKind::ProKnight
-                        | KijuPieceKind::ProSilver => 28,
-                        KijuPieceKind::Knight => 18,
-                        _ => 12,
+                        | KijuPieceKind::ProSilver => 18,
+                        KijuPieceKind::Knight => 16,
+                        _ => 10,
                     };
-                    enemy_attack += if dist == 1 { base_threat } else { base_threat / 2 };
                 }
             }
         }
     }
 
-    (safety, enemy_attack)
+    // Long-range enemy sliding rays aimed at the king's 3x3 zone (dist > 2)
+    let mut ray_danger = 0i32;
+    for sq in 0..81u8 {
+        let Some(p) = board.piece_at(sq) else {
+            continue;
+        };
+        if p.color != enemy_color {
+            continue;
+        }
+        let pf = (sq / 9) as i32;
+        let pr = (sq % 9) as i32;
+        if (pf - kf).abs().max((pr - kr).abs()) <= 2 {
+            continue;
+        }
+        let hits_zone = match p.kind {
+            KijuPieceKind::Rook | KijuPieceKind::Dragon => {
+                ray_hits_king_zone(board, pf, pr, kf, kr, &[(1, 0), (-1, 0), (0, 1), (0, -1)])
+            }
+            KijuPieceKind::Bishop | KijuPieceKind::Horse => {
+                ray_hits_king_zone(board, pf, pr, kf, kr, &[(1, 1), (1, -1), (-1, 1), (-1, -1)])
+            }
+            KijuPieceKind::Lance => {
+                let dr = if enemy_color == KijuColor::Black { -1 } else { 1 };
+                ray_hits_king_zone(board, pf, pr, kf, kr, &[(0, dr)])
+            }
+            _ => false,
+        };
+        if hits_zone {
+            ray_danger += 20;
+        }
+    }
+
+    let hand_power = (board.hand_count(enemy_color, KijuPieceKind::Gold) as i32 * 12
+        + board.hand_count(enemy_color, KijuPieceKind::Silver) as i32 * 10
+        + board.hand_count(enemy_color, KijuPieceKind::Rook) as i32 * 16
+        + board.hand_count(enemy_color, KijuPieceKind::Bishop) as i32 * 14
+        + board.hand_count(enemy_color, KijuPieceKind::Knight) as i32 * 7
+        + board.hand_count(enemy_color, KijuPieceKind::Lance) as i32 * 6
+        + board.hand_count(enemy_color, KijuPieceKind::Pawn) as i32 * 2)
+    .min(60);
+
+    let total_board_danger = board_danger + ray_danger;
+    if total_board_danger == 0 && hand_power == 0 {
+        return (safety, 0);
+    }
+
+    let rel_rank = if king_color == KijuColor::Black {
+        8 - kr
+    } else {
+        kr
+    };
+    let exposure = if rel_rank >= 4 {
+        45
+    } else if rel_rank == 3 {
+        32
+    } else if rel_rank == 2 {
+        14
+    } else {
+        0
+    };
+    let naked_penalty = if shield_units == 0 {
+        18
+    } else if shield_units == 1 {
+        8
+    } else {
+        0
+    };
+    let hand_threat = if total_board_danger >= 15 || shield_units <= 2 {
+        hand_power * (6 - shield_units.min(5)) / 4
+    } else {
+        0
+    };
+
+    let danger_units = (total_board_danger + exposure + naked_penalty + hand_threat - shield_units * 5).max(0);
+    let danger_cp = ((danger_units * danger_units) / 12 + danger_units * 2).min(2600);
+
+    (safety, danger_cp)
+}
+
+fn ray_hits_king_zone(
+    board: &Board,
+    pf: i32,
+    pr: i32,
+    kf: i32,
+    kr: i32,
+    dirs: &[(i32, i32)],
+) -> bool {
+    for &(df, dr) in dirs {
+        let mut f = pf + df;
+        let mut r = pr + dr;
+        while (0..9).contains(&f) && (0..9).contains(&r) {
+            if (f - kf).abs() <= 1 && (r - kr).abs() <= 1 {
+                return true;
+            }
+            if board.piece_at((f * 9 + r) as u8).is_some() {
+                break;
+            }
+            f += df;
+            r += dr;
+        }
+    }
+    false
 }
