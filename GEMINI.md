@@ -117,6 +117,7 @@ This file instructs AI coding assistants (including Antigravity, Cursor, and Win
 - Remake Architecture (Generic Libraries Core): `docs/spec/library_comparison_and_migration.md`
 - Board & Piece Assets Spec: `docs/spec/board_piece_assets.md`
 - AI Personality & Custom Engine Spec: `docs/spec/ai_personality.md`
+- Original Shogi Engine (KijuEngine): `docs/spec/original_shogi_engine.md`
 - Game Clock & Time Control Spec: `docs/spec/time_control.md`
 - Kifu Management Enhancement (KifuRecord): `docs/spec/kifu_management_enhancement.md`
 - Settings Screen: `docs/spec/settings_screen.md`
