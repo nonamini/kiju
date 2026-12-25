@@ -199,7 +199,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     setError(null);
     setLoadProgress({ percent: 0, message: `Switching to ${engineId}...` });
     try {
-      bridgeRef.current.switchEngine(engineId);
+      await bridgeRef.current.switchEngine(engineId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
@@ -211,11 +211,20 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     async (
       sfen?: string,
       moves?: string[],
-      searchOptions?: { depth?: number; movetime?: number; byoyomi?: number; silent?: boolean }
+      searchOptions?: {
+        depth?: number;
+        movetime?: number;
+        byoyomi?: number;
+        btime?: number;
+        wtime?: number;
+        binc?: number;
+        winc?: number;
+        silent?: boolean;
+      }
     ): Promise<EngineSearchResult> => {
       const bridge = bridgeRef.current;
-      if (!bridge.isReady()) {
-        await bridge.init();
+      if (bridge.getStatus() !== 'ready') {
+        await bridge.waitUntilReady();
       }
 
       bridge.interruptSearch();

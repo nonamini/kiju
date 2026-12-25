@@ -230,7 +230,25 @@ function handleEngineLine(line) {
   }
 }
 
+function cancelActiveSearch() {
+  if (stepTimerId !== null) {
+    clearTimeout(stepTimerId);
+    stepTimerId = null;
+  }
+  if (workerIsSearching) {
+    workerIsSearching = false;
+    ignoreCurrentSearch = true;
+    sendWasmCommand('stop');
+    if (wasmExports && engineHandle) {
+      wasmExports.kiju_step(engineHandle, 1, performance.now());
+      drainWasmOutput();
+    }
+    ignoreCurrentSearch = false;
+  }
+}
+
 function applyPositionCmd(cmd) {
+  cancelActiveSearch();
   currentSideToMove = determineSideToMove(cmd.sfen, cmd.moves);
   lastEvaluation = null;
   currentMultiPvMap.clear();
@@ -252,6 +270,7 @@ function stepLoop() {
 }
 
 function startGoCmd(cmd) {
+  cancelActiveSearch();
   workerIsSearching = true;
   ignoreCurrentSearch = false;
   self.postMessage({ type: 'STATUS_CHANGE', status: 'searching' });
@@ -339,13 +358,18 @@ self.onmessage = function (event) {
 
     case 'STOP':
       if (workerIsSearching) {
-        ignoreCurrentSearch = true;
-        sendWasmCommand('stop');
-        if (wasmExports && engineHandle) {
-          wasmExports.kiju_step(engineHandle, 1, performance.now());
-          drainWasmOutput();
-        }
+        cancelActiveSearch();
+        self.postMessage({ type: 'STATUS_CHANGE', status: 'ready' });
       }
+      break;
+
+    case 'SWITCH_ENGINE':
+      self.postMessage({
+        type: 'ENGINE_SWITCHED',
+        engineId: cmd.engineId || 'denno-kiju-type0',
+        engineName: cmd.engineName || 'DennoKiju-Type0',
+      });
+      self.postMessage({ type: 'STATUS_CHANGE', status: 'ready' });
       break;
 
     case 'RAW_COMMAND':

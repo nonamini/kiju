@@ -103,6 +103,9 @@ impl UsiEngine {
                 self.searcher = None;
                 self.should_quit = true;
             }
+            "gameover" => {
+                self.searcher = None;
+            }
             _ => {}
         }
     }
@@ -345,5 +348,31 @@ mod tests {
         assert!(!still_running_after);
         let out = engine.drain_output();
         assert!(out.iter().any(|l| l.starts_with("bestmove ")));
+    }
+
+    #[test]
+    fn self_play_16_plies_depth_4_never_corrupts_or_resigns() {
+        let mut engine = UsiEngine::new();
+        let mut moves: Vec<String> = Vec::new();
+        for ply in 0..16 {
+            let pos_cmd = if moves.is_empty() {
+                "position startpos".to_string()
+            } else {
+                format!("position startpos moves {}", moves.join(" "))
+            };
+            engine.handle_command(&pos_cmd, (ply as u64) * 100);
+            engine.handle_command("go depth 4", (ply as u64) * 100);
+            while engine.step(4000, (ply as u64) * 100 + 10) {}
+            let out = engine.drain_output();
+            let best_line = out
+                .iter()
+                .find(|l| l.starts_with("bestmove "))
+                .expect("must emit bestmove");
+            let mv = best_line.split_whitespace().nth(1).unwrap();
+            assert_ne!(mv, "resign", "unexpected resign at ply {}", ply);
+            assert_ne!(mv, "win", "unexpected win at ply {}", ply);
+            moves.push(mv.to_string());
+        }
+        assert_eq!(moves.len(), 16);
     }
 }

@@ -15,6 +15,7 @@ const MAX_QSEARCH_PLY: usize = 8;
 enum FramePhase {
     Init,
     NullMoveWait,
+    GenerateMoves,
     IterateMoves,
     AfterChild,
 }
@@ -29,6 +30,7 @@ struct SearchFrame {
     in_check: bool,
     allow_null: bool,
     phase: FramePhase,
+    tt_move: KijuMove,
     moves: Vec<(KijuMove, i32)>,
     move_idx: usize,
     best_move: KijuMove,
@@ -201,6 +203,7 @@ impl Searcher {
             in_check,
             allow_null,
             phase: FramePhase::Init,
+            tt_move: KijuMove::NONE,
             moves: Vec::new(),
             move_idx: 0,
             best_move: KijuMove::NONE,
@@ -233,7 +236,7 @@ impl Searcher {
                         self.return_from_frame(board, beta, Vec::new(), now_ms);
                         return;
                     }
-                    parent.phase = FramePhase::IterateMoves;
+                    parent.phase = FramePhase::GenerateMoves;
                 }
                 FramePhase::AfterChild => {
                     let child_score = -score;
@@ -383,6 +386,7 @@ impl Searcher {
                         }
                     }
                 }
+                self.stack[top_idx].tt_move = tt_move;
 
                 // Null move pruning
                 if allow_null && !pv_node && !in_check && depth >= 3 {
@@ -404,6 +408,9 @@ impl Searcher {
                     }
                 }
 
+                self.stack[top_idx].phase = FramePhase::GenerateMoves;
+            }
+            FramePhase::GenerateMoves => {
                 let mut raw_moves = Vec::with_capacity(96);
                 board.generate_legal_moves(&mut raw_moves);
                 if raw_moves.is_empty() {
@@ -412,6 +419,7 @@ impl Searcher {
                     return;
                 }
 
+                let tt_move = self.stack[top_idx].tt_move;
                 let mut scored: Vec<(KijuMove, i32)> = raw_moves
                     .into_iter()
                     .map(|mv| (mv, self.score_move(board, mv, tt_move, ply)))
