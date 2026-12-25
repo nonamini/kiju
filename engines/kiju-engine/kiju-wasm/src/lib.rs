@@ -101,6 +101,26 @@ pub extern "C" fn kiju_output_len(handle: *const WasmEngineHandle) -> usize {
     h.output_buf.len()
 }
 
+#[no_mangle]
+pub extern "C" fn kiju_load_profile_json(
+    handle: *mut WasmEngineHandle,
+    ptr: *const u8,
+    len: usize,
+) -> u32 {
+    if handle.is_null() || ptr.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    let bytes = unsafe { slice::from_raw_parts(ptr, len) };
+    match std::str::from_utf8(bytes) {
+        Ok(json_str) => match h.engine.load_profile_json(json_str) {
+            Ok(_) => 1,
+            Err(_) => 0,
+        },
+        Err(_) => 0,
+    }
+}
+
 fn flush_output(h: &mut WasmEngineHandle) {
     h.output_buf.clear();
     let lines = h.engine.drain_output();

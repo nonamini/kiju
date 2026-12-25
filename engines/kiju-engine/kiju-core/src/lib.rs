@@ -2,6 +2,7 @@
 
 pub mod board;
 pub mod eval;
+pub mod profile;
 pub mod search;
 pub mod time;
 pub mod tt;

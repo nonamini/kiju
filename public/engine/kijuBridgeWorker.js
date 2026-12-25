@@ -20,6 +20,7 @@ let workerIsSearching = false;
 let ignoreCurrentSearch = false;
 let stepTimerId = null;
 let queuedOptions = [];
+let queuedProfileJson = null;
 let queuedPositionCmd = null;
 let queuedGoCmd = null;
 
@@ -155,6 +156,10 @@ function handleEngineLine(line) {
         sendWasmCommand(`setoption name ${opt.name} value ${opt.value}`);
       }
       queuedOptions = [];
+      if (queuedProfileJson !== null) {
+        loadWasmProfileJson(queuedProfileJson);
+        queuedProfileJson = null;
+      }
       if (queuedPositionCmd) {
         applyPositionCmd(queuedPositionCmd);
         queuedPositionCmd = null;
@@ -257,6 +262,19 @@ function applyPositionCmd(cmd) {
     posStr += ` moves ${cmd.moves.join(' ')}`;
   }
   sendWasmCommand(posStr);
+}
+
+function loadWasmProfileJson(jsonStr) {
+  if (!wasmExports || !engineHandle || !wasmExports.kiju_load_profile_json) return;
+  const bytes = textEncoder.encode(jsonStr);
+  const ptr = wasmExports.kiju_alloc(bytes.length);
+  if (ptr) {
+    const mem = new Uint8Array(wasmExports.memory.buffer, ptr, bytes.length);
+    mem.set(bytes);
+    wasmExports.kiju_load_profile_json(engineHandle, ptr, bytes.length);
+    wasmExports.kiju_dealloc(ptr, bytes.length);
+  }
+  drainWasmOutput();
 }
 
 function stepLoop() {
@@ -374,6 +392,14 @@ self.onmessage = function (event) {
 
     case 'RAW_COMMAND':
       sendWasmCommand(cmd.command);
+      break;
+
+    case 'LOAD_PROFILE_JSON':
+      if (!isReady) {
+        queuedProfileJson = cmd.profileJson;
+      } else {
+        loadWasmProfileJson(cmd.profileJson);
+      }
       break;
 
     case 'QUIT':

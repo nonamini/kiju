@@ -1,0 +1,405 @@
+//! Data-driven profile system (.kiju-profile.json) for zero-recompile customization.
+//! Parses declarative JSON once into flat numeric arrays (`CompiledProfileParams`)
+//! so search-time evaluation has zero JSON/allocation overhead.
+
+use crate::types::{KijuColor, KijuPieceKind};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug, Serialize, Deserialize)]
+pub enum StyleArchetype {
+    ModernAI,
+    ProOrthodox,
+    LadiesAttack,
+    AmateurTop,
+    Custom,
+}
+
+impl StyleArchetype {
+    pub fn from_str_name(s: &str) -> Option<Self> {
+        match s.trim() {
+            "ModernAI" => Some(Self::ModernAI),
+            "ProOrthodox" => Some(Self::ProOrthodox),
+            "LadiesAttack" => Some(Self::LadiesAttack),
+            "AmateurTop" => Some(Self::AmateurTop),
+            "Custom" => Some(Self::Custom),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ModernAI => "ModernAI",
+            Self::ProOrthodox => "ProOrthodox",
+            Self::LadiesAttack => "LadiesAttack",
+            Self::AmateurTop => "AmateurTop",
+            Self::Custom => "Custom",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PieceValuesConfig {
+    pub pawn: i32,
+    pub lance: i32,
+    pub knight: i32,
+    pub silver: i32,
+    pub gold: i32,
+    pub bishop: i32,
+    pub rook: i32,
+    pub pro_pawn: i32,
+    pub pro_lance: i32,
+    pub pro_knight: i32,
+    pub pro_silver: i32,
+    pub horse: i32,
+    pub dragon: i32,
+    pub hand_bonus_pct: i32,
+}
+
+impl Default for PieceValuesConfig {
+    fn default() -> Self {
+        Self {
+            pawn: 100,
+            lance: 320,
+            knight: 350,
+            silver: 500,
+            gold: 580,
+            bishop: 850,
+            rook: 950,
+            pro_pawn: 540,
+            pro_lance: 540,
+            pro_knight: 550,
+            pro_silver: 560,
+            horse: 1050,
+            dragon: 1200,
+            hand_bonus_pct: 108,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProfileSchema {
+    pub id: String,
+    pub name: String,
+    pub author: String,
+    pub description: String,
+    pub piece_values: PieceValuesConfig,
+    /// Bonus for own Rook on files 1..=9 (index 0 = file 1 .. index 8 = file 9) from own perspective.
+    pub rook_file_bonus: [i32; 9],
+    /// Optional 81-square PST overrides in visual board order [9a..1a, ..., 9i..1i] from Black's view.
+    pub pst_overrides: BTreeMap<String, Vec<i32>>,
+    // Feature & style weights
+    pub material_weight: i32,
+    pub king_safety_weight: i32,
+    pub aggressiveness: i32,
+    pub mobility_weight: i32,
+    pub connectivity_weight: i32,
+    pub idle_piece_penalty: i32,
+    pub edge_attack_bias: i32,
+    pub furibisha_bias: i32,
+    pub contempt: i32,
+    pub handicap_mode: bool,
+    // Strength & mode fields
+    pub skill_level: u8,
+    pub eval_noise: i32,
+    pub play_mode: String,
+    pub fluctuation_margin: i32,
+    pub practicality_weight: i32,
+    pub target_score: i32,
+    pub entertain_margin: i32,
+    pub human_time_pacing: String,
+}
+
+impl Default for ProfileSchema {
+    fn default() -> Self {
+        Self {
+            id: "default".to_string(),
+            name: "DennoKiju-Type0".to_string(),
+            author: "Kiju Project".to_string(),
+            description: "Balanced default profile".to_string(),
+            piece_values: PieceValuesConfig::default(),
+            rook_file_bonus: [0; 9],
+            pst_overrides: BTreeMap::new(),
+            material_weight: 100,
+            king_safety_weight: 100,
+            aggressiveness: 0,
+            mobility_weight: 100,
+            connectivity_weight: 100,
+            idle_piece_penalty: 100,
+            edge_attack_bias: 0,
+            furibisha_bias: 0,
+            contempt: 0,
+            handicap_mode: false,
+            skill_level: 20,
+            eval_noise: 0,
+            play_mode: "Normal".to_string(),
+            fluctuation_margin: 100,
+            practicality_weight: 70,
+            target_score: 0,
+            entertain_margin: 150,
+            human_time_pacing: "Off".to_string(),
+        }
+    }
+}
+
+impl ProfileSchema {
+    pub fn for_archetype(archetype: StyleArchetype) -> Self {
+        let mut p = Self::default();
+        match archetype {
+            StyleArchetype::ModernAI => {
+                p.id = "modern_ai".to_string();
+                p.name = "ModernAI".to_string();
+                p.mobility_weight = 135;
+                p.king_safety_weight = 90;
+                p.connectivity_weight = 105;
+                p.idle_piece_penalty = 120;
+                p.furibisha_bias = -25;
+                p.aggressiveness = 15;
+            }
+            StyleArchetype::ProOrthodox => {
+                p.id = "pro_orthodox".to_string();
+                p.name = "ProOrthodox".to_string();
+                p.connectivity_weight = 150;
+                p.idle_piece_penalty = 150;
+                p.king_safety_weight = 130;
+                p.mobility_weight = 115;
+                p.material_weight = 110;
+                p.aggressiveness = 0;
+            }
+            StyleArchetype::LadiesAttack => {
+                p.id = "ladies_attack".to_string();
+                p.name = "LadiesAttack".to_string();
+                p.furibisha_bias = 80;
+                p.aggressiveness = 65;
+                p.king_safety_weight = 115;
+                p.mobility_weight = 125;
+                p.material_weight = 90;
+                p.rook_file_bonus = [-15, -10, 0, 10, 45, 45, 40, 30, -10];
+            }
+            StyleArchetype::AmateurTop => {
+                p.id = "amateur_top".to_string();
+                p.name = "AmateurTop".to_string();
+                p.aggressiveness = 55;
+                p.edge_attack_bias = 65;
+                p.mobility_weight = 120;
+                p.material_weight = 85;
+                p.contempt = 40;
+            }
+            StyleArchetype::Custom => {}
+        }
+        p
+    }
+
+    pub fn from_json_str(json_str: &str) -> Result<Self, String> {
+        serde_json::from_str::<ProfileSchema>(json_str)
+            .map_err(|e| format!("Invalid profile JSON: {}", e))
+    }
+
+    /// Compiles declarative profile settings into flat arrays for zero-overhead search.
+    pub fn compile(&self) -> CompiledProfileParams {
+        let mat_pct = self.material_weight.clamp(50, 150);
+        let pv = &self.piece_values;
+        let hand_pct = pv.hand_bonus_pct.clamp(80, 140);
+
+        let mut piece_val = [0i32; 14];
+        piece_val[KijuPieceKind::Pawn.index()] = pv.pawn * mat_pct / 100;
+        piece_val[KijuPieceKind::Lance.index()] = pv.lance * mat_pct / 100;
+        piece_val[KijuPieceKind::Knight.index()] = pv.knight * mat_pct / 100;
+        piece_val[KijuPieceKind::Silver.index()] = pv.silver * mat_pct / 100;
+        piece_val[KijuPieceKind::Gold.index()] = pv.gold * mat_pct / 100;
+        piece_val[KijuPieceKind::Bishop.index()] = pv.bishop * mat_pct / 100;
+        piece_val[KijuPieceKind::Rook.index()] = pv.rook * mat_pct / 100;
+        piece_val[KijuPieceKind::King.index()] = 0;
+        piece_val[KijuPieceKind::ProPawn.index()] = pv.pro_pawn * mat_pct / 100;
+        piece_val[KijuPieceKind::ProLance.index()] = pv.pro_lance * mat_pct / 100;
+        piece_val[KijuPieceKind::ProKnight.index()] = pv.pro_knight * mat_pct / 100;
+        piece_val[KijuPieceKind::ProSilver.index()] = pv.pro_silver * mat_pct / 100;
+        piece_val[KijuPieceKind::Horse.index()] = pv.horse * mat_pct / 100;
+        piece_val[KijuPieceKind::Dragon.index()] = pv.dragon * mat_pct / 100;
+
+        let mut hand_val = [0i32; 7];
+        for (i, kind) in KijuPieceKind::HAND_KINDS.iter().enumerate() {
+            hand_val[i] = piece_val[kind.index()] * hand_pct / 100;
+        }
+
+        let mut pst = [[[0i32; 81]; 14]; 2];
+        let furi = self.furibisha_bias.clamp(-100, 100);
+        let edge = self.edge_attack_bias.clamp(0, 100);
+
+        for sq in 0..81u8 {
+            let file_idx = (sq / 9) as usize; // 0 = file 1 .. 8 = file 9
+            let rank_idx = (sq % 9) as i32; // 0 = 'a' .. 8 = 'i'
+
+            for color_idx in 0..2usize {
+                let is_black = color_idx == 0;
+                // Relative rank: 0 = own back rank, 8 = enemy back rank
+                let rel_rank = if is_black { 8 - rank_idx } else { rank_idx };
+                // Own file index from player's perspective: 0 = right edge (1 for Black, 9 for White)
+                let own_file_idx = if is_black { file_idx } else { 8 - file_idx };
+                let center_file_bonus = 4 - (file_idx as i32 - 4).abs();
+
+                for kind_idx in 0..14usize {
+                    let kind = match kind_idx {
+                        0 => KijuPieceKind::Pawn,
+                        1 => KijuPieceKind::Lance,
+                        2 => KijuPieceKind::Knight,
+                        3 => KijuPieceKind::Silver,
+                        4 => KijuPieceKind::Gold,
+                        5 => KijuPieceKind::Bishop,
+                        6 => KijuPieceKind::Rook,
+                        7 => KijuPieceKind::King,
+                        8 => KijuPieceKind::ProPawn,
+                        9 => KijuPieceKind::ProLance,
+                        10 => KijuPieceKind::ProKnight,
+                        11 => KijuPieceKind::ProSilver,
+                        12 => KijuPieceKind::Horse,
+                        _ => KijuPieceKind::Dragon,
+                    };
+
+                    let mut val = match kind {
+                        KijuPieceKind::Pawn => {
+                            let mut v = rel_rank * 7;
+                            if own_file_idx == 0 || own_file_idx == 8 {
+                                // Edge pawn push bonus scaled by edge_attack_bias
+                                if rel_rank >= 3 {
+                                    v += edge * 35 / 100;
+                                }
+                            }
+                            v
+                        }
+                        KijuPieceKind::Lance => {
+                            let mut v = rel_rank * 5;
+                            if rel_rank >= 2 {
+                                v += edge * 20 / 100;
+                            }
+                            v
+                        }
+                        KijuPieceKind::Knight => {
+                            if rel_rank <= 1 {
+                                0
+                            } else {
+                                rel_rank * 8 + center_file_bonus * 4
+                            }
+                        }
+                        KijuPieceKind::Silver => rel_rank * 9 + center_file_bonus * 6,
+                        KijuPieceKind::Gold => {
+                            if rel_rank <= 2 {
+                                18 + center_file_bonus * 4
+                            } else {
+                                rel_rank * 7 + center_file_bonus * 4
+                            }
+                        }
+                        KijuPieceKind::Bishop => center_file_bonus * 8 + rel_rank * 4,
+                        KijuPieceKind::Rook => {
+                            let mut v = rel_rank * 6 + center_file_bonus * 3;
+                            v += self.rook_file_bonus[own_file_idx];
+                            if furi > 0 && (4..=7).contains(&own_file_idx) {
+                                v += furi * 60 / 100;
+                            } else if furi < 0 && own_file_idx <= 3 {
+                                v += (-furi) * 45 / 100;
+                            }
+                            v
+                        }
+                        KijuPieceKind::King => {
+                            let back_bonus = if rel_rank <= 1 {
+                                36
+                            } else if rel_rank == 2 {
+                                14
+                            } else {
+                                -22 * (rel_rank - 2)
+                            };
+                            let mut edge_safety = (own_file_idx as i32 - 4).abs() * 10;
+                            if furi > 0 && rel_rank <= 1 && own_file_idx <= 2 {
+                                // Mino / Anaguma king zone for Furibisha
+                                edge_safety += furi * 35 / 100;
+                            } else if furi < 0 && rel_rank <= 1 && own_file_idx >= 5 {
+                                // Left-side castle zone for Ibisha
+                                edge_safety += (-furi) * 25 / 100;
+                            }
+                            back_bonus + edge_safety
+                        }
+                        KijuPieceKind::ProPawn
+                        | KijuPieceKind::ProLance
+                        | KijuPieceKind::ProKnight
+                        | KijuPieceKind::ProSilver => rel_rank * 12 + center_file_bonus * 8,
+                        KijuPieceKind::Horse | KijuPieceKind::Dragon => {
+                            center_file_bonus * 10 + rel_rank * 8 + 30
+                        }
+                    };
+
+                    if let Some(ov) = self.pst_overrides.get(kind_key(kind)) {
+                        if ov.len() == 81 {
+                            // Visual board order: row = rank_idx (0='a'..8='i'), col = 8 - file_idx (0='9'..8='1')
+                            let vis_idx = if is_black {
+                                (rank_idx as usize) * 9 + (8 - file_idx)
+                            } else {
+                                ((8 - rank_idx) as usize) * 9 + file_idx
+                            };
+                            val = ov[vis_idx];
+                        }
+                    }
+
+                    pst[color_idx][kind_idx][sq as usize] = val;
+                }
+            }
+        }
+
+        CompiledProfileParams {
+            piece_val,
+            hand_val,
+            pst,
+            king_safety_weight: self.king_safety_weight.clamp(0, 200),
+            attack_weight: (100 + self.aggressiveness.clamp(-100, 100)).max(20),
+            mobility_weight: self.mobility_weight.clamp(0, 200),
+            connectivity_weight: self.connectivity_weight.clamp(0, 200),
+            idle_piece_penalty: self.idle_piece_penalty.clamp(0, 200),
+            contempt_cp: self.contempt.clamp(-100, 100),
+            handicap_mode: self.handicap_mode,
+            skill_level: self.skill_level.min(20),
+            eval_noise: self.eval_noise.clamp(0, 500),
+        }
+    }
+}
+
+fn kind_key(kind: KijuPieceKind) -> &'static str {
+    match kind {
+        KijuPieceKind::Pawn => "pawn",
+        KijuPieceKind::Lance => "lance",
+        KijuPieceKind::Knight => "knight",
+        KijuPieceKind::Silver => "silver",
+        KijuPieceKind::Gold => "gold",
+        KijuPieceKind::Bishop => "bishop",
+        KijuPieceKind::Rook => "rook",
+        KijuPieceKind::King => "king",
+        KijuPieceKind::ProPawn => "pro_pawn",
+        KijuPieceKind::ProLance => "pro_lance",
+        KijuPieceKind::ProKnight => "pro_knight",
+        KijuPieceKind::ProSilver => "pro_silver",
+        KijuPieceKind::Horse => "horse",
+        KijuPieceKind::Dragon => "dragon",
+    }
+}
+
+#[derive(Clone)]
+pub struct CompiledProfileParams {
+    pub piece_val: [i32; 14],
+    pub hand_val: [i32; 7],
+    pub pst: [[[i32; 81]; 14]; 2],
+    pub king_safety_weight: i32,
+    pub attack_weight: i32,
+    pub mobility_weight: i32,
+    pub connectivity_weight: i32,
+    pub idle_piece_penalty: i32,
+    pub contempt_cp: i32,
+    pub handicap_mode: bool,
+    pub skill_level: u8,
+    pub eval_noise: i32,
+}
+
+impl Default for CompiledProfileParams {
+    fn default() -> Self {
+        ProfileSchema::default().compile()
+    }
+}

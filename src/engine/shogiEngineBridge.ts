@@ -663,6 +663,13 @@ export class ShogiEngineBridge {
   }
 
   /**
+   * Loads an external .kiju-profile.json string into DennoKiju-Type0 Wasm.
+   */
+  public loadProfileJson(profileJson: string): void {
+    this.sendCommandToWorker({ type: 'LOAD_PROFILE_JSON', profileJson });
+  }
+
+  /**
    * Sets the board position to evaluate or search.
    */
   public setPosition(sfen?: string, moves?: string[]): void {

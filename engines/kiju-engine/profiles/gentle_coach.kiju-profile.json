@@ -1,0 +1,10 @@
+{
+  "id": "gentle_coach",
+  "name": "GentleCoach",
+  "author": "Kiju Project",
+  "description": "Beginner-friendly sparring partner (SkillLevel 3)",
+  "skill_level": 3,
+  "eval_noise": 80,
+  "aggressiveness": -20,
+  "king_safety_weight": 120
+}

@@ -56,6 +56,7 @@ export type EngineCommand =
     }
   | { type: 'STOP' }
   | { type: 'RAW_COMMAND'; command: string }
+  | { type: 'LOAD_PROFILE_JSON'; profileJson: string }
   | {
       type: 'SWITCH_ENGINE';
       engineId: EngineId;
