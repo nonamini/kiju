@@ -1,0 +1,12 @@
+{
+  "id": "entertain_host",
+  "name": "EntertainHost",
+  "author": "Kiju Project",
+  "description": "Entertaining sparring host that keeps games close and avoids obvious blunders",
+  "play_mode": "Entertain",
+  "target_score": 0,
+  "entertain_margin": 120,
+  "avoid_obvious_blunder": true,
+  "miss_mate_in_entertain": true,
+  "human_time_pacing": "Natural"
+}

@@ -335,6 +335,22 @@ impl Board {
     }
 
     #[inline]
+    pub fn recent_moves(&self) -> (KijuMove, KijuMove) {
+        let len = self.history.len();
+        let last_opp = if len >= 1 {
+            self.history[len - 1]._last_move
+        } else {
+            KijuMove::NONE
+        };
+        let prev_own = if len >= 2 {
+            self.history[len - 2]._last_move
+        } else {
+            KijuMove::NONE
+        };
+        (last_opp, prev_own)
+    }
+
+    #[inline]
     pub fn ply(&self) -> usize {
         self.ply_from_root
     }

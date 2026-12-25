@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ShogiEngineBridge } from '../shogiEngineBridge';
+import { formatGoCommand } from '../engineProtocolParser';
 import * as localUsiRuntime from '../localUsiRuntime';
 import * as engineConfig from '../engineConfig';
 
@@ -237,5 +238,11 @@ describe('ShogiEngineBridge', () => {
     expect(bridge.getStatus()).toBe('ready');
 
     bridge.terminate();
+  });
+
+  it('formats simultaneous depth and movetime bounds in formatGoCommand', () => {
+    expect(formatGoCommand({ depth: 12, movetime: 600 })).toBe('go depth 12 movetime 600');
+    expect(formatGoCommand({ depth: 8 })).toBe('go depth 8');
+    expect(formatGoCommand({ movetime: 500 })).toBe('go movetime 500');
   });
 });

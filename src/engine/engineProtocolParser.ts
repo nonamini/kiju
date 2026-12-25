@@ -177,17 +177,22 @@ export function formatGoCommand(options: {
 }): string {
   const tokens = ['go'];
 
+  const hasDepth = options.depth !== undefined && options.depth > 0;
+  const hasMovetime = options.movetime !== undefined && options.movetime > 0;
+  const hasByoyomi = options.byoyomi !== undefined && options.byoyomi > 0;
   const hasTimeControl =
     (options.btime !== undefined && options.btime > 0) ||
     (options.wtime !== undefined && options.wtime > 0);
 
-  if (options.depth !== undefined && options.depth > 0) {
+  if (hasDepth) {
     tokens.push(`depth ${options.depth}`);
-  } else if (options.movetime !== undefined && options.movetime > 0) {
+  }
+  if (hasMovetime) {
     tokens.push(`movetime ${options.movetime}`);
-  } else if (options.byoyomi !== undefined && options.byoyomi > 0) {
+  } else if (hasByoyomi) {
     tokens.push(`byoyomi ${options.byoyomi}`);
-  } else if (!hasTimeControl) {
+  }
+  if (!hasDepth && !hasMovetime && !hasByoyomi && !hasTimeControl) {
     // Default safe fallback search bounds
     tokens.push('depth 8');
   }
