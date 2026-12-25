@@ -1,5 +1,6 @@
 //! KijuEngine (DennoKiju-Type0) core library.
 
+pub mod bitboard;
 pub mod board;
 pub mod book;
 pub mod eval;
