@@ -2,9 +2,67 @@
 //! Parses declarative JSON once into flat numeric arrays (`CompiledProfileParams`)
 //! so search-time evaluation has zero JSON/allocation overhead.
 
-use crate::types::{KijuColor, KijuPieceKind};
+use crate::types::KijuPieceKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug, Serialize, Deserialize)]
+pub enum PlayMode {
+    Normal,
+    HumanPractical,
+    Entertain,
+    WorstMove,
+}
+
+impl PlayMode {
+    pub fn from_str_name(s: &str) -> Option<Self> {
+        match s.trim() {
+            "Normal" => Some(Self::Normal),
+            "HumanPractical" => Some(Self::HumanPractical),
+            "Entertain" => Some(Self::Entertain),
+            "WorstMove" => Some(Self::WorstMove),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::HumanPractical => "HumanPractical",
+            Self::Entertain => "Entertain",
+            Self::WorstMove => "WorstMove",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug, Serialize, Deserialize)]
+pub enum HumanTimePacing {
+    Off,
+    Natural,
+    RapidBluff,
+    DeepThinker,
+}
+
+impl HumanTimePacing {
+    pub fn from_str_name(s: &str) -> Option<Self> {
+        match s.trim() {
+            "Off" => Some(Self::Off),
+            "Natural" => Some(Self::Natural),
+            "RapidBluff" => Some(Self::RapidBluff),
+            "DeepThinker" => Some(Self::DeepThinker),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Natural => "Natural",
+            Self::RapidBluff => "RapidBluff",
+            Self::DeepThinker => "DeepThinker",
+        }
+    }
+}
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug, Serialize, Deserialize)]
 pub enum StyleArchetype {
@@ -109,6 +167,10 @@ pub struct ProfileSchema {
     pub practicality_weight: i32,
     pub target_score: i32,
     pub entertain_margin: i32,
+    pub avoid_obvious_blunder: bool,
+    pub miss_mate_in_entertain: bool,
+    pub avoid_immediate_mate: bool,
+    pub mate_think_delay: bool,
     pub human_time_pacing: String,
 }
 
@@ -139,6 +201,10 @@ impl Default for ProfileSchema {
             practicality_weight: 70,
             target_score: 0,
             entertain_margin: 150,
+            avoid_obvious_blunder: true,
+            miss_mate_in_entertain: true,
+            avoid_immediate_mate: true,
+            mate_think_delay: false,
             human_time_pacing: "Off".to_string(),
         }
     }
@@ -157,6 +223,8 @@ impl ProfileSchema {
                 p.idle_piece_penalty = 120;
                 p.furibisha_bias = -25;
                 p.aggressiveness = 15;
+                p.play_mode = "Normal".to_string();
+                p.human_time_pacing = "Off".to_string();
             }
             StyleArchetype::ProOrthodox => {
                 p.id = "pro_orthodox".to_string();
@@ -167,6 +235,10 @@ impl ProfileSchema {
                 p.mobility_weight = 115;
                 p.material_weight = 110;
                 p.aggressiveness = 0;
+                p.play_mode = "HumanPractical".to_string();
+                p.fluctuation_margin = 70;
+                p.practicality_weight = 85;
+                p.human_time_pacing = "DeepThinker".to_string();
             }
             StyleArchetype::LadiesAttack => {
                 p.id = "ladies_attack".to_string();
@@ -177,6 +249,10 @@ impl ProfileSchema {
                 p.mobility_weight = 125;
                 p.material_weight = 90;
                 p.rook_file_bonus = [-15, -10, 0, 10, 45, 45, 40, 30, -10];
+                p.play_mode = "HumanPractical".to_string();
+                p.fluctuation_margin = 90;
+                p.practicality_weight = 70;
+                p.human_time_pacing = "Natural".to_string();
             }
             StyleArchetype::AmateurTop => {
                 p.id = "amateur_top".to_string();
@@ -186,6 +262,10 @@ impl ProfileSchema {
                 p.mobility_weight = 120;
                 p.material_weight = 85;
                 p.contempt = 40;
+                p.play_mode = "HumanPractical".to_string();
+                p.fluctuation_margin = 110;
+                p.practicality_weight = 90;
+                p.human_time_pacing = "RapidBluff".to_string();
             }
             StyleArchetype::Custom => {}
         }
@@ -359,6 +439,17 @@ impl ProfileSchema {
             handicap_mode: self.handicap_mode,
             skill_level: self.skill_level.min(20),
             eval_noise: self.eval_noise.clamp(0, 500),
+            play_mode: PlayMode::from_str_name(&self.play_mode).unwrap_or(PlayMode::Normal),
+            fluctuation_margin: self.fluctuation_margin.clamp(0, 500),
+            practicality_weight: self.practicality_weight.clamp(0, 100),
+            target_score: self.target_score.clamp(-3000, 3000),
+            entertain_margin: self.entertain_margin.clamp(50, 1000),
+            avoid_obvious_blunder: self.avoid_obvious_blunder,
+            miss_mate_in_entertain: self.miss_mate_in_entertain,
+            avoid_immediate_mate: self.avoid_immediate_mate,
+            mate_think_delay: self.mate_think_delay,
+            human_time_pacing: HumanTimePacing::from_str_name(&self.human_time_pacing)
+                .unwrap_or(HumanTimePacing::Off),
         }
     }
 }
@@ -396,6 +487,16 @@ pub struct CompiledProfileParams {
     pub handicap_mode: bool,
     pub skill_level: u8,
     pub eval_noise: i32,
+    pub play_mode: PlayMode,
+    pub fluctuation_margin: i32,
+    pub practicality_weight: i32,
+    pub target_score: i32,
+    pub entertain_margin: i32,
+    pub avoid_obvious_blunder: bool,
+    pub miss_mate_in_entertain: bool,
+    pub avoid_immediate_mate: bool,
+    pub mate_think_delay: bool,
+    pub human_time_pacing: HumanTimePacing,
 }
 
 impl Default for CompiledProfileParams {

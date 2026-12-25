@@ -1,11 +1,11 @@
 //! Cooperative stepped PVS searcher (single-threaded Wasm friendly).
-//! Uses an explicit `Vec<SearchFrame>` stack for the main tree so `step()` can yield
-//! cleanly every `max_nodes` without losing search state.
+//! Supports Multi-PV, 2-stage root evaluation for HumanPractical / Entertain / WorstMove,
+//! and capture-promotion move ordering.
 
 use crate::board::{piece_material_cp, Board};
 use crate::eval::{evaluate_breakdown, evaluate_with_params};
-use crate::profile::CompiledProfileParams;
-use crate::time::TimeManager;
+use crate::profile::{CompiledProfileParams, PlayMode};
+use crate::time::{TimeManager, TimeScale};
 use crate::tt::{Bound, TranspositionTable, SCORE_INF, SCORE_MATE};
 use crate::types::{KijuMove, RepetitionStatus};
 
@@ -42,11 +42,23 @@ struct SearchFrame {
     pv: Vec<KijuMove>,
 }
 
+#[derive(Clone)]
+struct RootCandidate {
+    mv: KijuMove,
+    score: i32,
+    pv: Vec<KijuMove>,
+    is_obvious_blunder: bool,
+    is_reversal: bool,
+    tactical_sharpness: i32,
+}
+
 pub struct Searcher {
     stack: Vec<SearchFrame>,
     current_depth: u8,
     best_move: KijuMove,
     best_score: i32,
+    prev_depth_score: i32,
+    prev_best_move: KijuMove,
     best_pv: Vec<KijuMove>,
     completed_depth: u8,
     nodes: u64,
@@ -58,6 +70,14 @@ pub struct Searcher {
     params: CompiledProfileParams,
     handicap_baseline_black_cp: i32,
     search_seed: u64,
+    multi_pv: usize,
+    // 2-stage root candidate state (used when multi_pv > 1 or play_mode != Normal)
+    root_candidates: Vec<RootCandidate>,
+    active_root_indices: Vec<usize>,
+    root_cursor: usize,
+    uncertainty_cp: i32,
+    pv_changed: bool,
+    mate_confirmed_waiting_delay: bool,
     finished: bool,
     stop_requested: bool,
     pub output_lines: Vec<String>,
@@ -71,6 +91,7 @@ impl Searcher {
         params: CompiledProfileParams,
         handicap_baseline_black_cp: i32,
         search_seed: u64,
+        multi_pv: usize,
     ) -> Self {
         board.reset_root_ply();
         if params.skill_level < 20 {
@@ -90,6 +111,8 @@ impl Searcher {
             current_depth: 1,
             best_move: KijuMove::NONE,
             best_score: 0,
+            prev_depth_score: 0,
+            prev_best_move: KijuMove::NONE,
             best_pv: Vec::new(),
             completed_depth: 0,
             nodes: 0,
@@ -101,6 +124,13 @@ impl Searcher {
             params,
             handicap_baseline_black_cp,
             search_seed,
+            multi_pv: multi_pv.clamp(1, 10),
+            root_candidates: Vec::new(),
+            active_root_indices: Vec::new(),
+            root_cursor: 0,
+            uncertainty_cp: 0,
+            pv_changed: false,
+            mate_confirmed_waiting_delay: false,
             finished: false,
             stop_requested: false,
             output_lines: Vec::new(),
@@ -115,6 +145,11 @@ impl Searcher {
         self.finished
     }
 
+    #[inline]
+    fn use_root_candidates(&self) -> bool {
+        self.multi_pv > 1 || self.params.play_mode != PlayMode::Normal
+    }
+
     /// Executes up to `max_nodes` of search work. Returns `true` when search is complete.
     pub fn step(
         &mut self,
@@ -127,14 +162,13 @@ impl Searcher {
             return true;
         }
 
-        // Immediate check: impasse win declaration or no legal moves
         if board.can_declare_impasse_win() {
             self.output_lines.push("bestmove win".to_string());
             self.finished = true;
             return true;
         }
 
-        if self.stack.is_empty() && self.completed_depth == 0 {
+        if self.stack.is_empty() && self.completed_depth == 0 && self.root_candidates.is_empty() {
             let mut root_moves = Vec::new();
             board.generate_legal_moves(&mut root_moves);
             if root_moves.is_empty() {
@@ -143,6 +177,9 @@ impl Searcher {
                 return true;
             }
             self.best_move = root_moves[0];
+            if self.use_root_candidates() {
+                self.init_root_candidates(board, &root_moves);
+            }
         }
 
         let slice_limit = self.nodes.saturating_add(max_nodes.max(1));
@@ -153,34 +190,99 @@ impl Searcher {
                 return true;
             }
 
+            if self.mate_confirmed_waiting_delay {
+                if self.best_score > SCORE_MATE - 500 {
+                    let mate_ply = (SCORE_MATE - self.best_score).max(1) as u8;
+                    if self.time_mgr.mate_delay_satisfied(
+                        now_ms,
+                        mate_ply,
+                        self.params.mate_think_delay,
+                    ) {
+                        self.finish_search(board);
+                        return true;
+                    }
+                }
+                break;
+            }
+
             if self.stack.is_empty() {
+                if self.use_root_candidates() {
+                    if self.root_cursor < self.active_root_indices.len() {
+                        let cand_idx = self.active_root_indices[self.root_cursor];
+                        let mv = self.root_candidates[cand_idx].mv;
+                        if board.make_move(mv) {
+                            let next_depth = (self.current_depth as i8 - 1).max(0);
+                            let in_chk = board.in_check();
+                            self.push_frame(
+                                next_depth,
+                                -SCORE_INF,
+                                SCORE_INF,
+                                1,
+                                true,
+                                true,
+                                in_chk,
+                            );
+                        } else {
+                            self.root_cursor += 1;
+                        }
+                        continue;
+                    } else if !self.active_root_indices.is_empty() {
+                        // Completed all active root candidates for current_depth
+                        self.finalize_root_iteration(board, now_ms);
+                        self.active_root_indices.clear();
+                        self.root_cursor = 0;
+                    }
+                }
+
                 if self.current_depth > self.time_mgr.max_depth
-                    || (self.completed_depth > 0 && self.time_mgr.should_stop_between_depths(now_ms))
+                    || (self.completed_depth > 0
+                        && self.time_mgr.should_stop_between_depths(
+                            now_ms,
+                            self.pv_changed,
+                            self.uncertainty_cp,
+                        ))
                 {
                     self.finish_search(board);
                     return true;
                 }
 
-                // Shortest-mate early exit when not forced to use full time
                 if !self.time_mgr.use_full_time && self.completed_depth > 0 {
-                    if self.best_score > SCORE_MATE - 500 {
+                    if self.best_score > SCORE_MATE - 500
+                        && !(self.params.play_mode == PlayMode::Entertain
+                            && self.params.miss_mate_in_entertain)
+                    {
                         let mate_ply = (SCORE_MATE - self.best_score).max(1) as u8;
                         if self.completed_depth >= mate_ply {
-                            self.finish_search(board);
-                            return true;
+                            if self.time_mgr.mate_delay_satisfied(
+                                now_ms,
+                                mate_ply,
+                                self.params.mate_think_delay,
+                            ) {
+                                self.finish_search(board);
+                                return true;
+                            } else {
+                                self.mate_confirmed_waiting_delay = true;
+                                break;
+                            }
                         }
                     }
                 }
 
-                self.push_frame(
-                    self.current_depth as i8,
-                    -SCORE_INF,
-                    SCORE_INF,
-                    0,
-                    true,
-                    false,
-                    board.in_check(),
-                );
+                if self.use_root_candidates() {
+                    self.prepare_active_root_indices();
+                    self.root_cursor = 0;
+                    continue;
+                } else {
+                    self.push_frame(
+                        self.current_depth as i8,
+                        -SCORE_INF,
+                        SCORE_INF,
+                        0,
+                        true,
+                        false,
+                        board.in_check(),
+                    );
+                }
             }
 
             self.step_frame(board, tt, now_ms);
@@ -193,14 +295,338 @@ impl Searcher {
         self.finished
     }
 
+    fn init_root_candidates(&mut self, board: &mut Board, root_moves: &[KijuMove]) {
+        let (_, prev_own) = board.recent_moves();
+        let enemy_king_sq = board.king_square(board.side_to_move().flip());
+
+        self.root_candidates.clear();
+        self.root_candidates.reserve(root_moves.len());
+
+        for &mv in root_moves {
+            let is_reversal = !mv.is_drop()
+                && !prev_own.is_drop()
+                && mv.from_sq() == prev_own.to_sq()
+                && mv.to_sq() == prev_own.from_sq();
+
+            let mut tactical_sharpness = 0i32;
+            if mv.is_promote() {
+                tactical_sharpness += 35;
+            }
+            if !mv.is_drop() && board.piece_at(mv.to_sq()).is_some() {
+                tactical_sharpness += 40;
+            }
+            if let Some(ek) = enemy_king_sq {
+                let df = ((mv.to_sq() / 9) as i32 - (ek / 9) as i32).abs();
+                let dr = ((mv.to_sq() % 9) as i32 - (ek % 9) as i32).abs();
+                if df <= 1 && dr <= 1 {
+                    tactical_sharpness += 45;
+                }
+            }
+
+            let is_obvious_blunder = self.detect_obvious_blunder(board, mv);
+            if board.make_move(mv) {
+                if board.in_check() {
+                    tactical_sharpness += 45;
+                }
+                board.unmake_move();
+            }
+
+            self.root_candidates.push(RootCandidate {
+                mv,
+                score: 0,
+                pv: vec![mv],
+                is_obvious_blunder,
+                is_reversal,
+                tactical_sharpness,
+            });
+        }
+    }
+
+    fn detect_obvious_blunder(&self, board: &mut Board, mv: KijuMove) -> bool {
+        let moved_val = if mv.is_drop() {
+            piece_material_cp(mv.drop_kind())
+        } else {
+            board
+                .piece_at(mv.from_sq())
+                .map(|p| piece_material_cp(p.kind))
+                .unwrap_or(100)
+        };
+        let captured_val = if !mv.is_drop() {
+            board
+                .piece_at(mv.to_sq())
+                .map(|p| piece_material_cp(p.kind))
+                .unwrap_or(0)
+        } else {
+            0
+        };
+
+        if !board.make_move(mv) {
+            return false;
+        }
+        let mut opp_moves = Vec::with_capacity(64);
+        board.generate_legal_moves(&mut opp_moves);
+        let to_sq = mv.to_sq();
+        let can_recapture_profitably = opp_moves
+            .iter()
+            .any(|om| !om.is_drop() && om.to_sq() == to_sq)
+            && (moved_val - captured_val >= 220);
+        board.unmake_move();
+        can_recapture_profitably
+    }
+
+    fn prepare_active_root_indices(&mut self) {
+        self.active_root_indices.clear();
+        let total = self.root_candidates.len();
+        if self.current_depth <= 2 || total <= 8 {
+            self.active_root_indices.extend(0..total);
+            return;
+        }
+
+        let mut sorted: Vec<usize> = (0..total).collect();
+        sorted.sort_by(|&a, &b| self.root_candidates[b].score.cmp(&self.root_candidates[a].score));
+
+        let k = self.multi_pv.max(8).min(total);
+        match self.params.play_mode {
+            PlayMode::Normal | PlayMode::HumanPractical => {
+                self.active_root_indices.extend(sorted.into_iter().take(k));
+            }
+            PlayMode::Entertain => {
+                // Keep top 2 to know true best score, plus 6 closest to TargetScore
+                let mut picked = Vec::with_capacity(k);
+                for &idx in sorted.iter().take(2) {
+                    picked.push(idx);
+                }
+                let target = self.params.target_score;
+                let mut by_target = sorted.clone();
+                by_target.sort_by_key(|&idx| (self.root_candidates[idx].score - target).abs());
+                for idx in by_target {
+                    if picked.len() >= k {
+                        break;
+                    }
+                    if !picked.contains(&idx) {
+                        picked.push(idx);
+                    }
+                }
+                self.active_root_indices = picked;
+            }
+            PlayMode::WorstMove => {
+                sorted.reverse();
+                self.active_root_indices.extend(sorted.into_iter().take(k));
+            }
+        }
+    }
+
+    fn finalize_root_iteration(&mut self, board: &Board, now_ms: u64) {
+        if self.stop_requested || self.time_mgr.should_stop_hard(now_ms, self.nodes) {
+            return;
+        }
+
+        let mut ranked: Vec<usize> = (0..self.root_candidates.len()).collect();
+        ranked.sort_by(|&a, &b| self.root_candidates[b].score.cmp(&self.root_candidates[a].score));
+
+        let true_best_idx = ranked[0];
+        let true_best_score = self.root_candidates[true_best_idx].score;
+        let second_score = if ranked.len() > 1 {
+            self.root_candidates[ranked[1]].score
+        } else {
+            true_best_score
+        };
+
+        let depth_swing = if self.completed_depth > 0 {
+            (true_best_score - self.prev_depth_score).abs()
+        } else {
+            0
+        };
+        let pv_spread = (true_best_score - second_score).abs().min(400);
+        self.uncertainty_cp = depth_swing.max(pv_spread / 2);
+
+        let chosen_idx = self.select_mode_candidate(&ranked, true_best_score);
+        let chosen = &self.root_candidates[chosen_idx];
+
+        self.pv_changed = self.completed_depth > 0 && self.prev_best_move != chosen.mv;
+        self.prev_best_move = chosen.mv;
+        self.prev_depth_score = true_best_score;
+
+        self.completed_depth = self.current_depth;
+        self.best_move = chosen.mv;
+        self.best_score = chosen.score;
+        self.best_pv = chosen.pv.clone();
+
+        // Emit MultiPV info lines
+        let emit_count = self.multi_pv.min(ranked.len());
+        let elapsed = self.time_mgr.elapsed_ms(now_ms).max(1);
+        let nps = self.nodes.saturating_mul(1000) / elapsed;
+        for rank_i in 0..emit_count {
+            let c = &self.root_candidates[ranked[rank_i]];
+            let score_str = format_usi_score(c.score);
+            let pv_str = c.pv.iter().map(|m| m.to_usi()).collect::<Vec<_>>().join(" ");
+            if self.multi_pv > 1 {
+                self.output_lines.push(format!(
+                    "info depth {} seldepth {} multipv {} score {} nodes {} nps {} time {} pv {}",
+                    self.completed_depth,
+                    self.seldepth.max(self.completed_depth as usize),
+                    rank_i + 1,
+                    score_str,
+                    self.nodes,
+                    nps,
+                    elapsed,
+                    pv_str
+                ));
+            } else {
+                self.output_lines.push(format!(
+                    "info depth {} seldepth {} score {} nodes {} nps {} time {} pv {}",
+                    self.completed_depth,
+                    self.seldepth.max(self.completed_depth as usize),
+                    score_str,
+                    self.nodes,
+                    nps,
+                    elapsed,
+                    pv_str
+                ));
+            }
+        }
+
+        let bd = evaluate_breakdown(board, &self.params, self.handicap_baseline_black_cp);
+        let ease = (100 - (self.uncertainty_cp / 4)).clamp(0, 100);
+        self.output_lines.push(format!(
+            "info string breakdown material={} positional={} king_safety={} attack={} mobility={} connectivity={} uncertainty={} ease={}",
+            bd.material,
+            bd.positional,
+            bd.king_safety,
+            bd.attack,
+            bd.mobility,
+            bd.connectivity,
+            self.uncertainty_cp,
+            ease
+        ));
+
+        self.current_depth = self.current_depth.saturating_add(1);
+    }
+
+    fn select_mode_candidate(&self, ranked: &[usize], true_best_score: i32) -> usize {
+        match self.params.play_mode {
+            PlayMode::Normal => ranked[0],
+            PlayMode::HumanPractical => {
+                let scale_mult = if self.time_mgr.time_scale == TimeScale::Blitz
+                    || self.time_mgr.in_time_trouble
+                {
+                    135
+                } else {
+                    90
+                };
+                let tau = (self.params.fluctuation_margin * scale_mult / 100).max(15) as f64;
+                let pw = self.params.practicality_weight;
+
+                let mut adjusted: Vec<(usize, i32)> = ranked
+                    .iter()
+                    .take(8)
+                    .map(|&idx| {
+                        let c = &self.root_candidates[idx];
+                        let mut adj = c.score;
+                        if true_best_score < -80 {
+                            adj += c.tactical_sharpness * pw / 100;
+                        } else if c.is_obvious_blunder {
+                            adj -= 80 * pw / 100;
+                        }
+                        (idx, adj)
+                    })
+                    .collect();
+
+                let max_adj = adjusted.iter().map(|&(_, s)| s).max().unwrap_or(true_best_score);
+                let window = (tau as i32 * 2).max(30);
+                adjusted.retain(|&(_, s)| s >= max_adj - window);
+
+                let mut weights: Vec<f64> = Vec::with_capacity(adjusted.len());
+                let mut sum_w = 0.0f64;
+                for &(_, s) in &adjusted {
+                    let w = ((s - max_adj) as f64 / tau).exp();
+                    weights.push(w);
+                    sum_w += w;
+                }
+                if sum_w <= 0.0 {
+                    return ranked[0];
+                }
+                let r_u64 = splitmix64(self.search_seed ^ (self.completed_depth as u64));
+                let r_unit = ((r_u64 % 10_000) as f64) / 10_000.0;
+                let mut acc = 0.0f64;
+                for (i, w) in weights.iter().enumerate() {
+                    acc += w / sum_w;
+                    if r_unit <= acc {
+                        return adjusted[i].0;
+                    }
+                }
+                adjusted[0].0
+            }
+            PlayMode::Entertain => {
+                let target = self.params.target_score;
+                let margin = self.params.entertain_margin;
+
+                if true_best_score <= target + margin {
+                    if self.params.miss_mate_in_entertain && true_best_score > SCORE_MATE - 500 {
+                        if let Some(&non_mate) = ranked.iter().find(|&&idx| {
+                            let s = self.root_candidates[idx].score;
+                            s <= SCORE_MATE - 500 && s > -SCORE_MATE + 500
+                        }) {
+                            return non_mate;
+                        }
+                    }
+                    return ranked[0];
+                }
+
+                let mut best_idx = ranked[0];
+                let mut best_cost = i32::MAX;
+                for &idx in ranked {
+                    let c = &self.root_candidates[idx];
+                    if c.score <= -SCORE_MATE + 500 {
+                        continue;
+                    }
+                    if self.params.miss_mate_in_entertain && c.score > SCORE_MATE - 500 {
+                        continue;
+                    }
+                    let mut cost = (c.score - target).abs();
+                    if self.params.avoid_obvious_blunder && c.is_obvious_blunder {
+                        cost += 400;
+                    }
+                    if c.is_reversal {
+                        cost += 120;
+                    }
+                    if cost < best_cost {
+                        best_cost = cost;
+                        best_idx = idx;
+                    }
+                }
+                best_idx
+            }
+            PlayMode::WorstMove => {
+                let mut worst_idx = ranked[ranked.len() - 1];
+                let mut worst_score = i32::MAX;
+                for &idx in ranked.iter().rev() {
+                    let s = self.root_candidates[idx].score;
+                    if self.params.avoid_immediate_mate && s <= -SCORE_MATE + 4 {
+                        continue;
+                    }
+                    if s < worst_score {
+                        worst_score = s;
+                        worst_idx = idx;
+                    }
+                }
+                worst_idx
+            }
+        }
+    }
+
     fn finish_search(&mut self, board: &mut Board) {
         while board.ply() > 0 {
             board.unmake_move();
         }
         self.stack.clear();
+        let disable_resign = matches!(
+            self.params.play_mode,
+            PlayMode::Entertain | PlayMode::WorstMove
+        );
         if self.best_move.is_none() {
             self.output_lines.push("bestmove resign".to_string());
-        } else if self.best_score <= self.resign_threshold {
+        } else if !disable_resign && self.best_score <= self.resign_threshold {
             self.output_lines.push("bestmove resign".to_string());
         } else {
             self.output_lines
@@ -267,7 +693,6 @@ impl Searcher {
                 FramePhase::AfterChild => {
                     let child_score = -score;
                     if parent.child_is_reduced && child_score > parent.alpha {
-                        // Re-search at full depth with full window
                         parent.child_is_reduced = false;
                         parent.child_is_pv = true;
                         if board.make_move(parent.child_move) {
@@ -280,7 +705,6 @@ impl Searcher {
                             return;
                         }
                     } else if !parent.child_is_pv && child_score > parent.alpha && child_score < parent.beta {
-                        // PVS zero-window failed high: re-search with full window
                         parent.child_is_pv = true;
                         if board.make_move(parent.child_move) {
                             let next_depth = parent.depth - 1 + if board.in_check() { 1 } else { 0 };
@@ -307,13 +731,36 @@ impl Searcher {
                 }
                 _ => {}
             }
+        } else if self.use_root_candidates() {
+            // Completed one root candidate at ply 1
+            if self.root_cursor < self.active_root_indices.len() {
+                let cand_idx = self.active_root_indices[self.root_cursor];
+                let mv = self.root_candidates[cand_idx].mv;
+                self.root_candidates[cand_idx].score = -score;
+                let mut full_pv = Vec::with_capacity(1 + child_pv.len());
+                full_pv.push(mv);
+                full_pv.extend_from_slice(&child_pv);
+                self.root_candidates[cand_idx].pv = full_pv;
+                self.root_cursor += 1;
+            }
         } else {
-            // Root iteration completed
+            // Single-PV root iteration completed
             if !self.stop_requested && !self.time_mgr.should_stop_hard(now_ms, self.nodes) {
+                self.pv_changed = self.completed_depth > 0
+                    && !child_pv.is_empty()
+                    && self.prev_best_move != child_pv[0];
+                self.uncertainty_cp = if self.completed_depth > 0 {
+                    (score - self.prev_depth_score).abs()
+                } else {
+                    0
+                };
+                self.prev_depth_score = score;
+
                 self.completed_depth = self.current_depth;
                 self.best_score = score;
                 if !child_pv.is_empty() {
                     self.best_move = child_pv[0];
+                    self.prev_best_move = child_pv[0];
                     self.best_pv = child_pv;
                 }
                 self.emit_info(board, now_ms);
@@ -325,15 +772,7 @@ impl Searcher {
     fn emit_info(&mut self, board: &Board, now_ms: u64) {
         let elapsed = self.time_mgr.elapsed_ms(now_ms).max(1);
         let nps = self.nodes.saturating_mul(1000) / elapsed;
-        let score_str = if self.best_score > SCORE_MATE - 500 {
-            let ply = (SCORE_MATE - self.best_score).max(1);
-            format!("mate {}", ply)
-        } else if self.best_score < -SCORE_MATE + 500 {
-            let ply = (SCORE_MATE + self.best_score).max(1);
-            format!("mate -{}", ply)
-        } else {
-            format!("cp {}", self.best_score)
-        };
+        let score_str = format_usi_score(self.best_score);
         let pv_str = self
             .best_pv
             .iter()
@@ -351,14 +790,17 @@ impl Searcher {
             pv_str
         ));
         let bd = evaluate_breakdown(board, &self.params, self.handicap_baseline_black_cp);
+        let ease = (100 - (self.uncertainty_cp / 4)).clamp(0, 100);
         self.output_lines.push(format!(
-            "info string breakdown material={} positional={} king_safety={} attack={} mobility={} connectivity={}",
+            "info string breakdown material={} positional={} king_safety={} attack={} mobility={} connectivity={} uncertainty={} ease={}",
             bd.material,
             bd.positional,
             bd.king_safety,
             bd.attack,
             bd.mobility,
-            bd.connectivity
+            bd.connectivity,
+            self.uncertainty_cp,
+            ease
         ));
     }
 
@@ -479,7 +921,6 @@ impl Searcher {
                     let beta = frame.beta;
                     let pv = frame.pv.clone();
 
-                    // Update killer/history on beta cutoff
                     if best_score >= beta && !best_move.is_none() {
                         if !best_move.is_drop() && board.piece_at(best_move.to_sq()).is_none() {
                             if ply < MAX_PLY && self.killers[ply][0] != best_move {
@@ -559,7 +1000,10 @@ impl Searcher {
                     .piece_at(mv.from_sq())
                     .map(|p| piece_material_cp(p.kind))
                     .unwrap_or(100);
-                return 500_000 + piece_material_cp(victim.kind) * 10 - attacker_val;
+                return 500_000
+                    + piece_material_cp(victim.kind) * 10
+                    - attacker_val
+                    + if mv.is_promote() { 250 } else { 0 };
             }
         }
         if ply < MAX_PLY {
@@ -588,13 +1032,9 @@ impl Searcher {
         if noise_cp <= 0 {
             return base;
         }
-        let mut z = board.zobrist() ^ self.search_seed;
-        z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z = z ^ (z >> 31);
+        let r_u64 = splitmix64(board.zobrist() ^ self.search_seed);
         let span = (noise_cp as u64) * 2 + 1;
-        let offset = (z % span) as i32 - noise_cp;
+        let offset = (r_u64 % span) as i32 - noise_cp;
         base + offset
     }
 
@@ -657,4 +1097,25 @@ impl Searcher {
         }
         alpha
     }
+}
+
+fn format_usi_score(score: i32) -> String {
+    if score > SCORE_MATE - 500 {
+        let ply = (SCORE_MATE - score).max(1);
+        format!("mate {}", ply)
+    } else if score < -SCORE_MATE + 500 {
+        let ply = (SCORE_MATE + score).max(1);
+        format!("mate -{}", ply)
+    } else {
+        format!("cp {}", score)
+    }
+}
+
+#[inline]
+fn splitmix64(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = x;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
 }

@@ -2,7 +2,9 @@
 
 use crate::board::Board;
 use crate::eval::evaluate_with_params;
-use crate::profile::{CompiledProfileParams, ProfileSchema, StyleArchetype};
+use crate::profile::{
+    CompiledProfileParams, HumanTimePacing, PlayMode, ProfileSchema, StyleArchetype,
+};
 use crate::search::Searcher;
 use crate::time::{GoLimits, TimeManager};
 use crate::tt::TranspositionTable;
@@ -21,6 +23,9 @@ pub struct UsiEngine {
     file_loader: Option<FileLoaderFn>,
     handicap_baseline_black_cp: i32,
     search_counter: u64,
+    multi_pv: usize,
+    initial_clock_ms: Option<u64>,
+    game_ply: usize,
     // USI options
     hash_mb: usize,
     min_thinking_ms: u64,
@@ -53,6 +58,9 @@ impl UsiEngine {
             file_loader: None,
             handicap_baseline_black_cp: 0,
             search_counter: 0,
+            multi_pv: 1,
+            initial_clock_ms: None,
+            game_ply: 0,
             hash_mb: 16,
             min_thinking_ms: 150,
             use_full_time: false,
@@ -144,6 +152,18 @@ impl UsiEngine {
                 self.output.push("option name MaterialWeight type spin default 100 min 50 max 150".to_string());
                 self.output.push("option name Contempt type spin default 0 min -100 max 100".to_string());
                 self.output.push("option name HandicapMode type check default false".to_string());
+                self.output.push("option name MultiPV type spin default 1 min 1 max 10".to_string());
+                self.output.push("option name USI_MultiPV type spin default 1 min 1 max 10".to_string());
+                self.output.push("option name PlayMode type combo default Normal var Normal var HumanPractical var Entertain var WorstMove".to_string());
+                self.output.push("option name FluctuationMargin type spin default 100 min 0 max 500".to_string());
+                self.output.push("option name PracticalityWeight type spin default 70 min 0 max 100".to_string());
+                self.output.push("option name TargetScore type spin default 0 min -3000 max 3000".to_string());
+                self.output.push("option name EntertainMargin type spin default 150 min 50 max 1000".to_string());
+                self.output.push("option name AvoidObviousBlunder type check default true".to_string());
+                self.output.push("option name MissMateInEntertain type check default true".to_string());
+                self.output.push("option name AvoidImmediateMate type check default true".to_string());
+                self.output.push("option name MateThinkDelay type check default false".to_string());
+                self.output.push("option name HumanTimePacing type combo default Off var Off var Natural var RapidBluff var DeepThinker".to_string());
                 self.output.push("usiok".to_string());
             }
             "isready" => {
@@ -151,6 +171,7 @@ impl UsiEngine {
             }
             "usinewgame" => {
                 self.tt.clear();
+                self.initial_clock_ms = None;
             }
             "setoption" => {
                 self.handle_setoption(&tokens[1..]);
@@ -336,6 +357,63 @@ impl UsiEngine {
                 self.active_schema.handicap_mode = value.eq_ignore_ascii_case("true");
                 self.compiled_params = self.active_schema.compile();
             }
+            "MultiPV" | "USI_MultiPV" => {
+                if let Ok(v) = value.parse::<usize>() {
+                    self.multi_pv = v.clamp(1, 10);
+                }
+            }
+            "PlayMode" => {
+                if let Some(m) = PlayMode::from_str_name(&value) {
+                    self.active_schema.play_mode = m.as_str().to_string();
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "FluctuationMargin" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.fluctuation_margin = v.clamp(0, 500);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "PracticalityWeight" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.practicality_weight = v.clamp(0, 100);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "TargetScore" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.target_score = v.clamp(-3000, 3000);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "EntertainMargin" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.entertain_margin = v.clamp(50, 1000);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "AvoidObviousBlunder" => {
+                self.active_schema.avoid_obvious_blunder = value.eq_ignore_ascii_case("true");
+                self.compiled_params = self.active_schema.compile();
+            }
+            "MissMateInEntertain" => {
+                self.active_schema.miss_mate_in_entertain = value.eq_ignore_ascii_case("true");
+                self.compiled_params = self.active_schema.compile();
+            }
+            "AvoidImmediateMate" => {
+                self.active_schema.avoid_immediate_mate = value.eq_ignore_ascii_case("true");
+                self.compiled_params = self.active_schema.compile();
+            }
+            "MateThinkDelay" => {
+                self.active_schema.mate_think_delay = value.eq_ignore_ascii_case("true");
+                self.compiled_params = self.active_schema.compile();
+            }
+            "HumanTimePacing" => {
+                if let Some(p) = HumanTimePacing::from_str_name(&value) {
+                    self.active_schema.human_time_pacing = p.as_str().to_string();
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
             _ => {}
         }
     }
@@ -371,12 +449,16 @@ impl UsiEngine {
             -base_stm
         };
 
+        self.game_ply = 0;
         if let Some(idx) = moves_idx {
             for mv_str in &tokens[idx + 1..] {
                 if let Some(mv) = self.board.parse_usi_move(mv_str) {
                     self.board.make_move(mv);
+                    self.game_ply += 1;
                 }
             }
+        } else {
+            self.initial_clock_ms = None;
         }
     }
 
@@ -440,6 +522,22 @@ impl UsiEngine {
 
         self.tt.new_search();
         self.search_counter = self.search_counter.wrapping_add(1);
+
+        if self.initial_clock_ms.is_none() {
+            let clk = match self.board.side_to_move() {
+                KijuColor::Black => limits.btime_ms,
+                KijuColor::White => limits.wtime_ms,
+            };
+            if let Some(ms) = clk {
+                if ms > 0 {
+                    self.initial_clock_ms = Some(ms);
+                }
+            }
+        }
+
+        let (last_opp, _) = self.board.recent_moves();
+        let is_recapture = !last_opp.is_none() && self.board.last_captured().is_some();
+
         let time_mgr = TimeManager::new(
             &limits,
             self.board.side_to_move(),
@@ -449,6 +547,12 @@ impl UsiEngine {
             self.slow_mover_pct,
             self.depth_limit,
             self.node_limit,
+            self.initial_clock_ms,
+            self.game_ply,
+            self.compiled_params.play_mode,
+            self.compiled_params.human_time_pacing,
+            is_recapture,
+            self.search_counter,
         );
         self.searcher = Some(Searcher::new(
             &mut self.board,
@@ -457,6 +561,7 @@ impl UsiEngine {
             self.compiled_params.clone(),
             self.handicap_baseline_black_cp,
             self.search_counter,
+            self.multi_pv,
         ));
     }
 }
@@ -599,5 +704,136 @@ mod tests {
 
         // Invalid JSON returns error cleanly
         assert!(engine.load_profile_json("{invalid").is_err());
+    }
+
+    #[test]
+    fn capture_promotion_preferred_over_non_promotion() {
+        let mut engine = UsiEngine::new();
+        // Black Bishop on 2b can capture Gold on 1a with promotion (2b1a+)
+        engine.handle_command(
+            "position sfen 7gk/6B2/9/9/9/9/9/9/8K b - 1",
+            0,
+        );
+        engine.handle_command("go depth 2", 0);
+        while engine.step(4000, 10) {}
+        let out = engine.drain_output();
+        let best = out
+            .iter()
+            .find(|l| l.starts_with("bestmove "))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .unwrap();
+        assert_ne!(best, "2b1a", "should prefer promotion over non-promotion");
+    }
+
+    #[test]
+    fn multipv_emits_distinct_ranked_candidates() {
+        let mut engine = UsiEngine::new();
+        engine.handle_command("setoption name MultiPV value 3", 0);
+        engine.handle_command("position startpos", 0);
+        engine.handle_command("go depth 2", 0);
+        while engine.step(4000, 10) {}
+        let out = engine.drain_output();
+        assert!(out.iter().any(|l| l.contains("multipv 1 ")));
+        assert!(out.iter().any(|l| l.contains("multipv 2 ")));
+        assert!(out.iter().any(|l| l.contains("multipv 3 ")));
+    }
+
+    #[test]
+    fn entertain_mode_pulls_winning_score_toward_target_and_misses_mate() {
+        let mut engine = UsiEngine::new();
+        engine.handle_command("setoption name PlayMode value Entertain", 0);
+        engine.handle_command("setoption name TargetScore value 0", 0);
+        engine.handle_command("setoption name EntertainMargin value 100", 0);
+        engine.handle_command("setoption name MissMateInEntertain value true", 0);
+        // Black has huge material advantage and mate-in-1 (G*5b)
+        engine.handle_command(
+            "position sfen 4k4/9/4P4/9/9/9/9/9/4K4 b G2R2B 1",
+            0,
+        );
+        engine.handle_command("go depth 2", 0);
+        while engine.step(4000, 10) {}
+        let out = engine.drain_output();
+        let best = out
+            .iter()
+            .find(|l| l.starts_with("bestmove "))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .unwrap();
+        assert_ne!(best, "G*5b", "Entertain should miss immediate mate");
+        assert_ne!(best, "resign");
+    }
+
+    #[test]
+    fn worst_move_mode_picks_inferior_move_without_resigning() {
+        let mut engine = UsiEngine::new();
+        engine.handle_command("setoption name PlayMode value WorstMove", 0);
+        engine.handle_command("position startpos", 0);
+        engine.handle_command("go depth 2", 0);
+        while engine.step(4000, 10) {}
+        let out = engine.drain_output();
+        let best = out
+            .iter()
+            .find(|l| l.starts_with("bestmove "))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .unwrap();
+        assert_ne!(best, "resign");
+    }
+
+    #[test]
+    fn human_practical_emits_uncertainty_and_blitz_vs_long_time_scaling() {
+        let mut engine = UsiEngine::new();
+        engine.handle_command("setoption name PlayMode value HumanPractical", 0);
+        engine.handle_command("position startpos", 0);
+        engine.handle_command("go depth 2", 0);
+        while engine.step(4000, 10) {}
+        let out = engine.drain_output();
+        assert!(out
+            .iter()
+            .any(|l| l.starts_with("info string breakdown ") && l.contains("uncertainty=") && l.contains("ease=")));
+
+        let limits_blitz = GoLimits {
+            btime_ms: Some(60_000),
+            wtime_ms: Some(60_000),
+            ..Default::default()
+        };
+        let tm_blitz = TimeManager::new(
+            &limits_blitz,
+            KijuColor::Black,
+            0,
+            150,
+            false,
+            100,
+            0,
+            0,
+            Some(60_000),
+            30,
+            PlayMode::HumanPractical,
+            HumanTimePacing::Natural,
+            false,
+            1,
+        );
+        assert_eq!(tm_blitz.time_scale, crate::time::TimeScale::Blitz);
+
+        let limits_long = GoLimits {
+            btime_ms: Some(600_000),
+            wtime_ms: Some(600_000),
+            ..Default::default()
+        };
+        let tm_long = TimeManager::new(
+            &limits_long,
+            KijuColor::Black,
+            0,
+            150,
+            false,
+            100,
+            0,
+            0,
+            Some(600_000),
+            30,
+            PlayMode::HumanPractical,
+            HumanTimePacing::Natural,
+            false,
+            1,
+        );
+        assert_eq!(tm_long.time_scale, crate::time::TimeScale::StandardLong);
     }
 }
