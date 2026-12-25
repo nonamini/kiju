@@ -1,0 +1,11 @@
+{
+  "id": "gokigen_nakabisha",
+  "name": "GokigenNakabisha",
+  "author": "Kiju Project",
+  "description": "Aggressive central-rook (5th file) attacking style",
+  "furibisha_bias": 90,
+  "aggressiveness": 75,
+  "mobility_weight": 130,
+  "material_weight": 90,
+  "rook_file_bonus": [-10, -10, 0, 15, 65, 25, 10, 0, -15]
+}

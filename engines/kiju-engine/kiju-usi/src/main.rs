@@ -2,9 +2,34 @@
 
 use kiju_core::UsiEngine;
 use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
+
+fn scan_profiles_dir(engine: &mut UsiEngine) {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            dirs.push(parent.join("profiles"));
+        }
+    }
+    dirs.push(PathBuf::from("profiles"));
+
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) == Some("json") {
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    let _ = engine.register_external_profile(&content);
+                }
+            }
+        }
+    }
+}
 
 fn main() {
     let start_time = Instant::now();
@@ -32,6 +57,8 @@ fn main() {
     });
 
     let mut engine = UsiEngine::new();
+    engine.set_file_loader(|path| std::fs::read_to_string(path).map_err(|e| e.to_string()));
+    scan_profiles_dir(&mut engine);
     let mut stdout = io::stdout().lock();
 
     loop {

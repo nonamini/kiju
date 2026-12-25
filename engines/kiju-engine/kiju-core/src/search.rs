@@ -3,7 +3,8 @@
 //! cleanly every `max_nodes` without losing search state.
 
 use crate::board::{piece_material_cp, Board};
-use crate::eval::evaluate;
+use crate::eval::{evaluate_breakdown, evaluate_with_params};
+use crate::profile::CompiledProfileParams;
 use crate::time::TimeManager;
 use crate::tt::{Bound, TranspositionTable, SCORE_INF, SCORE_MATE};
 use crate::types::{KijuMove, RepetitionStatus};
@@ -54,14 +55,36 @@ pub struct Searcher {
     killers: [[KijuMove; 2]; MAX_PLY],
     history: [[i32; 81]; 14],
     resign_threshold: i32,
+    params: CompiledProfileParams,
+    handicap_baseline_black_cp: i32,
+    search_seed: u64,
     finished: bool,
     stop_requested: bool,
     pub output_lines: Vec<String>,
 }
 
 impl Searcher {
-    pub fn new(board: &mut Board, time_mgr: TimeManager, resign_threshold: i32) -> Self {
+    pub fn new(
+        board: &mut Board,
+        mut time_mgr: TimeManager,
+        resign_threshold: i32,
+        params: CompiledProfileParams,
+        handicap_baseline_black_cp: i32,
+        search_seed: u64,
+    ) -> Self {
         board.reset_root_ply();
+        if params.skill_level < 20 {
+            let skill_cap = match params.skill_level {
+                0..=2 => 1,
+                3..=5 => 2,
+                6..=9 => 3,
+                10..=13 => 4,
+                14..=16 => 5,
+                17..=18 => 6,
+                _ => 8,
+            };
+            time_mgr.max_depth = time_mgr.max_depth.min(skill_cap);
+        }
         Self {
             stack: Vec::with_capacity(MAX_PLY),
             current_depth: 1,
@@ -75,6 +98,9 @@ impl Searcher {
             killers: [[KijuMove::NONE; 2]; MAX_PLY],
             history: [[0; 81]; 14],
             resign_threshold,
+            params,
+            handicap_baseline_black_cp,
+            search_seed,
             finished: false,
             stop_requested: false,
             output_lines: Vec::new(),
@@ -290,13 +316,13 @@ impl Searcher {
                     self.best_move = child_pv[0];
                     self.best_pv = child_pv;
                 }
-                self.emit_info(now_ms);
+                self.emit_info(board, now_ms);
                 self.current_depth = self.current_depth.saturating_add(1);
             }
         }
     }
 
-    fn emit_info(&mut self, now_ms: u64) {
+    fn emit_info(&mut self, board: &Board, now_ms: u64) {
         let elapsed = self.time_mgr.elapsed_ms(now_ms).max(1);
         let nps = self.nodes.saturating_mul(1000) / elapsed;
         let score_str = if self.best_score > SCORE_MATE - 500 {
@@ -324,6 +350,16 @@ impl Searcher {
             elapsed,
             pv_str
         ));
+        let bd = evaluate_breakdown(board, &self.params, self.handicap_baseline_black_cp);
+        self.output_lines.push(format!(
+            "info string breakdown material={} positional={} king_safety={} attack={} mobility={} connectivity={}",
+            bd.material,
+            bd.positional,
+            bd.king_safety,
+            bd.attack,
+            bd.mobility,
+            bd.connectivity
+        ));
     }
 
     fn step_frame(&mut self, board: &mut Board, tt: &mut TranspositionTable, now_ms: u64) {
@@ -347,7 +383,12 @@ impl Searcher {
                 if ply > 0 {
                     match board.check_repetition() {
                         RepetitionStatus::Draw => {
-                            self.return_from_frame(board, 0, Vec::new(), now_ms);
+                            let draw_score = if ply % 2 == 0 {
+                                -self.params.contempt_cp
+                            } else {
+                                self.params.contempt_cp
+                            };
+                            self.return_from_frame(board, draw_score, Vec::new(), now_ms);
                             return;
                         }
                         RepetitionStatus::PerpetualCheckWin => {
@@ -390,7 +431,7 @@ impl Searcher {
 
                 // Null move pruning
                 if allow_null && !pv_node && !in_check && depth >= 3 {
-                    let static_eval = evaluate(board);
+                    let static_eval = self.eval_leaf(board);
                     if static_eval >= beta {
                         board.make_null_move();
                         self.stack[top_idx].phase = FramePhase::NullMoveWait;
@@ -540,9 +581,26 @@ impl Searcher {
         0
     }
 
+    fn eval_leaf(&self, board: &Board) -> i32 {
+        let base = evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
+        let noise_cp =
+            self.params.eval_noise + ((20 - self.params.skill_level as i32) * 18);
+        if noise_cp <= 0 {
+            return base;
+        }
+        let mut z = board.zobrist() ^ self.search_seed;
+        z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z = z ^ (z >> 31);
+        let span = (noise_cp as u64) * 2 + 1;
+        let offset = (z % span) as i32 - noise_cp;
+        base + offset
+    }
+
     fn qsearch(&mut self, board: &mut Board, mut alpha: i32, beta: i32, qply: usize) -> i32 {
         self.nodes += 1;
-        let stand_pat = evaluate(board);
+        let stand_pat = self.eval_leaf(board);
         if qply >= MAX_QSEARCH_PLY {
             return stand_pat;
         }

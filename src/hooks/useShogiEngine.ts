@@ -44,6 +44,7 @@ export interface UseShogiEngineReturn {
   init: () => Promise<void>;
   switchEngine: (engineId: EngineId) => Promise<void>;
   setOption: (name: string, value: string | number | boolean) => void;
+  loadProfileJson: (profileJson: string) => void;
   searchPosition: (
     sfen?: string,
     moves?: string[],
@@ -251,6 +252,10 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     bridgeRef.current.setOption(name, value);
   }, []);
 
+  const loadProfileJson = useCallback((profileJson: string) => {
+    bridgeRef.current.loadProfileJson(profileJson);
+  }, []);
+
   const activeEngineProfile =
     getEngineProfile(activeEngineId) ??
     availableEngines[0] ??
@@ -272,6 +277,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     init,
     switchEngine,
     setOption,
+    loadProfileJson,
     searchPosition,
     stop,
     error,

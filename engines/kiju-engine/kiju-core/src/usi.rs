@@ -1,15 +1,26 @@
 //! Stateful USI protocol handler for KijuEngine (DennoKiju-Type0).
 
 use crate::board::Board;
+use crate::eval::evaluate_with_params;
+use crate::profile::{CompiledProfileParams, ProfileSchema, StyleArchetype};
 use crate::search::Searcher;
 use crate::time::{GoLimits, TimeManager};
 use crate::tt::TranspositionTable;
+use crate::types::KijuColor;
+
+pub type FileLoaderFn = Box<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
 
 pub struct UsiEngine {
     board: Board,
     tt: TranspositionTable,
     searcher: Option<Searcher>,
     output: Vec<String>,
+    active_schema: ProfileSchema,
+    compiled_params: CompiledProfileParams,
+    external_profiles: Vec<(String, ProfileSchema)>,
+    file_loader: Option<FileLoaderFn>,
+    handicap_baseline_black_cp: i32,
+    search_counter: u64,
     // USI options
     hash_mb: usize,
     min_thinking_ms: u64,
@@ -29,11 +40,19 @@ impl Default for UsiEngine {
 
 impl UsiEngine {
     pub fn new() -> Self {
+        let active_schema = ProfileSchema::for_archetype(StyleArchetype::ModernAI);
+        let compiled_params = active_schema.compile();
         Self {
             board: Board::startpos(),
             tt: TranspositionTable::new(16),
             searcher: None,
             output: Vec::new(),
+            active_schema,
+            compiled_params,
+            external_profiles: Vec::new(),
+            file_loader: None,
+            handicap_baseline_black_cp: 0,
+            search_counter: 0,
             hash_mb: 16,
             min_thinking_ms: 150,
             use_full_time: false,
@@ -43,6 +62,36 @@ impl UsiEngine {
             resign_threshold: -3000,
             should_quit: false,
         }
+    }
+
+    pub fn set_file_loader<F>(&mut self, loader: F)
+    where
+        F: Fn(&str) -> Result<String, String> + Send + Sync + 'static,
+    {
+        self.file_loader = Some(Box::new(loader));
+    }
+
+    pub fn register_external_profile(&mut self, json_str: &str) -> Result<String, String> {
+        let schema = ProfileSchema::from_json_str(json_str)?;
+        let name = if schema.name.trim().is_empty() {
+            schema.id.clone()
+        } else {
+            schema.name.clone()
+        };
+        if let Some(existing) = self.external_profiles.iter_mut().find(|(n, _)| n == &name) {
+            existing.1 = schema;
+        } else {
+            self.external_profiles.push((name.clone(), schema));
+        }
+        Ok(name)
+    }
+
+    pub fn load_profile_json(&mut self, json_str: &str) -> Result<String, String> {
+        let schema = ProfileSchema::from_json_str(json_str)?;
+        let name = schema.name.clone();
+        self.active_schema = schema;
+        self.compiled_params = self.active_schema.compile();
+        Ok(name)
     }
 
     pub fn drain_output(&mut self) -> Vec<String> {
@@ -71,6 +120,30 @@ impl UsiEngine {
                 self.output.push("option name DepthLimit type spin default 0 min 0 max 30".to_string());
                 self.output.push("option name NodeLimit type spin default 0 min 0 max 10000000".to_string());
                 self.output.push("option name ResignThreshold type spin default -3000 min -10000 max 0".to_string());
+                let mut style_vars = vec![
+                    "var ModernAI".to_string(),
+                    "var ProOrthodox".to_string(),
+                    "var LadiesAttack".to_string(),
+                    "var AmateurTop".to_string(),
+                    "var Custom".to_string(),
+                ];
+                for (name, _) in &self.external_profiles {
+                    style_vars.push(format!("var {}", name));
+                }
+                self.output.push(format!(
+                    "option name StyleArchetype type combo default ModernAI {}",
+                    style_vars.join(" ")
+                ));
+                self.output.push("option name ProfileFile type string default ".to_string());
+                self.output.push("option name SkillLevel type spin default 20 min 0 max 20".to_string());
+                self.output.push("option name EvalNoise type spin default 0 min 0 max 500".to_string());
+                self.output.push("option name Aggressiveness type spin default 0 min -100 max 100".to_string());
+                self.output.push("option name KingSafetyWeight type spin default 100 min 0 max 200".to_string());
+                self.output.push("option name EdgeAttackBias type spin default 0 min 0 max 100".to_string());
+                self.output.push("option name FuribishaBias type spin default 0 min -100 max 100".to_string());
+                self.output.push("option name MaterialWeight type spin default 100 min 50 max 150".to_string());
+                self.output.push("option name Contempt type spin default 0 min -100 max 100".to_string());
+                self.output.push("option name HandicapMode type check default false".to_string());
                 self.output.push("usiok".to_string());
             }
             "isready" => {
@@ -183,6 +256,86 @@ impl UsiEngine {
                     self.resign_threshold = r.clamp(-10000, 0);
                 }
             }
+            "StyleArchetype" => {
+                if let Some(arch) = StyleArchetype::from_str_name(&value) {
+                    if arch != StyleArchetype::Custom {
+                        self.active_schema = ProfileSchema::for_archetype(arch);
+                        self.compiled_params = self.active_schema.compile();
+                    }
+                } else if let Some((_, ext)) = self.external_profiles.iter().find(|(n, _)| n == &value) {
+                    self.active_schema = ext.clone();
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "ProfileFile" => {
+                let path = value.trim();
+                if !path.is_empty() {
+                    if let Some(loader) = &self.file_loader {
+                        match loader(path) {
+                            Ok(content) => {
+                                if let Err(err) = self.load_profile_json(&content) {
+                                    self.output.push(format!("info string {}", err));
+                                }
+                            }
+                            Err(err) => {
+                                self.output.push(format!("info string failed to read ProfileFile: {}", err));
+                            }
+                        }
+                    }
+                }
+            }
+            "SkillLevel" => {
+                if let Ok(v) = value.parse::<u8>() {
+                    self.active_schema.skill_level = v.min(20);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "EvalNoise" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.eval_noise = v.clamp(0, 500);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "Aggressiveness" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.aggressiveness = v.clamp(-100, 100);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "KingSafetyWeight" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.king_safety_weight = v.clamp(0, 200);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "EdgeAttackBias" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.edge_attack_bias = v.clamp(0, 100);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "FuribishaBias" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.furibisha_bias = v.clamp(-100, 100);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "MaterialWeight" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.material_weight = v.clamp(50, 150);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "Contempt" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.contempt = v.clamp(-100, 100);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "HandicapMode" => {
+                self.active_schema.handicap_mode = value.eq_ignore_ascii_case("true");
+                self.compiled_params = self.active_schema.compile();
+            }
             _ => {}
         }
     }
@@ -209,6 +362,14 @@ impl UsiEngine {
                 return;
             }
         }
+
+        // Capture initial position baseline for HandicapMode
+        let base_stm = evaluate_with_params(&self.board, &self.compiled_params, 0);
+        self.handicap_baseline_black_cp = if self.board.side_to_move() == KijuColor::Black {
+            base_stm
+        } else {
+            -base_stm
+        };
 
         if let Some(idx) = moves_idx {
             for mv_str in &tokens[idx + 1..] {
@@ -278,6 +439,7 @@ impl UsiEngine {
         }
 
         self.tt.new_search();
+        self.search_counter = self.search_counter.wrapping_add(1);
         let time_mgr = TimeManager::new(
             &limits,
             self.board.side_to_move(),
@@ -292,6 +454,9 @@ impl UsiEngine {
             &mut self.board,
             time_mgr,
             self.resign_threshold,
+            self.compiled_params.clone(),
+            self.handicap_baseline_black_cp,
+            self.search_counter,
         ));
     }
 }
@@ -374,5 +539,65 @@ mod tests {
             moves.push(mv.to_string());
         }
         assert_eq!(moves.len(), 16);
+    }
+
+    #[test]
+    fn opening_sanity_prefers_bishop_or_rook_pawn_push() {
+        let mut engine = UsiEngine::new();
+        engine.handle_command("position startpos", 0);
+        engine.handle_command("go depth 3", 0);
+        while engine.step(4000, 10) {}
+        let out = engine.drain_output();
+        let best = out
+            .iter()
+            .find(|l| l.starts_with("bestmove "))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .unwrap();
+        assert!(
+            best == "7g7f" || best == "2g2f",
+            "expected authentic opening pawn push (7g7f or 2g2f), got {}",
+            best
+        );
+        assert!(out.iter().any(|l| l.starts_with("info string breakdown ")));
+    }
+
+    #[test]
+    fn ladies_attack_scores_rook_swing_higher_than_modern_ai() {
+        let mut board = Board::startpos();
+        let mv1 = board.parse_usi_move("7g7f").unwrap();
+        board.make_move(mv1);
+        let mv2 = board.parse_usi_move("3c3d").unwrap();
+        board.make_move(mv2);
+        let swing = board.parse_usi_move("2h5h").unwrap();
+        board.make_move(swing);
+
+        let modern = ProfileSchema::for_archetype(StyleArchetype::ModernAI).compile();
+        let ladies = ProfileSchema::for_archetype(StyleArchetype::LadiesAttack).compile();
+
+        // Board is White to move after Black's 2h5h, so negate to get Black's perspective
+        let black_score_modern = -evaluate_with_params(&board, &modern, 0);
+        let black_score_ladies = -evaluate_with_params(&board, &ladies, 0);
+        assert!(
+            black_score_ladies > black_score_modern + 30,
+            "LadiesAttack ({}) should value 2h5h higher than ModernAI ({})",
+            black_score_ladies,
+            black_score_modern
+        );
+    }
+
+    #[test]
+    fn partial_profile_json_and_setoption_override_layering() {
+        let mut engine = UsiEngine::new();
+        let res = engine.load_profile_json(r#"{"name":"TestEdge","edge_attack_bias":90,"skill_level":5}"#);
+        assert_eq!(res.unwrap(), "TestEdge");
+        assert_eq!(engine.active_schema.edge_attack_bias, 90);
+        assert_eq!(engine.active_schema.skill_level, 5);
+
+        // USI setoption overrides loaded profile
+        engine.handle_command("setoption name SkillLevel value 12", 0);
+        assert_eq!(engine.active_schema.skill_level, 12);
+
+        // Invalid JSON returns error cleanly
+        assert!(engine.load_profile_json("{invalid").is_err());
     }
 }

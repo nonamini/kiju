@@ -75,8 +75,8 @@ export const BUILTIN_DENNO_KIJU_PROFILE: EngineProfile = {
   isDefault: false,
   isBuiltin: true,
   transportType: 'builtin-wasm',
-  sizeBytes: 148839,
-  sizeFormatted: '145 KB',
+  sizeBytes: 265386,
+  sizeFormatted: '259 KB',
 };
 
 /**
