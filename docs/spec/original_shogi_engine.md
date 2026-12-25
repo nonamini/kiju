@@ -38,30 +38,40 @@ engines/kiju-engine/ (Rust Workspace)
 - **メモリ制御 (`USI_Hash`)**:
   - PC ブラウザ / ネイティブ: 64MB 〜 256MB
   - スマホブラウザ: 16MB 〜 32MB へ自動スケーリングし、メモリ不足によるタブクラッシュを防ぐ。
-- **シングルスレッド前提の軽快な探索**:
-  - SharedArrayBuffer 非依存のシングルスレッド Wasm でも十分な探索速度が出るよう、Bitboard と軽量な評価計算を採用する。
+- **シングルスレッド協調型探索 (`step_search`)**:
+  - Firebase Google ログインの制約（`Cross-Origin-Opener-Policy: same-origin` を設定できない）により `SharedArrayBuffer` ベースのマルチスレッド Wasm は使用しない。
+  - シングルスレッドの Web Worker 上でも `stop` や局面切り替えにミリ秒単位で即応できるよう、`kiju-core` の探索器は **一定ノード数（例：2,000〜5,000ノード）ごとに制御を返すステップ実行（ステートマシン）** に対応する。
 
 ### 2.3 `joseki-tree` との統合パス
-- 既存の統合エンジンブリッジ（`src/engine/shogiEngineBridge.ts`）およびエンジンレジストリ（`src/engine/engineConfig.ts`）に `KijuEngine` を登録する。
-- Wasm 版は `builtin-wasm`（または専用の `kiju-wasm` トランスポート）、ネイティブ版は `local-exe` として既存UIからシームレスに切り替え可能とする。
+- 既存の統合エンジンブリッジ（`src/engine/shogiEngineBridge.ts`）およびエンジンレジストリ（`src/engine/engineConfig.ts`）に `DennoKiju-Type0`（`電脳棋樹・零式`）を登録する。
+- **専用 Worker 分離 (`kijuBridgeWorker`)**: 既存の `stockfishBridgeWorker.js` に同居させず、同じ `EngineCommand` / `EngineMessage` を喋る専用 Worker を分離し、スマホブラウザでの Wasm 二重メモリ確保を防ぐ。
+- **USI `go` 時間パラメータ連携**: Phase 1 統合時に `src/engine/engineProtocolParser.ts` の `formatGoCommand` を拡張し、`btime` / `wtime` / `binc` / `winc` のみを指定した場合でも `depth 8` へフォールバックせず時間制御をそのままエンジンへ渡せるようにする。
+- ネイティブ版は `local-exe` として既存UIからシームレスに切り替え可能とする。
 
 ---
 
 ## 3. コアエンジン仕様
 
-### 3.1 盤面・ルール・駒落ち対応
-- **Bitboard ベースの高速盤面表現** と完全な合法手生成（打ち歩詰め・二歩・王手放置・連続王手の千日手等の反則回避を含む）。
+### 3.1 盤面・ルール・終局判定・駒落ち対応
+- **Bitboard ベースの高速盤面表現** と完全な合法手生成（打ち歩詰め・二歩・王手放置等の反則回避を含む）。
+- **終局・反則ルール完全対応（外部GUI対局必須要件）**:
+  - **千日手 ＆ 連続王手の千日手**: 同一局面4回を検知し、王手をかけ続けている側の反則負けとなる手順を探索内で回避する。
+  - **投了 (`bestmove resign`)**: `ResignThreshold`（既定 `-3000cp`）を下回った場合に投了する（※`PlayMode` が `Entertain` / `WorstMove` の場合は自動投了を無効化）。
+  - **入玉宣言 (`bestmove win`)**: 27点法/28点法による入玉宣言勝ち判定に対応する。
 - **任意 SFEN ＆ 駒落ち完全対応**:
   - 平手だけでなく、香落ち・角落ち・飛車落ち・飛香落ち・二枚落ち・四枚落ち・六枚落ち・八枚落ちなど、任意の駒落ち SFEN および先手・上手どちらの手番スタートにも完全対応する。
 
 #### 3.1.1 盤面層の段階的完全オリジナル化方針 (A → B)
 最終的に外部将棋クレートに一切依存しない **100% フルスクラッチ（B）** へ移行するため、Phase 1（A：既存クレート活用）の時点から以下の4つの設計境界を厳守する：
 1. **盤面抽象化境界の徹底**: 外部クレートの型を探索・評価関数に直接漏らさず、`kiju-core` 内の自前 `Board` 抽象化（トレイト/ラッパー）経由でのみ盤面操作を行う。
-2. **自前コンパクト型の採用**: 指し手（`Move`: `u16`/`u32`）および局面ハッシュ（`ZobristHash`: `u64`）は最初から自前型で定義し、置換表・探索履歴が外部型に依存しないようにする。
-3. **`make_move` / `unmake_move` インターフェース**: 探索側は `clone()` ではなく差分更新インターフェースで盤面を進める設計とし、B 換装時に探索コードを無傷で維持する。
+2. **自前コンパクト型と差分 `StateInfo` スタック**: 指し手（`Move`: `u16`/`u32`）、局面ハッシュ（`ZobristHash`: `u64`）、駒割スコア、王手履歴を `Board` 境界内の `StateInfo` スタックで最初から差分管理し、Phase 2 移行時に探索・置換表コードを無傷で維持する。
+3. **`make_move` / `unmake_move` インターフェース**: 探索側は `clone()` ではなく差分更新インターフェースで盤面を進める設計とし、B 換装時に探索コードを変更不要にする。
 4. **A をオラクルとした差分自動テスト**: Phase 1 で Perft テストや打ち歩詰め・二歩・駒落ち SFEN のエッジケーステストを整備し、Phase 2 で自前 Bitboard（B）へ差し替える際の 100% 正当性検証に用いる。
 
-### 3.2 探索アルゴリズム
+### 3.2 探索アルゴリズムと時間制御
+- **反復深化 (Iterative Deepening)** ＋ **時間管理 (Time Manager)**:
+  - `movetime`（1手N秒）、`byoyomi`、`btime` / `wtime` / `binc` / `winc` に対応。
+  - `UseFullTime = false`（既定）時は定跡ヒット・一手詰め・次深さ未完了見込みで早期打ち切りし、`UseFullTime = true` 時は `割当時間 - MinimumThinkingTime` まで反復深化を継続して時間いっぱい思考する。
 - **PVS (Principal Variation Search / Alpha-Beta)**
 - **静止探索 (Quiescence Search)**（駒の取り合い・王手による水平線効果の抑制）
 - **置換表 (Transposition Table)**（Zobrist Hashing）
@@ -74,8 +84,10 @@ engines/kiju-engine/ (Rust Workspace)
    - 駒割（Material）＋ 駒の位置価値（PST）＋ 玉の安全度（King Safety）＋ 駒の利き・働き（Mobility）＋ **ネイティブ棋風重みベクトル** ＋ 駒落ち補正。
    - 探索の葉ノード自体に棋風パラメータを組み込むことで、後付けではない「本物の棋風」を実現する。
    - **初心者〜級位者モード**: `DepthLimit`（深さ1〜3）、`EvalNoise`（評価値揺らぎ）、詰み見落とし率の制御により、自然な弱さを再現する。
-2. **Phase 2：軽量 NNUE 評価関数（ウォーズ七段クラスターゲット）**
+2. **Phase 2（ロードマップ Phase 3）：軽量 NNUE 評価関数（ウォーズ七段クラスターゲット）**
    - 高段者とも互角以上に戦うため、機械学習ベースの軽量 NNUE 評価関数を追加する。
+   - **モバイル向けサイズ最適化**: 1〜4MB 級の軽量アーキテクチャを採用し、Web 版は `customEngineModelStore.ts`（IndexedDB）でオンデマンド取得・ローカルキャッシュする。
+   - **クリーンライセンス学習方針**: 公開リポジトリ（`nonamini/kiju`）の性質上、他エンジンの評価値蒸留や規約違反棋譜は一切使用せず、**電脳棋樹自身の自己対局（Self-Play）** または **CC0 / パーミッシブライセンスのオープンデータのみ** で学習する。
    - エンジン内部で「古典評価モード（棋風カスタム重視）」と「軽量 NNUE モード（ガチ強さ重視）」を USI オプションで切り替え可能とする。
 
 ### 3.4 思考の可視化（Explainable AI）
@@ -88,13 +100,17 @@ engines/kiju-engine/ (Rust Workspace)
 
 すべての機能は標準 USI `setoption name <Name> value <Value>` で制御する。
 
-### 4.1 強さ・探索制御
+### 4.1 強さ・探索・時間制御
 | オプション名 | 型 / 範囲 | 説明 |
 | :--- | :--- | :--- |
 | `SkillLevel` | spin (0 〜 20) | 総合的な強さ（0: 超初心者 〜 20: 最大実力）。 |
 | `DepthLimit` | spin (0 〜 30) | 最大探索深さ制限（0 は無制限）。 |
 | `NodeLimit` | spin (0 〜 10000000) | 最大探索ノード数制限（0 は無制限）。 |
 | `EvalNoise` | spin (0 〜 500) | 評価値に加えるランダム揺らぎ幅（cp）。 |
+| `MinimumThinkingTime` | spin (0 〜 2000, default: 150) | 通信遅延等による時間切れを防ぐ安全マージン（ms）。 |
+| `UseFullTime` | check (default: false) | `true` の場合、早期打ち切りを行わず `割当時間 - MinimumThinkingTime` まで時間いっぱい思考する（`DepthLimit`・詰み確定時は除く）。 |
+| `SlowMover` | spin (10 〜 300, default: 100) | 切れ負け・フィッシャー時の時間消費積極度（%）。 |
+| `ResignThreshold` | spin (-10000 〜 0, default: -3000) | 自動投了する評価値閾値（`Entertain` / `WorstMove` 時は無効）。 |
 
 ### 4.2 棋風・戦型特化パラメータ
 | オプション名 | 型 / 範囲 | 説明 |
@@ -105,24 +121,28 @@ engines/kiju-engine/ (Rust Workspace)
 | `FuribishaBias` | spin (-100 〜 100) | 負で居飛車志向、正で振り飛車志向（序盤の飛車振り加点）。 |
 | `MaterialWeight` | spin (50 〜 150) | 駒得重視度（%）。低いほど駒損を恐れず捌き・スピードを重視。 |
 | `Contempt` | spin (-100 〜 100) | 千日手・引き分けへの嫌悪度。 |
-| `HandicapMode` | check (true / false) | 駒落ち上手番時に、駒損を理由に消極的になりすぎないよう評価を補正。 |
+| `HandicapMode` | check (true / false) | 駒落ち上手番時に、駒損を理由に消極的になりすぎないよう評価を補正。初期局面の基準評価値 $S_0$ を保持し、`Entertain` の `TargetScore` も $S_0$ からの相対差で判定する。 |
 
 ### 4.3 おもしろ機能（`PlayMode`）
+`Entertain` / `WorstMove` では、全合法手を浅い深さ（`depth - 3`、広めの窓）でスキャンして候補を絞ったうえで上位 $K$ 手を本探索する **2段階ルート評価** を採用し、探索速度の低下と枝刈り誤差を防ぐ。
+
 | オプション名 | 値 / 説明 |
 | :--- | :--- |
 | `PlayMode` | `Normal`（通常最善手） / `Entertain`（接待将棋） / `WorstMove`（最悪手モード） |
 | `TargetScore` | spin (-3000 〜 3000, default: 0) — `Entertain` モード時の目標評価値（cp）。 |
 | `EntertainMargin` | spin (50 〜 1000, default: 150) — 目標評価値からの許容幅（cp）。AI側がこれ以上有利になりそうな場合、互角（`TargetScore`）に最も戻る手を選択する。 |
-| `AvoidObviousBlunder` | check (true / false) — `Entertain` 時に露骨なタダ捨てを避け、自然な緩手を優先するフィルタ。 |
-| `AvoidImmediateMate` | check (true / false) — `WorstMove` 時に「即詰みになる手」だけは回避するかどうか。 |
+| `AvoidObviousBlunder` | check (true / false, default: true) — `Entertain` 時に SEE（駒の取り合い損得）による露骨なタダ捨てや直前マスの手戻しにペナルティを与え、自然な緩手を優先する。 |
+| `MissMateInEntertain` | check (true / false, default: true) — `Entertain` 時に相手玉の即詰みを見逃し、寄せ・必至に留める（自玉の詰み回避は維持）。 |
+| `AvoidImmediateMate` | check (true / false, default: true) — `WorstMove` 時に「即詰みになる手」だけは回避するかどうか。 |
 
 ---
 
 ## 5. 定跡ファイル仕様
 
 - **フォーマット**: やねうら王 `standard_book.db` 互換の軽量テキスト定跡フォーマット（SFEN ＋ 候補手 ＋ 評価値 ＋ 出現頻度/重み）。
+- **SFEN キー正規化**: 手順前後による合流でもヒットするよう、定跡の検索キーは末尾の手数フィールド（第4フィールド）を除いた **正規化 SFEN（盤面＋手番＋持駒）** とする。
 - **ネイティブ版 (`kiju-usi`)**: `BookFile` オプションでローカルの `.db` ファイルパスを指定して読み込み。
-- **Wasm版 (`kiju-wasm`)**: ブラウザ環境ではファイルシステムに直接アクセスできないため、アプリ側から `BookData`（テキストまたはバイナリ）をメモリ上へ直接注入するインターフェースを備える。
+- **Wasm版 (`kiju-wasm`)**: USI `setoption` の1行制約による改行崩壊を避けるため、Worker メッセージ経由で Wasm の `load_book_data(&str)` API を直接呼び出してメモリ上へ注入する。
 
 ---
 
