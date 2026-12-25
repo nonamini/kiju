@@ -74,6 +74,8 @@ export type KifuAnalysisStatus =
 export interface KifuAiMatchMeta {
   sparringProfileId?: string;
   sparringProfileName?: string;
+  goteSparringProfileId?: string;
+  goteSparringProfileName?: string;
   isRivalTarget?: boolean;
 }
 

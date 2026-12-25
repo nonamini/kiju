@@ -16,6 +16,7 @@ import {
   AiSparringProfile,
   loadAiSparringProfiles,
   loadSelectedAiSparringProfileId,
+  loadSelectedGoteAiSparringProfileId,
   subscribeAiSparringProfilesChange,
 } from '../utils/aiSparringPersonality';
 import { getSafeStorage } from '../utils/matchHistoryStorage';
@@ -292,6 +293,24 @@ function useFieldSetter<K extends keyof MatchSessionState>(
   );
 }
 
+/**
+ * Resolves which sparring profile applies to the active AI turn:
+ * in AI-vs-AI, Sente uses senteProfile and Gote uses goteProfile;
+ * in Human-vs-AI, the sole AI uses senteProfile.
+ */
+export function resolveActiveSideSparringProfile(
+  matchSentePlayer: 'human' | EngineId,
+  matchGotePlayer: 'human' | EngineId,
+  turnSide: 0 | 1,
+  senteProfile: AiSparringProfile,
+  goteProfile: AiSparringProfile
+): AiSparringProfile {
+  if (matchSentePlayer !== 'human' && matchGotePlayer !== 'human') {
+    return turnSide === 0 ? senteProfile : goteProfile;
+  }
+  return senteProfile;
+}
+
 /** React hook managing Studio match session state, sparring presets, and P2P message refs. */
 export function useMatchSession() {
   const [state, dispatch] = useReducer(
@@ -306,16 +325,24 @@ export function useMatchSession() {
   const [selectedSparringProfileId, setSelectedSparringProfileId] = useState<string>(() =>
     loadSelectedAiSparringProfileId()
   );
+  const [goteSparringProfileId, setGoteSparringProfileId] = useState<string>(() =>
+    loadSelectedGoteAiSparringProfileId()
+  );
   const aiCooldownRef = useRef<number>(0);
+  const goteAiCooldownRef = useRef<number>(0);
 
   const activeSparringProfile =
     sparringProfiles.find((p) => p.id === selectedSparringProfileId) ??
     sparringProfiles[0]!;
+  const goteSparringProfile =
+    sparringProfiles.find((p) => p.id === goteSparringProfileId) ??
+    activeSparringProfile;
 
   useEffect(() => {
     return subscribeAiSparringProfilesChange(() => {
       setSparringProfiles(loadAiSparringProfiles());
       setSelectedSparringProfileId(loadSelectedAiSparringProfileId());
+      setGoteSparringProfileId(loadSelectedGoteAiSparringProfileId());
     });
   }, []);
 
@@ -342,7 +369,11 @@ export function useMatchSession() {
     selectedSparringProfileId,
     setSelectedSparringProfileId,
     activeSparringProfile,
+    goteSparringProfileId,
+    setGoteSparringProfileId,
+    goteSparringProfile,
     aiCooldownRef,
+    goteAiCooldownRef,
     p2pSessionRef,
     p2pOnMessageRef,
 

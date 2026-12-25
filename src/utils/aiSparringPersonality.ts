@@ -25,17 +25,23 @@ export function resolveAiMatchPresetLabel(
   t: TFunction
 ): string | null {
   if (!meta) return null;
-  if (meta.sparringProfileId) {
-    const prof = loadAiSparringProfiles().find(
-      (p) => p.id === meta.sparringProfileId
-    );
-    if (prof) {
-      return prof.isBuiltin
-        ? t(`ai_sparring.preset_${prof.id}`, prof.name)
-        : prof.name;
+  const resolveSingle = (id?: string, fallbackName?: string): string | null => {
+    if (id) {
+      const prof = loadAiSparringProfiles().find((p) => p.id === id);
+      if (prof) {
+        return prof.isBuiltin
+          ? t(`ai_sparring.preset_${prof.id}`, prof.name)
+          : prof.name;
+      }
     }
+    return fallbackName ?? null;
+  };
+  const primary = resolveSingle(meta.sparringProfileId, meta.sparringProfileName);
+  const gote = resolveSingle(meta.goteSparringProfileId, meta.goteSparringProfileName);
+  if (primary && gote) {
+    return `▲${primary} / △${gote}`;
   }
-  return meta.sparringProfileName ?? null;
+  return primary ?? gote;
 }
 
 export type AiFormationStyle = 'balanced' | 'ibisha' | 'furibisha';
@@ -61,10 +67,15 @@ export interface AiSparringProfile {
   assignedTacticIds: string[];
   /** Maximum tolerated centipawn loss to still accept an assigned book move */
   bookMaxCpLoss: number;
+  /** Optional opening (ply <= 24) thinking time percentage (20..150, default 100) */
+  openingTimeScalePct?: number;
+  /** Optional endgame (ply > 60) thinking time percentage (20..150, default 100) */
+  endgameTimeScalePct?: number;
 }
 
 export const AI_SPARRING_PROFILES_STORAGE_KEY = 'joseki_tree_ai_sparring_profiles_v1';
 export const AI_SPARRING_SELECTED_ID_KEY = 'joseki_tree_ai_sparring_selected_v1';
+export const AI_SPARRING_GOTE_SELECTED_ID_KEY = 'joseki_tree_ai_sparring_gote_selected_v1';
 
 export const BUILTIN_AI_SPARRING_PRESETS: ReadonlyArray<AiSparringProfile> = [
   {
@@ -232,6 +243,44 @@ export function saveSelectedAiSparringProfileId(id: string): void {
     // Ignore storage errors
   }
   notifyAiSparringProfilesChanged();
+}
+
+export function loadSelectedGoteAiSparringProfileId(): string {
+  try {
+    const val = getSafeStorage().getItem(AI_SPARRING_GOTE_SELECTED_ID_KEY);
+    return val || loadSelectedAiSparringProfileId();
+  } catch {
+    return BUILTIN_AI_SPARRING_PRESETS[0]!.id;
+  }
+}
+
+export function saveSelectedGoteAiSparringProfileId(id: string): void {
+  try {
+    getSafeStorage().setItem(AI_SPARRING_GOTE_SELECTED_ID_KEY, id);
+  } catch {
+    // Ignore storage errors
+  }
+  notifyAiSparringProfilesChanged();
+}
+
+/**
+ * Resolves per-preset game-phase thinking time scaling (opening <= 24 plies, endgame > 60 plies).
+ * Defaults to 100% (no scaling) when not configured on the preset.
+ */
+export function resolveProfileScaledThinkTimeMs(
+  baseThinkTimeMs: number,
+  ply: number,
+  profile: AiSparringProfile
+): number {
+  const openingPct = profile.openingTimeScalePct ?? 100;
+  const endgamePct = profile.endgameTimeScalePct ?? 100;
+  if (ply <= 24 && openingPct !== 100) {
+    return Math.max(300, Math.round((baseThinkTimeMs * openingPct) / 100));
+  }
+  if (ply > 60 && endgamePct !== 100) {
+    return Math.max(300, Math.round((baseThinkTimeMs * endgamePct) / 100));
+  }
+  return baseThinkTimeMs;
 }
 
 const AI_SPARRING_PROFILES_EVENT = 'joseki_tree_ai_sparring_profiles_changed';

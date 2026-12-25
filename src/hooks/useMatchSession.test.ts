@@ -4,8 +4,10 @@ import {
   computeClockTick,
   createInitialMatchSessionState,
   matchSessionReducer,
+  resolveActiveSideSparringProfile,
   resolveTickingTurn,
 } from './useMatchSession';
+import { BUILTIN_AI_SPARRING_PRESETS } from '../utils/aiSparringPersonality';
 
 describe('useMatchSession reducer and initial state', () => {
   beforeEach(() => {
@@ -272,5 +274,35 @@ describe('useMatchSession reducer and initial state', () => {
     const expired = computeClockTick(aboutToExpire, 0);
     expect(expired.nextState.senteByoyomiRemaining).toBe(0);
     expect(expired.timedOutOutcome).toBe('timeout_loss');
+  });
+
+  it('resolves independent Sente and Gote sparring profiles in AI-vs-AI and primary profile in Human-vs-AI', () => {
+    const senteProf = BUILTIN_AI_SPARRING_PRESETS[0]!;
+    const goteProf = BUILTIN_AI_SPARRING_PRESETS[1]!;
+
+    expect(
+      resolveActiveSideSparringProfile('human', 'fairy-stockfish', 1, senteProf, goteProf)
+    ).toBe(senteProf);
+    expect(
+      resolveActiveSideSparringProfile('denno-kiju-type0', 'human', 0, senteProf, goteProf)
+    ).toBe(senteProf);
+    expect(
+      resolveActiveSideSparringProfile(
+        'denno-kiju-type0',
+        'fairy-stockfish',
+        0,
+        senteProf,
+        goteProf
+      )
+    ).toBe(senteProf);
+    expect(
+      resolveActiveSideSparringProfile(
+        'denno-kiju-type0',
+        'fairy-stockfish',
+        1,
+        senteProf,
+        goteProf
+      )
+    ).toBe(goteProf);
   });
 });
