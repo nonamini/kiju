@@ -24,6 +24,10 @@ import {
 import { loadPlayerProfiles } from '../../../utils/playerStorage';
 import { StudioMatchOutcome } from '../../kifu/StudioMatchResultModal';
 import { P2pConnectedSession } from '../../sparring/P2pMatchModal';
+import {
+  AiThinkingBudgetSnapshot,
+  MatchClockTimeText,
+} from '../../board/MatchClockTimeText';
 
 export interface AiMatchSetupProps {
   matchStartOrigin: 'new' | 'resume';
@@ -87,6 +91,12 @@ export interface AiMatchHudProps {
   baseTimeMin: number;
   byoyomiSec: number;
   fischerSec: number;
+  isHandicapTime?: boolean;
+  goteBaseTimeMin?: number;
+  goteByoyomiSec?: number;
+  clockSwitchMode?: 'auto' | 'manual';
+  isWaitingClockPress?: boolean;
+  aiThinkingBudget?: AiThinkingBudgetSnapshot | null;
   senteName: string;
   goteName: string;
   senteRemainingSec: number;
@@ -297,7 +307,9 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
               <span className="text-[10px] text-amber-400 font-mono">
                 {setupProps.baseTimeMin === 0 && setupProps.byoyomiSec === 0
                   ? t('studio.match.time_unlimited', '無制限')
-                  : `${setupProps.baseTimeMin}分 / 秒読み${setupProps.byoyomiSec}秒`}
+                  : setupProps.baseTimeMin === 0 && setupProps.byoyomiSec > 0
+                    ? t('studio.match.per_move_sec_summary', { sec: setupProps.byoyomiSec })
+                    : `${setupProps.baseTimeMin}分 / 秒読み${setupProps.byoyomiSec}秒`}
               </span>
             </label>
             <div className="grid grid-cols-2 gap-1.5">
@@ -305,6 +317,7 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 { label: t('studio.match.clock_preset_wars_10m', '10分切れ負け'), min: 10, byo: 0, fischer: 0 },
                 { label: t('studio.match.clock_preset_wars_3m', '3分切れ負け'), min: 3, byo: 0, fischer: 0 },
                 { label: t('studio.match.clock_preset_byoyomi_10m_30s', '10分+30秒'), min: 10, byo: 30, fischer: 0 },
+                { label: t('studio.match.clock_preset_bullet_10s', '1手10秒'), min: 0, byo: 10, fischer: 0 },
                 { label: t('studio.match.clock_preset_unlimited', '無制限 (検討)'), min: 0, byo: 0, fischer: 0 },
               ].map((preset) => {
                 const isActive =
@@ -561,29 +574,29 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
             </div>
 
             {/* Byoyomi & Fischer for Sente */}
-            {setupProps.baseTimeMin > 0 && (
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <div className="space-y-1">
-                  <span className="text-[10px] text-slate-400">
-                    {t('studio.match.byoyomi_label')}
-                  </span>
-                  <div className="grid grid-cols-3 gap-0.5">
-                    {[0, 10, 30].map((s) => (
-                      <button
-                        key={`sente-byo-${s}`}
-                        type="button"
-                        onClick={() => setupProps.onChangeByoyomiSec(s)}
-                        className={`py-0.5 text-[10px] rounded font-bold border ${
-                          setupProps.byoyomiSec === s
-                            ? 'bg-amber-500 text-slate-950 border-amber-400'
-                            : 'bg-slate-900 text-slate-400 border-slate-800'
-                        }`}
-                      >
-                        {s === 0 ? '無' : `${s}s`}
-                      </button>
-                    ))}
-                  </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="space-y-1">
+                <span className="text-[10px] text-slate-400">
+                  {t('studio.match.byoyomi_label')}
+                </span>
+                <div className="grid grid-cols-3 gap-0.5">
+                  {[0, 10, 30].map((s) => (
+                    <button
+                      key={`sente-byo-${s}`}
+                      type="button"
+                      onClick={() => setupProps.onChangeByoyomiSec(s)}
+                      className={`py-0.5 text-[10px] rounded font-bold border ${
+                        setupProps.byoyomiSec === s
+                          ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          : 'bg-slate-900 text-slate-400 border-slate-800'
+                      }`}
+                    >
+                      {s === 0 ? '無' : `${s}s`}
+                    </button>
+                  ))}
                 </div>
+              </div>
+              {setupProps.baseTimeMin > 0 && (
                 <div className="space-y-1">
                   <span className="text-[10px] text-slate-400">
                     {t('studio.match.fischer_label')}
@@ -605,8 +618,8 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                     ))}
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           {/* Dedicated Gote Time Control (when handicap enabled) */}
@@ -637,29 +650,29 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 ))}
               </div>
 
-              {setupProps.goteBaseTimeMin > 0 && (
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div className="space-y-1">
-                    <span className="text-[10px] text-slate-400">
-                      {t('studio.match.byoyomi_label')}
-                    </span>
-                    <div className="grid grid-cols-3 gap-0.5">
-                      {[0, 10, 30].map((s) => (
-                        <button
-                          key={`gote-byo-${s}`}
-                          type="button"
-                          onClick={() => setupProps.onChangeGoteByoyomiSec(s)}
-                          className={`py-0.5 text-[10px] rounded font-bold border ${
-                            setupProps.goteByoyomiSec === s
-                              ? 'bg-blue-500 text-slate-950 border-blue-400'
-                              : 'bg-slate-900 text-slate-400 border-slate-800'
-                          }`}
-                        >
-                          {s === 0 ? '無' : `${s}s`}
-                        </button>
-                      ))}
-                    </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="space-y-1">
+                  <span className="text-[10px] text-slate-400">
+                    {t('studio.match.byoyomi_label')}
+                  </span>
+                  <div className="grid grid-cols-3 gap-0.5">
+                    {[0, 10, 30].map((s) => (
+                      <button
+                        key={`gote-byo-${s}`}
+                        type="button"
+                        onClick={() => setupProps.onChangeGoteByoyomiSec(s)}
+                        className={`py-0.5 text-[10px] rounded font-bold border ${
+                          setupProps.goteByoyomiSec === s
+                            ? 'bg-blue-500 text-slate-950 border-blue-400'
+                            : 'bg-slate-900 text-slate-400 border-slate-800'
+                        }`}
+                      >
+                        {s === 0 ? '無' : `${s}s`}
+                      </button>
+                    ))}
                   </div>
+                </div>
+                {setupProps.goteBaseTimeMin > 0 && (
                   <div className="space-y-1">
                     <span className="text-[10px] text-slate-400">
                       {t('studio.match.fischer_label')}
@@ -681,8 +694,8 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                       ))}
                     </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           )}
 
@@ -912,9 +925,11 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
             </div>
             <div className="flex flex-wrap gap-1.5 text-[11px]">
               <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-200 font-bold font-mono">
-                {hudProps.baseTimeMin === 0
+                {hudProps.baseTimeMin === 0 && hudProps.byoyomiSec === 0
                   ? `${t('studio.match.time_control_label')}: ${t('studio.match.time_unlimited')}`
-                  : `${t('studio.match.time_control_label')} ${hudProps.baseTimeMin}${t('studio.match.min_unit')}`}
+                  : hudProps.baseTimeMin === 0 && hudProps.byoyomiSec > 0
+                    ? t('studio.match.per_move_sec_summary', { sec: hudProps.byoyomiSec })
+                    : `${t('studio.match.time_control_label')} ${hudProps.baseTimeMin}${t('studio.match.min_unit')}`}
               </span>
               {hudProps.baseTimeMin > 0 && hudProps.byoyomiSec > 0 && (
                 <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/40 text-sky-200 font-semibold font-mono">
@@ -929,8 +944,13 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
             </div>
           </div>
 
-          {/* Live Match Clock (if not unlimited) */}
-          {hudProps.baseTimeMin > 0 && (
+          {/* Live Match Clock (shown for timed modes or active AI thinking budget in Unlimited mode) */}
+          {(hudProps.baseTimeMin > 0 ||
+            hudProps.byoyomiSec > 0 ||
+            (hudProps.isHandicapTime &&
+              ((hudProps.goteBaseTimeMin ?? 0) > 0 ||
+                (hudProps.goteByoyomiSec ?? 0) > 0)) ||
+            Boolean(hudProps.aiThinkingBudget)) && (
             <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-1.5 text-xs">
               <div
                 className={`flex items-center justify-between px-2 py-1 rounded-lg border ${
@@ -942,11 +962,21 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 <span className="text-[11px] text-amber-300 font-semibold truncate">
                   {hudProps.senteName} (▲)
                 </span>
-                <span className="text-base font-mono font-black tabular-nums text-slate-100">
-                  {hudProps.senteRemainingSec > 0
-                    ? `${Math.floor(hudProps.senteRemainingSec / 60)}:${(hudProps.senteRemainingSec % 60).toString().padStart(2, '0')}`
-                    : `${hudProps.senteByoyomiRemaining}秒`}
-                </span>
+                <MatchClockTimeText
+                  variant="hud"
+                  side={0}
+                  isActiveTickingSide={
+                    hudProps.clockSwitchMode === 'manual' && hudProps.isWaitingClockPress
+                      ? hudProps.currentTurn === 1
+                      : hudProps.currentTurn === 0
+                  }
+                  isMatchEnded={hudProps.matchResult !== null}
+                  baseTimeMin={hudProps.baseTimeMin}
+                  byoyomiSec={hudProps.byoyomiSec}
+                  remainingSec={hudProps.senteRemainingSec}
+                  byoyomiRemainingSec={hudProps.senteByoyomiRemaining}
+                  aiThinking={hudProps.aiThinkingBudget ?? null}
+                />
               </div>
               <div
                 className={`flex items-center justify-between px-2 py-1 rounded-lg border ${
@@ -958,11 +988,29 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 <span className="text-[11px] text-sky-300 font-semibold truncate">
                   {hudProps.goteName} (△)
                 </span>
-                <span className="text-base font-mono font-black tabular-nums text-slate-100">
-                  {hudProps.goteRemainingSec > 0
-                    ? `${Math.floor(hudProps.goteRemainingSec / 60)}:${(hudProps.goteRemainingSec % 60).toString().padStart(2, '0')}`
-                    : `${hudProps.goteByoyomiRemaining}秒`}
-                </span>
+                <MatchClockTimeText
+                  variant="hud"
+                  side={1}
+                  isActiveTickingSide={
+                    hudProps.clockSwitchMode === 'manual' && hudProps.isWaitingClockPress
+                      ? hudProps.currentTurn === 0
+                      : hudProps.currentTurn === 1
+                  }
+                  isMatchEnded={hudProps.matchResult !== null}
+                  baseTimeMin={
+                    hudProps.isHandicapTime
+                      ? (hudProps.goteBaseTimeMin ?? hudProps.baseTimeMin)
+                      : hudProps.baseTimeMin
+                  }
+                  byoyomiSec={
+                    hudProps.isHandicapTime
+                      ? (hudProps.goteByoyomiSec ?? hudProps.byoyomiSec)
+                      : hudProps.byoyomiSec
+                  }
+                  remainingSec={hudProps.goteRemainingSec}
+                  byoyomiRemainingSec={hudProps.goteByoyomiRemaining}
+                  aiThinking={hudProps.aiThinkingBudget ?? null}
+                />
               </div>
             </div>
           )}

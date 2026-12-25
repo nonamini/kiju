@@ -177,7 +177,7 @@ export function computeClockTick(
 ): { nextState: MatchSessionState; timedOutOutcome: 'timeout_win' | 'timeout_loss' | null } {
   const { baseTimeMin: activeBaseMin, byoyomiSec: activeByoyomiSec } =
     resolveSideTimeControl(state, tickingTurn);
-  if (activeBaseMin === 0) {
+  if (activeBaseMin === 0 && activeByoyomiSec === 0) {
     return { nextState: state, timedOutOutcome: null };
   }
 
@@ -414,11 +414,9 @@ export function useMatchClock(
       session.clockSwitchMode,
       session.isWaitingClockPress
     );
-    const { baseTimeMin: activeBaseMin } = resolveSideTimeControl(
-      latestSessionRef.current,
-      tickingTurn
-    );
-    if (activeBaseMin === 0) {
+    const { baseTimeMin: activeBaseMin, byoyomiSec: activeByoyomiSec } =
+      resolveSideTimeControl(latestSessionRef.current, tickingTurn);
+    if (activeBaseMin === 0 && activeByoyomiSec === 0) {
       return;
     }
 
