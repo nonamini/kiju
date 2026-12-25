@@ -836,4 +836,15 @@ mod tests {
         );
         assert_eq!(tm_long.time_scale, crate::time::TimeScale::StandardLong);
     }
+
+    #[test]
+    fn go_depth_with_movetime_stops_when_movetime_expires() {
+        let mut engine = UsiEngine::new();
+        engine.handle_command("position startpos", 0);
+        engine.handle_command("go depth 20 movetime 300", 100);
+        assert!(engine.step(200, 200));
+        assert!(!engine.step(200, 450));
+        let out = engine.drain_output();
+        assert!(out.iter().any(|l| l.starts_with("bestmove ")));
+    }
 }

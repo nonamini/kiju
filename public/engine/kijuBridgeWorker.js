@@ -280,8 +280,15 @@ function loadWasmProfileJson(jsonStr) {
 function stepLoop() {
   stepTimerId = null;
   if (!wasmExports || !engineHandle || !workerIsSearching) return;
-  const stillSearching = wasmExports.kiju_step(engineHandle, 4000, performance.now());
-  drainWasmOutput();
+  const sliceDeadline = performance.now() + 12;
+  let stillSearching = 1;
+  while (stillSearching && workerIsSearching) {
+    stillSearching = wasmExports.kiju_step(engineHandle, 1024, performance.now());
+    drainWasmOutput();
+    if (performance.now() >= sliceDeadline) {
+      break;
+    }
+  }
   if (stillSearching && workerIsSearching) {
     stepTimerId = setTimeout(stepLoop, 0);
   }
@@ -294,12 +301,15 @@ function startGoCmd(cmd) {
   self.postMessage({ type: 'STATUS_CHANGE', status: 'searching' });
 
   const tokens = ['go'];
-  if (cmd.depth && cmd.depth > 0) tokens.push(`depth ${cmd.depth}`);
-  else if (cmd.movetime && cmd.movetime > 0) tokens.push(`movetime ${cmd.movetime}`);
-  else if (cmd.byoyomi && cmd.byoyomi > 0) tokens.push(`byoyomi ${cmd.byoyomi}`);
-  else if ((cmd.btime && cmd.btime > 0) || (cmd.wtime && cmd.wtime > 0)) {
-    // Time-controlled search without explicit depth
-  } else {
+  const hasDepth = cmd.depth && cmd.depth > 0;
+  const hasMovetime = cmd.movetime && cmd.movetime > 0;
+  const hasByoyomi = cmd.byoyomi && cmd.byoyomi > 0;
+  const hasTimeControl = (cmd.btime && cmd.btime > 0) || (cmd.wtime && cmd.wtime > 0);
+
+  if (hasDepth) tokens.push(`depth ${cmd.depth}`);
+  if (hasMovetime) tokens.push(`movetime ${cmd.movetime}`);
+  else if (hasByoyomi) tokens.push(`byoyomi ${cmd.byoyomi}`);
+  if (!hasDepth && !hasMovetime && !hasByoyomi && !hasTimeControl) {
     tokens.push('depth 8');
   }
 

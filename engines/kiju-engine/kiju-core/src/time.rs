@@ -93,10 +93,11 @@ impl TimeManager {
             human_time_pacing
         };
 
-        let (mut soft_limit_ms, mut hard_limit_ms) = if limits.infinite || limits.depth.is_some() {
+        let (mut soft_limit_ms, mut hard_limit_ms) = if limits.infinite {
             (None, None)
         } else if let Some(mt) = limits.movetime_ms {
-            let safe = mt.saturating_sub(min_thinking_ms).max(10);
+            let margin = min_thinking_ms.min(mt / 5);
+            let safe = mt.saturating_sub(margin).max(10);
             (Some(safe), Some(safe))
         } else if let Some(byo) = limits.byoyomi_ms {
             let base = if remaining > 0 {
