@@ -16,7 +16,10 @@ import type {
   KifuReviewStatus,
   KifuWinner,
 } from '../../types/kifuRecord';
-import type { ShogiPlayerProfile } from '../../types/player';
+import {
+  PLAYER_CATEGORY_ORDER,
+  type ShogiPlayerProfile,
+} from '../../types/player';
 import { auth } from '../../services/firebase';
 import { uploadKifuRecordToFirestore } from '../../services/firestoreKifuSync';
 import { inferGameKind, resolveGameKind } from '../../utils/gameKindClassifier';
@@ -166,9 +169,23 @@ export const RecordMetadataEditorModal: React.FC<
     onClose();
   };
 
-  const userProfiles = profiles.filter((p) => p.category === 'user');
-  const aiProfiles = profiles.filter((p) => p.category === 'ai');
-  const proProfiles = profiles.filter((p) => p.category === 'pro');
+  const renderCategoryOptgroups = (prefix: string) =>
+    PLAYER_CATEGORY_ORDER.map((cat) => {
+      const list = profiles.filter((p) => p.category === cat);
+      if (list.length === 0) return null;
+      return (
+        <optgroup
+          key={`${prefix}-${cat}`}
+          label={t(`library_page.meta_group_${cat}`)}
+        >
+          {list.map((p) => (
+            <option key={`${prefix}-${p.id}`} value={p.id}>
+              {p.name} {p.title ? `(${p.title})` : ''}
+            </option>
+          ))}
+        </optgroup>
+      );
+    });
 
   return (
     <div
@@ -230,27 +247,7 @@ export const RecordMetadataEditorModal: React.FC<
                 <option value="">
                   {t('library_page.meta_unlinked_profile')}
                 </option>
-                <optgroup label={t('library_page.meta_group_user')}>
-                  {userProfiles.map((p) => (
-                    <option key={`s-${p.id}`} value={p.id}>
-                      {p.name} {p.title ? `(${p.title})` : ''}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label={t('library_page.meta_group_ai')}>
-                  {aiProfiles.map((p) => (
-                    <option key={`s-${p.id}`} value={p.id}>
-                      {p.name} {p.title ? `(${p.title})` : ''}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label={t('library_page.meta_group_pro')}>
-                  {proProfiles.map((p) => (
-                    <option key={`s-${p.id}`} value={p.id}>
-                      {p.name} {p.title ? `(${p.title})` : ''}
-                    </option>
-                  ))}
-                </optgroup>
+                {renderCategoryOptgroups('s')}
               </select>
               <input
                 type="text"
@@ -273,27 +270,7 @@ export const RecordMetadataEditorModal: React.FC<
                 <option value="">
                   {t('library_page.meta_unlinked_profile')}
                 </option>
-                <optgroup label={t('library_page.meta_group_user')}>
-                  {userProfiles.map((p) => (
-                    <option key={`g-${p.id}`} value={p.id}>
-                      {p.name} {p.title ? `(${p.title})` : ''}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label={t('library_page.meta_group_ai')}>
-                  {aiProfiles.map((p) => (
-                    <option key={`g-${p.id}`} value={p.id}>
-                      {p.name} {p.title ? `(${p.title})` : ''}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label={t('library_page.meta_group_pro')}>
-                  {proProfiles.map((p) => (
-                    <option key={`g-${p.id}`} value={p.id}>
-                      {p.name} {p.title ? `(${p.title})` : ''}
-                    </option>
-                  ))}
-                </optgroup>
+                {renderCategoryOptgroups('g')}
               </select>
               <input
                 type="text"

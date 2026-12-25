@@ -40,7 +40,9 @@ export function buildMaintenanceSummary(
 
   const activeProfiles = profiles.filter((p) => !p.deletedAt);
   const activeRecords = records.filter((r) => !r.deletedAt);
-  const proPlayers = activeProfiles.filter((p) => p.category === 'pro');
+  const proPlayers = activeProfiles.filter(
+    (p) => p.category === 'pro' || p.category === 'ladies'
+  );
   let playerLinksDone = 0;
   for (const p of proPlayers) {
     const hasLinks = Boolean(p.ratingUrl?.trim() && p.jsaUrl?.trim());

@@ -96,7 +96,10 @@ export function buildProStyleDiagnosis(
   }
 
   const proPlayers = players.filter(
-    (p) => !p.deletedAt && p.category === 'pro' && !p.isOwner
+    (p) =>
+      !p.deletedAt &&
+      (p.category === 'pro' || p.category === 'ladies') &&
+      !p.isOwner
   );
 
   const matches: ProStyleMatchResult[] = [];

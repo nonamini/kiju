@@ -32,7 +32,12 @@ import { CategorizedTagCombobox } from './CategorizedTagCombobox';
 import { computeTreeSyncDiff } from '../../utils/openingTreeIndex';
 import { filterTagGroupsByGameKind } from '../../types/tagRegistry';
 import { updateKifuRecord } from '../../utils/kifuRecordStorage';
-import { ShogiPlayerProfile } from '../../types/player';
+import {
+  getPlayerCategoryIcon,
+  PLAYER_CATEGORY_ORDER,
+  PlayerCategory,
+  ShogiPlayerProfile,
+} from '../../types/player';
 import {
   inferAutoKifuTags,
   reclassifyAiPlayersAndSyncRecords,
@@ -249,13 +254,13 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
 
   // New Player Form State in Players Tab
   const [newPlayerName, setNewPlayerName] = useState('');
-  const [newPlayerCategory, setNewPlayerCategory] = useState<'user' | 'pro' | 'ai'>('user');
+  const [newPlayerCategory, setNewPlayerCategory] = useState<PlayerCategory>('user');
   const [newPlayerTitle, setNewPlayerTitle] = useState('');
   const [newPlayerNote, setNewPlayerNote] = useState('');
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [confirmingDeletePlayerId, setConfirmingDeletePlayerId] = useState<string | null>(null);
   const [aiFixResultBanner, setAiFixResultBanner] = useState<string | null>(null);
-  const [playerCategoryTab, setPlayerCategoryTab] = useState<'all' | 'user' | 'ai' | 'pro'>('all');
+  const [playerCategoryTab, setPlayerCategoryTab] = useState<'all' | PlayerCategory>('all');
   const playerFormRef = useRef<HTMLDivElement | null>(null);
 
   // Structured Tag Groups state (category-aware)
@@ -265,7 +270,7 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
   const [games, setGames] = useState<SavedStudioGame[]>(() => loadSavedStudioGames());
   const [libraryViewMode, setLibraryViewMode] = useState<'flat' | 'drilldown'>('flat');
   const [drilldownAxis, setDrilldownAxis] = useState<'player' | 'yearMonth' | 'tournament' | 'opening' | 'winner'>('player');
-  const [drilldownPlayerCategory, setDrilldownPlayerCategory] = useState<'all' | 'pro' | 'ai' | 'user'>('all');
+  const [drilldownPlayerCategory, setDrilldownPlayerCategory] = useState<'all' | PlayerCategory>('all');
   const [drilldownTournamentCategory, setDrilldownTournamentCategory] = useState<'all' | 'pro' | 'amateur' | 'other'>('all');
   const [drilldownSelectedGroup, setDrilldownSelectedGroup] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1278,7 +1283,7 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
           if (drilldownPlayerCategory !== 'all' && cat !== drilldownPlayerCategory) {
             continue;
           }
-          const icon = cat === 'user' ? '👤' : cat === 'ai' ? '🤖' : '🏯';
+          const icon = getPlayerCategoryIcon(cat);
           const title = prof?.title ? ` (${prof.title})` : '';
           const existing = map.get(p) || { key: p, label: `${p}${title}`, icon, count: 0, category: cat };
           existing.count++;
@@ -1419,7 +1424,7 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="text-base shrink-0">
-            {prof.category === 'user' ? '👤' : prof.category === 'ai' ? '🤖' : '🏯'}
+            {getPlayerCategoryIcon(prof.category)}
           </span>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -1430,11 +1435,7 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                 </span>
               )}
               <span className="text-[10px] text-slate-500">
-                {prof.category === 'user'
-                  ? t('players_page.category_user', 'マイユーザー')
-                  : prof.category === 'ai'
-                  ? t('players_page.category_ai', 'AI/CPU')
-                  : t('players_page.category_pro', 'プロ棋士・一般')}
+                {t(`players_page.cat_${prof.category}`)}
               </span>
             </div>
             <div className="text-[10px] text-slate-500 flex items-center gap-2 mt-0.5">
@@ -3047,6 +3048,9 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                                 {!senteMatch.profile && (
                                   <>
                                     <option value="create-pro">🏯 {t('studio.kifu_mgmt.create_as_pro', 'プロ棋士として新規作成')}</option>
+                                    <option value="create-ladies">🌸 {t('studio.kifu_mgmt.create_as_ladies', '女流棋士として新規作成')}</option>
+                                    <option value="create-amateur">🎓 {t('studio.kifu_mgmt.create_as_amateur', '奨励会・アマとして新規作成')}</option>
+                                    <option value="create-other">👥 {t('studio.kifu_mgmt.create_as_other', 'その他として新規作成')}</option>
                                     <option value="create-user">👤 {t('studio.kifu_mgmt.create_as_user', 'マイユーザーとして新規作成')}</option>
                                     <option value="create-ai">🤖 {t('studio.kifu_mgmt.create_as_ai', 'コンピュータ/CPUとして新規作成')}</option>
                                   </>
@@ -3142,6 +3146,9 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                                 {!goteMatch.profile && (
                                   <>
                                     <option value="create-pro">🏯 {t('studio.kifu_mgmt.create_as_pro', 'プロ棋士として新規作成')}</option>
+                                    <option value="create-ladies">🌸 {t('studio.kifu_mgmt.create_as_ladies', '女流棋士として新規作成')}</option>
+                                    <option value="create-amateur">🎓 {t('studio.kifu_mgmt.create_as_amateur', '奨励会・アマとして新規作成')}</option>
+                                    <option value="create-other">👥 {t('studio.kifu_mgmt.create_as_other', 'その他として新規作成')}</option>
                                     <option value="create-user">👤 {t('studio.kifu_mgmt.create_as_user', 'マイユーザーとして新規作成')}</option>
                                     <option value="create-ai">🤖 {t('studio.kifu_mgmt.create_as_ai', 'コンピュータ/CPUとして新規作成')}</option>
                                   </>
@@ -3644,12 +3651,14 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                     <label className="text-[10px] text-slate-400 font-semibold">{t('players_page.field_category', '区分')}:</label>
                     <select
                       value={newPlayerCategory}
-                      onChange={(e) => setNewPlayerCategory(e.target.value as 'user' | 'pro' | 'ai')}
+                      onChange={(e) => setNewPlayerCategory(e.target.value as PlayerCategory)}
                       className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                     >
-                      <option value="user">👤 {t('studio.kifu_mgmt.player_cat_user', 'マイユーザー (自分・家族・友人)')}</option>
-                      <option value="ai">🤖 {t('studio.kifu_mgmt.player_cat_ai', 'コンピュータ / AI (将棋対戦ソフト・CPU)')}</option>
-                      <option value="pro">🏯 {t('studio.kifu_mgmt.player_cat_pro', 'プロ棋士・その他一般棋士')}</option>
+                      {PLAYER_CATEGORY_ORDER.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {getPlayerCategoryIcon(cat)} {t(`studio.kifu_mgmt.player_cat_${cat}`)}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
@@ -3728,26 +3737,16 @@ export const StudioKifuManagementModal: React.FC<StudioKifuManagementModalProps>
                     {(
                       [
                         {
-                          id: 'all',
-                          label: 'すべて',
+                          id: 'all' as const,
+                          label: t('studio.kifu_mgmt.filter_all', 'すべて'),
                           count: playerProfiles.length,
                         },
-                        {
-                          id: 'user',
-                          label: '👤 マイユーザー',
-                          count: playerProfiles.filter((p) => p.category === 'user').length,
-                        },
-                        {
-                          id: 'ai',
-                          label: '🤖 コンピュータ/AI',
-                          count: playerProfiles.filter((p) => p.category === 'ai').length,
-                        },
-                        {
-                          id: 'pro',
-                          label: '🏯 プロ棋士・その他',
-                          count: playerProfiles.filter((p) => p.category === 'pro').length,
-                        },
-                      ] as const
+                        ...PLAYER_CATEGORY_ORDER.map((cat) => ({
+                          id: cat,
+                          label: `${getPlayerCategoryIcon(cat)} ${t(`players_page.cat_${cat}`)}`,
+                          count: playerProfiles.filter((p) => p.category === cat).length,
+                        })),
+                      ]
                     ).map((tab) => {
                       const active = playerCategoryTab === tab.id;
                       return (

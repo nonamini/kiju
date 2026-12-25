@@ -19,7 +19,13 @@ import {
   StudioQuickAccessMenu,
 } from '../components/studio/StudioQuickAccessMenu';
 import type { StudioQuickPinsByDevice } from '../utils/appSettingsStorage';
-import type { PlayerCategory, ShogiPlayerProfile } from '../types/player';
+import {
+  getPlayerCategoryIcon,
+  PLAYER_CATEGORY_ORDER,
+  type PlayerCategory,
+  type ShogiPlayerProfile,
+} from '../types/player';
+import { runOneTimeKifuClassificationMigration } from '../utils/gameKindClassifier';
 import type { KifuRecord } from '../types/kifuRecord';
 import { auth } from '../services/firebase';
 import {
@@ -191,6 +197,7 @@ export const PlayersPage: React.FC = () => {
     let cancelled = false;
     void initKifuRecordStorage().then(() => {
       if (!cancelled) {
+        runOneTimeKifuClassificationMigration();
         reloadAll();
       }
     });
@@ -214,9 +221,17 @@ export const PlayersPage: React.FC = () => {
   );
 
   const categoryCounts = useMemo(() => {
-    const counts = { all: visibleProfiles.length, user: 0, ai: 0, pro: 0 };
+    const counts: Record<'all' | PlayerCategory, number> = {
+      all: visibleProfiles.length,
+      user: 0,
+      pro: 0,
+      ladies: 0,
+      amateur: 0,
+      ai: 0,
+      other: 0,
+    };
     for (const p of visibleProfiles) {
-      counts[p.category] += 1;
+      counts[p.category] = (counts[p.category] ?? 0) + 1;
     }
     return counts;
   }, [visibleProfiles]);
@@ -435,11 +450,7 @@ export const PlayersPage: React.FC = () => {
     );
   };
 
-  const getCategoryIcon = (cat: PlayerCategory) => {
-    if (cat === 'user') return '👤';
-    if (cat === 'ai') return '🤖';
-    return '🏯';
-  };
+  const getCategoryIcon = getPlayerCategoryIcon;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -621,8 +632,11 @@ export const PlayersPage: React.FC = () => {
                   className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-100"
                 >
                   <option value="user">{t('players_page.cat_user')}</option>
-                  <option value="ai">{t('players_page.cat_ai')}</option>
                   <option value="pro">{t('players_page.cat_pro')}</option>
+                  <option value="ladies">{t('players_page.cat_ladies')}</option>
+                  <option value="amateur">{t('players_page.cat_amateur')}</option>
+                  <option value="ai">{t('players_page.cat_ai')}</option>
+                  <option value="other">{t('players_page.cat_other')}</option>
                 </select>
               </div>
               <div>
@@ -671,11 +685,14 @@ export const PlayersPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { id: 'all', icon: '📚', label: t('library_page.tab_all'), count: categoryCounts.all },
-                { id: 'user', icon: '👤', label: t('players_page.cat_user'), count: categoryCounts.user },
-                { id: 'ai', icon: '🤖', label: t('players_page.cat_ai'), count: categoryCounts.ai },
-                { id: 'pro', icon: '🏯', label: t('players_page.cat_pro'), count: categoryCounts.pro },
-              ] as const
+                { id: 'all' as const, icon: '📚', label: t('library_page.tab_all'), count: categoryCounts.all },
+                ...PLAYER_CATEGORY_ORDER.map((cat) => ({
+                  id: cat,
+                  icon: getPlayerCategoryIcon(cat),
+                  label: t(`players_page.cat_${cat}`),
+                  count: categoryCounts[cat],
+                })),
+              ]
             ).map((tab) => {
               const active = categoryTab === tab.id;
               return (

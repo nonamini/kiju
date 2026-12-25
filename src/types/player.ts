@@ -4,7 +4,33 @@
  * Strict TypeScript, zero any (Rule 2).
  */
 
-export type PlayerCategory = 'user' | 'ai' | 'pro';
+export type PlayerCategory = 'pro' | 'ladies' | 'amateur' | 'user' | 'ai' | 'other';
+
+export const PLAYER_CATEGORY_ORDER: readonly PlayerCategory[] = [
+  'user',
+  'pro',
+  'ladies',
+  'amateur',
+  'ai',
+  'other',
+];
+
+export function getPlayerCategoryIcon(cat: PlayerCategory): string {
+  switch (cat) {
+    case 'user':
+      return '👤';
+    case 'pro':
+      return '🏯';
+    case 'ladies':
+      return '🌸';
+    case 'amateur':
+      return '🎓';
+    case 'ai':
+      return '🤖';
+    case 'other':
+      return '👥';
+  }
+}
 
 export interface OpeningTendencyEntry {
   name: string;

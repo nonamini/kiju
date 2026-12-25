@@ -13,10 +13,10 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { MatchPattern } from '../../types/evaluation';
 import type { KifuRecord } from '../../types/kifuRecord';
-import type {
-  PlayerCategory,
-  PlayerOpeningTendencyManual,
-  ShogiPlayerProfile,
+import {
+  getPlayerCategoryIcon,
+  type PlayerOpeningTendencyManual,
+  type ShogiPlayerProfile,
 } from '../../types/player';
 import {
   aggregatePlayerOpeningTendency,
@@ -68,11 +68,7 @@ export interface PlayerDetailModalProps {
   onUpdated: () => void;
 }
 
-function getCategoryIcon(cat: PlayerCategory): string {
-  if (cat === 'user') return '👤';
-  if (cat === 'ai') return '🤖';
-  return '🏯';
-}
+const getCategoryIcon = getPlayerCategoryIcon;
 
 function toSafeExternalHref(raw?: string): string | null {
   const trimmed = (raw ?? '').trim();
