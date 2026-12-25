@@ -35,7 +35,7 @@ export type KifuRecordSource = 'studio' | 'tree' | 'import';
 
 export type KifuWinner = 'sente' | 'gote' | 'draw' | 'unknown';
 
-export type KifuGameKind = 'pro' | 'ladies' | 'amateur' | 'self' | 'joseki' | 'other';
+export type KifuGameKind = 'pro' | 'ladies' | 'amateur' | 'self' | 'ai' | 'joseki' | 'other';
 
 export type KifuReviewStatus = 'unread' | 'read' | 'needs_review';
 

@@ -59,6 +59,7 @@ export type LibraryGameKindTabSetting =
   | 'ladies'
   | 'amateur'
   | 'self'
+  | 'ai'
   | 'joseki'
   | 'other';
 
@@ -171,6 +172,7 @@ const VALID_GAME_KIND_TABS = new Set([
   'ladies',
   'amateur',
   'self',
+  'ai',
   'joseki',
   'other',
 ]);

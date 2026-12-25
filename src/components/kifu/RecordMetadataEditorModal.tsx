@@ -322,6 +322,7 @@ export const RecordMetadataEditorModal: React.FC<
                 <option value="ladies">{t('library_page.game_kind_ladies')}</option>
                 <option value="amateur">{t('library_page.game_kind_amateur')}</option>
                 <option value="self">{t('library_page.game_kind_self')}</option>
+                <option value="ai">{t('library_page.game_kind_ai')}</option>
                 <option value="joseki">{t('library_page.game_kind_joseki')}</option>
                 <option value="other">{t('library_page.game_kind_other')}</option>
               </select>

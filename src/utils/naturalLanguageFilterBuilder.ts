@@ -16,9 +16,12 @@ import type { KifuGameKind, KifuWinner } from '../types/kifuRecord';
 const VALID_GAME_KINDS = new Set<string>([
   'all',
   'pro',
+  'ladies',
   'women_pro',
+  'amateur',
   'ama',
   'self',
+  'ai',
   'joseki',
   'other',
 ]);

@@ -44,6 +44,7 @@ const GAME_KIND_OPTIONS: ReadonlyArray<{ id: KifuGameKind; labelKey: string }> =
   { id: 'joseki', labelKey: 'studio_kifu_save.kind_joseki' },
   { id: 'other', labelKey: 'studio_kifu_save.kind_other' },
   { id: 'self', labelKey: 'studio_kifu_save.kind_self' },
+  { id: 'ai', labelKey: 'studio_kifu_save.kind_ai' },
   { id: 'pro', labelKey: 'studio_kifu_save.kind_pro' },
   { id: 'ladies', labelKey: 'studio_kifu_save.kind_ladies' },
   { id: 'amateur', labelKey: 'studio_kifu_save.kind_amateur' },

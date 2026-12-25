@@ -117,6 +117,7 @@ const SOURCE_TAGS_BY_GAME_KIND: Partial<Record<KifuGameKind, readonly string[]>>
     '切れ負け',
     '秒読み',
   ],
+  ai: ['AI対局', '実戦対局', '早指し対局', '切れ負け', '秒読み', '研究会'],
 };
 
 const TOURNAMENT_TAGS_BY_GAME_KIND: Partial<Record<KifuGameKind, readonly string[]>> = {
@@ -128,6 +129,7 @@ const TOURNAMENT_TAGS_BY_GAME_KIND: Partial<Record<KifuGameKind, readonly string
   ],
   amateur: [...AMATEUR_TOURNAMENT_TAGS, '新人王戦', '銀河戦', '朝日杯'],
   self: [...AMATEUR_TOURNAMENT_TAGS],
+  ai: [],
 };
 
 export const STRUCTURED_TAG_GROUPS: TagCategoryGroup[] = [
