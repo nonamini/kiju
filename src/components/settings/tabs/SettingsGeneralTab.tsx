@@ -207,6 +207,7 @@ export const SettingsGeneralTab: React.FC = () => {
             { id: 'ladies', labelKey: 'library_page.game_kind_ladies' },
             { id: 'amateur', labelKey: 'library_page.game_kind_amateur' },
             { id: 'self', labelKey: 'library_page.game_kind_self' },
+            { id: 'ai', labelKey: 'library_page.game_kind_ai' },
             { id: 'joseki', labelKey: 'library_page.game_kind_joseki' },
             { id: 'other', labelKey: 'library_page.game_kind_other' },
           ] as Array<{ id: LibraryGameKindTabSetting; labelKey: string }>).map((tab) => (

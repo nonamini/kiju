@@ -201,6 +201,7 @@ export const RecordTagEditorModal: React.FC<RecordTagEditorModalProps> = ({
                 { id: 'ladies', icon: '🌸', labelKey: 'library_page.game_kind_ladies' },
                 { id: 'amateur', icon: '🎓', labelKey: 'library_page.game_kind_amateur' },
                 { id: 'self', icon: '👤', labelKey: 'library_page.game_kind_self' },
+                { id: 'ai', icon: '🤖', labelKey: 'library_page.game_kind_ai' },
                 { id: 'joseki', icon: '📖', labelKey: 'library_page.game_kind_joseki' },
                 { id: 'other', icon: '🌳', labelKey: 'library_page.game_kind_other' },
               ] as const

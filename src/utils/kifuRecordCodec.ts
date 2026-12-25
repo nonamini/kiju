@@ -367,6 +367,7 @@ export function firestoreDocToKifuRecord(
         data.gameKind === 'ladies' ||
         data.gameKind === 'amateur' ||
         data.gameKind === 'self' ||
+        data.gameKind === 'ai' ||
         data.gameKind === 'joseki' ||
         data.gameKind === 'other'
           ? (data.gameKind as KifuGameKind)

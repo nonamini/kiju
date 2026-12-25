@@ -277,6 +277,8 @@ const AI_PLAYER_NAME_PATTERNS: readonly RegExp[] = [
   /ひよこ/,
   /ピヨ|ぴよ|piyo/i,
   /stockfish/i,
+  /電脳棋樹|denno[\s_-]*kiju/i,
+  /dlshogi|ふかうら王|fukauraou|激指|bonanza|floodgate/i,
   /やねうら王|yaneuraou/i,
   /水匠|suisho/i,
   /つようら王|tuyouraou/i,

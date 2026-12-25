@@ -75,6 +75,8 @@ export function inferMetadataFromFolderPath(folderPath: string): {
     gameKind = 'amateur';
   } else if (/プロ|公式|pro/.test(lowerFull)) {
     gameKind = 'pro';
+  } else if (/ai対局|ai同士|floodgate/.test(lowerFull)) {
+    gameKind = 'ai';
   } else if (/自戦|自分|対局|my|self/.test(lowerFull)) {
     gameKind = 'self';
   } else if (/定跡|joseki/.test(lowerFull)) {

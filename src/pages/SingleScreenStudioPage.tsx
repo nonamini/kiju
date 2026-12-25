@@ -1692,6 +1692,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           })()
         : player.kifu;
       const matchJkfJson = JSON.stringify(kifuForSave);
+      const isAiVsAiSave =
+        matchSentePlayer !== 'human' && matchGotePlayer !== 'human';
       const matchPayload: SavedStudioGame = {
         id: targetId,
         title,
@@ -1700,7 +1702,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         sentePlayerId: sMatch.profile?.id,
         gotePlayerId: gMatch.profile?.id,
         winner,
-        gameKind: 'self',
+        gameKind: isAiVsAiSave ? 'ai' : 'self',
         openingId: 'match',
         openingName: player.kifu.header['戦型'] || '実戦対局',
         tournament: player.kifu.header['棋戦'] || player.kifu.header['棋戦名'],
@@ -1710,7 +1712,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         jkfJson: matchJkfJson,
         tags: p2pSessionRef.current
           ? ['実戦対局', outcomeTag, t('p2p_match.kifu_tag')]
-          : ['実戦対局', outcomeTag],
+          : isAiVsAiSave
+            ? ['AI対局', '実戦対局', outcomeTag]
+            : ['実戦対局', outcomeTag],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -2542,6 +2546,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         ? activeGameId
         : `studio-game-${Date.now()}`;
     const suspendedJkfJson = JSON.stringify(player.kifu);
+    const isAiVsAiSuspend =
+      matchSentePlayer !== 'human' && matchGotePlayer !== 'human';
     const suspendedPayload: SavedStudioGame = {
       id: targetId,
       title: `${title} (中断)`,
@@ -2550,14 +2556,16 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       sentePlayerId: sMatch.profile?.id,
       gotePlayerId: gMatch.profile?.id,
       winner: 'unknown',
-      gameKind: 'self',
+      gameKind: isAiVsAiSuspend ? 'ai' : 'self',
       openingId: 'suspended',
       openingName: '中断局',
       matchDate: new Date().toLocaleDateString('ja-JP'),
       totalPlies: player.getMaxTesuu(),
       forkCount: 0,
       jkfJson: suspendedJkfJson,
-      tags: ['実戦対局', '中断局'],
+      tags: isAiVsAiSuspend
+        ? ['AI対局', '実戦対局', '中断局']
+        : ['実戦対局', '中断局'],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

@@ -203,6 +203,22 @@ export function inferGameKind(
     return 'other';
   }
 
+  const isAiSide = (rawName?: string, profile?: ShogiPlayerProfile): boolean => {
+    if (!rawName && !profile) return false;
+    if (isOwnerProfile(profile)) return false;
+    if (rawName && isGenericPlaceholderPlayerName(rawName)) return false;
+    if (profile?.category === 'ai') return true;
+    return Boolean(rawName && inferPlayerCategoryFromName(rawName, 'pro') === 'ai');
+  };
+
+  // 0.5. AI-vs-AI matches -> 'ai' (must run before SELF_PLATFORM_KEYWORDS which includes '実戦対局')
+  if (
+    isAiSide(record.senteName, senteProf) &&
+    isAiSide(record.goteName, goteProf)
+  ) {
+    return 'ai';
+  }
+
   // 1. Owner / user games or personal app platforms take priority -> 'self'
   if (
     isOwnerProfile(senteProf) ||
@@ -344,6 +360,8 @@ export function inferAutoKifuTags(
     tags.push('女流公式');
   } else if (gameKind === 'amateur') {
     tags.push('アマ公式');
+  } else if (gameKind === 'ai' && !tags.includes('AI対局')) {
+    tags.push('AI対局');
   }
 
   // Match platform keywords in tournament / location header
@@ -463,7 +481,7 @@ export function reclassifyAiPlayersAndSyncRecords(): {
   return { updatedPlayers: changedIds.size, updatedRecords };
 }
 
-const KIFU_CLASSIFICATION_V4_FLAG_KEY = 'joseki_tree_kifu_classification_v4_migrated';
+const KIFU_CLASSIFICATION_V5_FLAG_KEY = 'joseki_tree_kifu_classification_v5_migrated';
 
 function extractMetaFromTitle(title: string): string {
   const m = title.match(/\(([^)]+)\)\s*$/);
@@ -479,6 +497,7 @@ export function reclassifyAndAutoTagAllRecords(): {
   mergedTags: number;
 } {
   purgeGenericPlaceholderPlayers();
+  reclassifyAiPlayersAndSyncRecords();
 
   // 1. Clean up duplicate/legacy custom tag definitions in TagRegistry
   const registry = loadTagRegistry();
@@ -533,6 +552,8 @@ export function reclassifyAndAutoTagAllRecords(): {
       nextGameKind = 'joseki';
     } else if (isGenericStudy) {
       nextGameKind = 'other';
+    } else if (auto.gameKind === 'ai') {
+      nextGameKind = 'ai';
     } else if (rec.gameKind === 'self') {
       nextGameKind = 'self';
     } else if (auto.gameKind !== 'other') {
@@ -577,6 +598,7 @@ export function reclassifyAndAutoTagAllRecords(): {
       if (!workingTags.includes('アマ公式')) workingTags.push('アマ公式');
     } else if (
       nextGameKind === 'self' ||
+      nextGameKind === 'ai' ||
       nextGameKind === 'joseki' ||
       nextGameKind === 'other'
     ) {
@@ -709,12 +731,12 @@ export function migrateCustomTacticsToJosekiRecords(): number {
 export function runOneTimeKifuClassificationMigration(): boolean {
   try {
     const storage = getSafeStorage();
-    if (storage.getItem(KIFU_CLASSIFICATION_V4_FLAG_KEY) === '1') {
+    if (storage.getItem(KIFU_CLASSIFICATION_V5_FLAG_KEY) === '1') {
       return false;
     }
     const migratedCustom = migrateCustomTacticsToJosekiRecords();
     const result = reclassifyAndAutoTagAllRecords();
-    storage.setItem(KIFU_CLASSIFICATION_V4_FLAG_KEY, '1');
+    storage.setItem(KIFU_CLASSIFICATION_V5_FLAG_KEY, '1');
     return migratedCustom > 0 || result.updatedRecords > 0 || result.mergedTags > 0;
   } catch (err) {
     console.warn('[GameKindClassifier] Failed one-time classification migration:', err);

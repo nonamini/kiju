@@ -273,7 +273,8 @@ export const KifuLibraryPage: React.FC = () => {
       tab === 'pro' ||
       tab === 'ladies' ||
       tab === 'amateur' ||
-      tab === 'self'
+      tab === 'self' ||
+      tab === 'ai'
         ? tab
         : null;
     return {
@@ -425,6 +426,7 @@ export const KifuLibraryPage: React.FC = () => {
       ladies: 0,
       amateur: 0,
       self: 0,
+      ai: 0,
       joseki: 0,
       other: 0,
     };
@@ -1378,6 +1380,7 @@ export const KifuLibraryPage: React.FC = () => {
               { id: 'ladies', icon: '🌸', label: t('library_page.game_kind_ladies'), count: gameKindCounts.ladies },
               { id: 'amateur', icon: '🎓', label: t('library_page.game_kind_amateur'), count: gameKindCounts.amateur },
               { id: 'self', icon: '👤', label: t('library_page.game_kind_self'), count: gameKindCounts.self },
+              { id: 'ai', icon: '🤖', label: t('library_page.game_kind_ai'), count: gameKindCounts.ai },
             ] as const
           ).map((tab) => {
             const active = activeSection === 'kifu' && filter.gameKind === tab.id;

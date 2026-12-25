@@ -136,6 +136,7 @@ function getEnumFieldOptions(
         { value: 'ladies', label: t('library_page.game_kind_ladies') },
         { value: 'amateur', label: t('library_page.game_kind_amateur') },
         { value: 'self', label: t('library_page.game_kind_self') },
+        { value: 'ai', label: t('library_page.game_kind_ai') },
         { value: 'joseki', label: t('library_page.game_kind_joseki') },
         { value: 'other', label: t('library_page.game_kind_other') },
       ];

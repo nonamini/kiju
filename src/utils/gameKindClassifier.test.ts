@@ -7,6 +7,7 @@ import {
   migrateCustomTacticsToJosekiRecords,
   reclassifyAndAutoTagAllRecords,
 } from './gameKindClassifier';
+import { inferPlayerCategoryFromName } from './playerStorage';
 import {
   DELETED_KIFU_IDS_KEY,
   KIFU_RECORDS_STORAGE_KEY,
@@ -375,6 +376,90 @@ describe('gameKindClassifier (Issue #71)', () => {
 
       // Second call skips duplicate
       expect(migrateCustomTacticsToJosekiRecords()).toBe(0);
+    });
+
+    it('infers ai for AI-vs-AI matches (including DennoKiju-Type0) and reclassifies existing self AI matches', () => {
+      expect(inferPlayerCategoryFromName('電脳棋樹・零式', 'pro')).toBe('ai');
+      expect(
+        inferGameKind(
+          {
+            senteName: '電脳棋樹・零式',
+            goteName: 'Fairy-Stockfish 14',
+            tags: ['実戦対局'],
+          },
+          PROFILES
+        )
+      ).toBe('ai');
+      expect(
+        inferGameKind(
+          {
+            sentePlayerId: 'user-main',
+            senteName: 'あなた',
+            goteName: '電脳棋樹・零式',
+            tags: ['実戦対局'],
+          },
+          PROFILES
+        )
+      ).toBe('self');
+
+      const aiTags = inferAutoKifuTags(
+        {
+          senteName: '電脳棋樹・零式',
+          goteName: 'Fairy-Stockfish 14',
+        },
+        PROFILES
+      );
+      expect(aiTags.gameKind).toBe('ai');
+      expect(aiTags.tags).toContain('AI対局');
+
+      const storage = getSafeStorage();
+      storage.removeItem(KIFU_RECORDS_STORAGE_KEY);
+      saveKifuRecords([
+        {
+          id: 'ai-vs-ai-legacy',
+          title: '電脳棋樹・零式 vs Fairy-Stockfish 14',
+          contentHash: 'h-ai-1',
+          source: 'studio',
+          senteName: '電脳棋樹・零式',
+          goteName: 'Fairy-Stockfish 14',
+          openingId: 'match',
+          openingName: '実戦対局',
+          totalPlies: 84,
+          jkfJson: '{}',
+          gameKind: 'self',
+          tags: ['実戦対局', '詰み'],
+          isIncludedInTree: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 'human-vs-ai-self',
+          title: 'あなた vs 電脳棋樹・零式',
+          contentHash: 'h-self-1',
+          source: 'studio',
+          sentePlayerId: 'user-main',
+          senteName: 'あなた',
+          goteName: '電脳棋樹・零式',
+          openingId: 'match',
+          openingName: '実戦対局',
+          totalPlies: 60,
+          jkfJson: '{}',
+          gameKind: 'self',
+          tags: ['実戦対局'],
+          isIncludedInTree: false,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]);
+
+      reclassifyAndAutoTagAllRecords();
+      const updated = loadKifuRecords();
+      const aiRec = updated.find((r) => r.id === 'ai-vs-ai-legacy')!;
+      expect(aiRec.gameKind).toBe('ai');
+      expect(aiRec.tags).toContain('AI対局');
+
+      const humanRec = updated.find((r) => r.id === 'human-vs-ai-self')!;
+      expect(humanRec.gameKind).toBe('self');
     });
   });
 });

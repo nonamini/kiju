@@ -14,6 +14,7 @@ export const PROTECTED_MATCH_GAME_KINDS: ReadonlySet<KifuGameKind> = new Set([
   'ladies',
   'amateur',
   'self',
+  'ai',
 ]);
 
 interface JkfMainlineMoveEntry {
