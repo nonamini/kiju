@@ -104,11 +104,22 @@ import {
   selectAiSparringMove,
 } from '../utils/aiSparringPersonality';
 import {
+  resolveActiveSideSparringProfile,
   resolveSideTimeControl,
   resolveTickingTurn,
   useMatchClock,
   useMatchSession,
 } from '../hooks/useMatchSession';
+import { DENNO_KIJU_ENGINE_ID } from '../engine/engineConfig';
+import { resolveProfileScaledThinkTimeMs } from '../utils/aiSparringPersonality';
+import {
+  buildDennoKijuStudyResetOptions,
+  buildDennoKijuUsiOptions,
+  DennoKijuSideConfig,
+  loadDennoKijuSideConfig,
+  saveDennoKijuSideConfig,
+  shouldUseNativeDennoKijuMove,
+} from '../utils/dennoKijuMatchConfig';
 import {
   BeginnerAssistConfig,
   loadBeginnerAssistConfig,
@@ -597,7 +608,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     sparringProfiles,
     setSelectedSparringProfileId,
     activeSparringProfile,
+    goteSparringProfile,
+    setGoteSparringProfileId,
     aiCooldownRef,
+    goteAiCooldownRef,
     isHandicapTime,
     setIsHandicapTime,
     baseTimeMin,
@@ -1103,6 +1117,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const aiMatchInFlightKeyRef = useRef<string | null>(null);
   const [aiThinkingBudget, setAiThinkingBudget] =
     useState<AiThinkingBudgetSnapshot | null>(null);
+  const [senteDennoKijuConfig, setSenteDennoKijuConfig] =
+    useState<DennoKijuSideConfig>(() => loadDennoKijuSideConfig(0));
+  const [goteDennoKijuConfig, setGoteDennoKijuConfig] =
+    useState<DennoKijuSideConfig>(() => loadDennoKijuSideConfig(1));
 
   useEffect(() => {
     if (!isRouteActive || !isMatchActive || matchResult || p2pSession !== null || !engine.isReady) return;
@@ -1129,27 +1147,46 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     if (aiMatchInFlightKeyRef.current === turnSearchKey) return;
     aiMatchInFlightKeyRef.current = turnSearchKey;
 
-    // Dynamic AI Think Time (clock-aware without hardcoded global phase clamp):
+    // Dynamic AI Think Time (per-preset phase scaling + clock safety):
+    const activeSide: 0 | 1 = turn === 1 ? 1 : 0;
+    const isAiVsAi =
+      matchSentePlayer !== 'human' && matchGotePlayer !== 'human';
+    const sideProfile = resolveActiveSideSparringProfile(
+      matchSentePlayer,
+      matchGotePlayer,
+      activeSide,
+      activeSparringProfile,
+      goteSparringProfile
+    );
+    const sideCooldownRef =
+      isAiVsAi && activeSide === 1 ? goteAiCooldownRef : aiCooldownRef;
+    const sideDennoCfg =
+      activeSide === 0 ? senteDennoKijuConfig : goteDennoKijuConfig;
+
     const aiRemainingSec = isSente ? senteRemainingSec : goteRemainingSec;
     const aiByoyomiSec = isSente ? senteByoyomiRemaining : goteByoyomiRemaining;
-    const sideTc = resolveSideTimeControl(matchSession, isSente ? 0 : 1);
+    const sideTc = resolveSideTimeControl(matchSession, activeSide);
 
-    let dynamicMovetime = matchAiThinkTime;
+    let dynamicMovetime = resolveProfileScaledThinkTimeMs(
+      matchAiThinkTime,
+      currentPly,
+      sideProfile
+    );
 
     if (aiRemainingSec <= 0 && sideTc.byoyomiSec > 0 && aiByoyomiSec > 0) {
       // In byoyomi or 1-move N sec, think for at most byoyomi - 1 second (min 400ms)
       dynamicMovetime = Math.min(
-        matchAiThinkTime,
+        dynamicMovetime,
         Math.max(400, (aiByoyomiSec - 1) * 1000)
       );
     } else if (sideTc.baseTimeMin > 0 && aiRemainingSec < 30) {
       // Time trouble in main clock: fast moves
-      dynamicMovetime = Math.min(matchAiThinkTime, 500);
+      dynamicMovetime = Math.min(dynamicMovetime, 500);
     }
 
     const displayBudgetMs =
       sideTc.baseTimeMin === 0 && sideTc.byoyomiSec === 0
-        ? matchAiThinkTime
+        ? Math.max(matchAiThinkTime, dynamicMovetime)
         : dynamicMovetime;
 
     // Guided Sparring (Issue #111): follow tactic note line before free play
@@ -1184,7 +1221,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
 
     const sfen = player.shogi.toSFENString();
-    const activeSide: 0 | 1 = turn === 1 ? 1 : 0;
 
     let isSubscribed = true;
     setAiThinkingBudget({
@@ -1192,12 +1228,20 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       startedAtMs: performance.now(),
       budgetMs: displayBudgetMs,
     });
-    engine.setOption('MultiPV', activeSparringProfile.multiPvCount);
+    if (activeParticipant === DENNO_KIJU_ENGINE_ID) {
+      for (const opt of buildDennoKijuUsiOptions(
+        sideDennoCfg,
+        sideProfile.multiPvCount
+      )) {
+        engine.setOption(opt.name, opt.value);
+      }
+    } else {
+      engine.setOption('MultiPV', sideProfile.multiPvCount);
+    }
     engine
       .searchPosition(sfen, undefined, { movetime: dynamicMovetime })
       .then((res) => {
         if (!isSubscribed || !isMatchActive) return;
-        if (!res.bestMove) return;
         if (!res.bestMove) return;
 
         // Update live evaluation history for the current position so the Eval Bar reflects it immediately!
@@ -1211,43 +1255,49 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         }
 
         const turnColor: 0 | 1 = player.shogi.turn === 1 ? 1 : 0;
-        const candidates = res.evaluation?.candidates ?? [];
-        const tacticBookMoves = extractBookMovesFromTactics(
-          sfen,
-          activeSparringProfile.assignedTacticIds
-        );
-        const rivalBookMoves = getRivalSignatureBookMoves(
-          activeSparringProfile.id,
-          player.shogi,
-          currentPly
-        );
-        const bookMoves = Array.from(new Set([...rivalBookMoves, ...tacticBookMoves]));
-        const selection = selectAiSparringMove({
-          shogi: player.shogi,
-          sfen,
-          ply: currentPly,
-          turnColor,
-          profile: activeSparringProfile,
-          candidates,
-          fallbackBestMove: res.bestMove,
-          cooldownRemaining: aiCooldownRef.current,
-          bookMoves,
-        });
-        aiCooldownRef.current = selection.nextCooldown;
+        let selectedUsi = res.bestMove;
+        if (!shouldUseNativeDennoKijuMove(activeParticipant, sideDennoCfg)) {
+          const candidates = res.evaluation?.candidates ?? [];
+          const tacticBookMoves = extractBookMovesFromTactics(
+            sfen,
+            sideProfile.assignedTacticIds
+          );
+          const rivalBookMoves = getRivalSignatureBookMoves(
+            sideProfile.id,
+            player.shogi,
+            currentPly
+          );
+          const bookMoves = Array.from(
+            new Set([...rivalBookMoves, ...tacticBookMoves])
+          );
+          const selection = selectAiSparringMove({
+            shogi: player.shogi,
+            sfen,
+            ply: currentPly,
+            turnColor,
+            profile: sideProfile,
+            candidates,
+            fallbackBestMove: res.bestMove,
+            cooldownRemaining: sideCooldownRef.current,
+            bookMoves,
+          });
+          sideCooldownRef.current = selection.nextCooldown;
+          selectedUsi = selection.selectedUsi;
+        }
 
         if (
-          selection.selectedUsi &&
-          selection.selectedUsi !== 'resign' &&
-          selection.selectedUsi !== '(none)'
+          selectedUsi &&
+          selectedUsi !== 'resign' &&
+          selectedUsi !== '(none)'
         ) {
-          const parsed = parseUsiMove(selection.selectedUsi, player.shogi);
+          const parsed = parseUsiMove(selectedUsi, player.shogi);
           if (parsed) {
             executeStudyMove(parsed.from, parsed.to, parsed.piece, parsed.promote);
           }
-        } else if (selection.selectedUsi === 'resign') {
+        } else if (selectedUsi === 'resign') {
           // AI resigned -> Human victory (or opposite AI victory in AI-vs-AI)
           handleFinishMatch(turnColor === matchPlayerSide ? 'resign_lose' : 'resign_win');
-        } else if (selection.selectedUsi === 'win') {
+        } else if (selectedUsi === 'win') {
           handleFinishMatch(turnColor === matchPlayerSide ? 'win' : 'mate_lose');
         }
       })
@@ -1475,6 +1525,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       setActiveGuidedConfig(null);
     }
     aiCooldownRef.current = 0;
+    goteAiCooldownRef.current = 0;
     setHintsUsedCount(0);
     setActiveHintMove(null);
     setMatchResult(null);
@@ -1499,10 +1550,20 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     bumpVersion();
   };
 
+  // Reset DennoKiju-Type0 back to full-strength Normal mode for Study / Batch Analysis
+  const resetDennoKijuForStudy = () => {
+    if (engine.activeEngineId === DENNO_KIJU_ENGINE_ID) {
+      for (const opt of buildDennoKijuStudyResetOptions(studyMultiPv)) {
+        engine.setOption(opt.name, opt.value);
+      }
+    }
+  };
+
   // Exit match mode
   const handleExitMatch = () => {
     aiMatchInFlightKeyRef.current = null;
     setAiThinkingBudget(null);
+    resetDennoKijuForStudy();
     if (p2pSessionRef.current) {
       p2pSessionRef.current.connection.close();
       setP2pSession(null);
@@ -1518,6 +1579,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   // Auto-save completed match to Kifu Library and open result modal
   const handleFinishMatch = (outcome: StudioMatchOutcome) => {
     setAiThinkingBudget(null);
+    resetDennoKijuForStudy();
     setMatchResult(outcome);
     setIsResultModalOpen(true);
 
@@ -1534,7 +1596,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         outcome === 'mate_win' ||
         outcome === 'timeout_win';
 
+      const hasHumanParticipant =
+        matchSentePlayer === 'human' || matchGotePlayer === 'human';
       if (
+        hasHumanParticipant &&
         outcome !== 'sanyata_draw' &&
         outcome !== 'impasse_draw' &&
         isRivalAiProfileId(activeSparringProfile.id)
@@ -1664,12 +1729,22 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         )
       ) {
         saveStudioGame(savedMatch);
+        const isAiVsAiMatch =
+          matchSentePlayer !== 'human' && matchGotePlayer !== 'human';
         updateKifuRecord(targetId, {
           aiMatchMeta: {
             sparringProfileId: activeSparringProfile.id,
             sparringProfileName: activeSparringProfile.isBuiltin
               ? t(`ai_sparring.preset_${activeSparringProfile.id}`, activeSparringProfile.name)
               : activeSparringProfile.name,
+            ...(isAiVsAiMatch
+              ? {
+                  goteSparringProfileId: goteSparringProfile.id,
+                  goteSparringProfileName: goteSparringProfile.isBuiltin
+                    ? t(`ai_sparring.preset_${goteSparringProfile.id}`, goteSparringProfile.name)
+                    : goteSparringProfile.name,
+                }
+              : {}),
             isRivalTarget: isRivalAiProfileId(activeSparringProfile.id),
           },
         });
@@ -2502,6 +2577,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
     // Stop active match and restore normal view
     setAiThinkingBudget(null);
+    resetDennoKijuForStudy();
     setIsMatchActive(false);
     setIsZenMode(false);
     setActiveHintMove(null);
@@ -9549,7 +9625,14 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       goteByoyomiSec,
                       goteFischerSec,
                       activeSparringProfile,
+                      goteSparringProfile,
                       sparringProfiles,
+                      senteDennoKijuConfig,
+                      goteDennoKijuConfig,
+                      onChangeSenteDennoKijuConfig: (cfg) =>
+                        setSenteDennoKijuConfig(saveDennoKijuSideConfig(0, cfg)),
+                      onChangeGoteDennoKijuConfig: (cfg) =>
+                        setGoteDennoKijuConfig(saveDennoKijuSideConfig(1, cfg)),
                       matchAiThinkTime,
                       clockSwitchMode,
                       hintLimit,
@@ -9569,6 +9652,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       },
                       onOpenAiSettings: () => openSettings('ai'),
                       onSelectSparringProfile: setSelectedSparringProfileId,
+                      onSelectGoteSparringProfile: setGoteSparringProfileId,
                       onChangeAiThinkTime: setMatchAiThinkTime,
                       onToggleHandicapTime: setIsHandicapTime,
                       onChangeBaseTimeMin: (min) => {

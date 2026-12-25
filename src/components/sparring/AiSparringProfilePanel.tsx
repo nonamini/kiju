@@ -58,6 +58,12 @@ export const AiSparringProfilePanel: React.FC<AiSparringProfilePanelProps> = ({
   const [draftBookIds, setDraftBookIds] = useState<string[]>(
     selectedProfile.assignedTacticIds
   );
+  const [draftOpeningScale, setDraftOpeningScale] = useState<number>(
+    selectedProfile.openingTimeScalePct ?? 100
+  );
+  const [draftEndgameScale, setDraftEndgameScale] = useState<number>(
+    selectedProfile.endgameTimeScalePct ?? 100
+  );
 
   const tacticsList = useMemo(() => loadTacticsItems(), []);
 
@@ -70,6 +76,8 @@ export const AiSparringProfilePanel: React.FC<AiSparringProfilePanelProps> = ({
     setDraftFormation(p.formationStyle);
     setDraftPace(p.paceStyle);
     setDraftBookIds(p.assignedTacticIds);
+    setDraftOpeningScale(p.openingTimeScalePct ?? 100);
+    setDraftEndgameScale(p.endgameTimeScalePct ?? 100);
   };
 
   const handleSelectChange = (nextId: string) => {
@@ -106,6 +114,8 @@ export const AiSparringProfilePanel: React.FC<AiSparringProfilePanelProps> = ({
       paceStyle: draftPace,
       assignedTacticIds: draftBookIds,
       bookMaxCpLoss: selectedProfile.bookMaxCpLoss || 150,
+      openingTimeScalePct: draftOpeningScale,
+      endgameTimeScalePct: draftEndgameScale,
     });
   };
 
@@ -260,6 +270,37 @@ export const AiSparringProfilePanel: React.FC<AiSparringProfilePanelProps> = ({
                 <option value="aggressive">{t('ai_sparring.pace_aggressive')}</option>
                 <option value="positional">{t('ai_sparring.pace_positional')}</option>
               </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] text-slate-400 mb-0.5">
+                {t('ai_sparring.opening_time_scale_label')} ({draftOpeningScale}%)
+              </label>
+              <input
+                type="range"
+                min={20}
+                max={150}
+                step={5}
+                value={draftOpeningScale}
+                onChange={(e) => setDraftOpeningScale(Number(e.target.value))}
+                className="w-full accent-amber-500"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 mb-0.5">
+                {t('ai_sparring.endgame_time_scale_label')} ({draftEndgameScale}%)
+              </label>
+              <input
+                type="range"
+                min={20}
+                max={150}
+                step={5}
+                value={draftEndgameScale}
+                onChange={(e) => setDraftEndgameScale(Number(e.target.value))}
+                className="w-full accent-amber-500"
+              />
             </div>
           </div>
 

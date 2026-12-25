@@ -13,6 +13,7 @@ import {
 } from '../../../utils/rivalAiTargets';
 import { useTranslation } from 'react-i18next';
 import {
+  DENNO_KIJU_ENGINE_ID,
   EngineId,
   EngineProfile,
   resolveEngineDisplayName,
@@ -20,7 +21,14 @@ import {
 import {
   AiSparringProfile,
   saveSelectedAiSparringProfileId,
+  saveSelectedGoteAiSparringProfileId,
 } from '../../../utils/aiSparringPersonality';
+import type {
+  DennoKijuHumanTimePacing,
+  DennoKijuPlayMode,
+  DennoKijuSideConfig,
+  DennoKijuStyleArchetype,
+} from '../../../utils/dennoKijuMatchConfig';
 import { loadPlayerProfiles } from '../../../utils/playerStorage';
 import { StudioMatchOutcome } from '../../kifu/StudioMatchResultModal';
 import { P2pConnectedSession } from '../../sparring/P2pMatchModal';
@@ -45,7 +53,12 @@ export interface AiMatchSetupProps {
   goteByoyomiSec: number;
   goteFischerSec: number;
   activeSparringProfile: AiSparringProfile;
+  goteSparringProfile?: AiSparringProfile;
   sparringProfiles: AiSparringProfile[];
+  senteDennoKijuConfig?: DennoKijuSideConfig;
+  goteDennoKijuConfig?: DennoKijuSideConfig;
+  onChangeSenteDennoKijuConfig?: (cfg: DennoKijuSideConfig) => void;
+  onChangeGoteDennoKijuConfig?: (cfg: DennoKijuSideConfig) => void;
   matchAiThinkTime: number;
   clockSwitchMode: 'auto' | 'manual';
   hintLimit: number;
@@ -60,6 +73,7 @@ export interface AiMatchSetupProps {
   onSelectPresetTimeControl: (min: number, byo: number, fischer: number) => void;
   onOpenAiSettings: () => void;
   onSelectSparringProfile: (profileId: string) => void;
+  onSelectGoteSparringProfile?: (profileId: string) => void;
   onChangeAiThinkTime: (ms: number) => void;
   onToggleHandicapTime: (checked: boolean) => void;
   onChangeBaseTimeMin: (min: number) => void;
@@ -137,6 +151,138 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
   hudProps,
 }) => {
   const { t } = useTranslation();
+  const isAiVsAi =
+    setupProps.matchSentePlayer !== 'human' &&
+    setupProps.matchGotePlayer !== 'human';
+  const [rivalTargetSide, setRivalTargetSide] = React.useState<0 | 1>(0);
+  const goteProfile =
+    setupProps.goteSparringProfile ?? setupProps.activeSparringProfile;
+
+  const renderProfileOptionLabel = (p: AiSparringProfile) => {
+    const rival = RIVAL_AI_TARGETS.find((r) => r.id === p.id);
+    return rival
+      ? t(rival.nameKey)
+      : p.isBuiltin
+        ? t(`ai_sparring.preset_${p.id}`, { defaultValue: p.name })
+        : p.name;
+  };
+
+  const renderDennoKijuSideControls = (
+    sideLabel: string,
+    accentClass: string,
+    cfg: DennoKijuSideConfig,
+    onChange: (next: DennoKijuSideConfig) => void
+  ) => (
+    <div className="p-2 rounded-lg bg-slate-900/80 border border-slate-800 space-y-1.5">
+      <div className={`text-[11px] font-bold ${accentClass}`}>
+        🤖 {t('ai_sparring.denno_kiju_config_title')} ({sideLabel})
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <div>
+          <label className="block text-[10px] text-slate-400 mb-0.5">
+            {t('ai_sparring.denno_kiju_archetype')}
+          </label>
+          <select
+            value={cfg.styleArchetype}
+            disabled={isMatchActive}
+            onChange={(e) =>
+              onChange({
+                ...cfg,
+                styleArchetype: e.target.value as DennoKijuStyleArchetype,
+              })
+            }
+            className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200"
+          >
+            {(['ModernAI', 'ProOrthodox', 'LadiesAttack', 'AmateurTop'] as const).map(
+              (a) => (
+                <option key={a} value={a}>
+                  {t(`ai_sparring.arch_${a}`)}
+                </option>
+              )
+            )}
+          </select>
+        </div>
+        <div>
+          <label className="block text-[10px] text-slate-400 mb-0.5">
+            {t('ai_sparring.denno_kiju_play_mode')}
+          </label>
+          <select
+            value={cfg.playMode}
+            disabled={isMatchActive}
+            onChange={(e) =>
+              onChange({
+                ...cfg,
+                playMode: e.target.value as DennoKijuPlayMode,
+              })
+            }
+            className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200"
+          >
+            {(['Normal', 'HumanPractical', 'Entertain', 'WorstMove'] as const).map(
+              (m) => (
+                <option key={m} value={m}>
+                  {t(`ai_sparring.mode_${m}`)}
+                </option>
+              )
+            )}
+          </select>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5 items-center">
+        <div>
+          <label className="block text-[10px] text-slate-400 mb-0.5">
+            {t('ai_sparring.denno_kiju_skill')}: {cfg.skillLevel}
+          </label>
+          <input
+            type="range"
+            min={0}
+            max={20}
+            value={cfg.skillLevel}
+            disabled={isMatchActive}
+            onChange={(e) =>
+              onChange({ ...cfg, skillLevel: Number(e.target.value) })
+            }
+            className="w-full accent-amber-500"
+          />
+        </div>
+        <div>
+          <label className="block text-[10px] text-slate-400 mb-0.5">
+            {t('ai_sparring.denno_kiju_pacing')}
+          </label>
+          <select
+            value={cfg.humanTimePacing}
+            disabled={isMatchActive}
+            onChange={(e) =>
+              onChange({
+                ...cfg,
+                humanTimePacing: e.target.value as DennoKijuHumanTimePacing,
+              })
+            }
+            className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200"
+          >
+            {(['Off', 'Natural', 'RapidBluff', 'DeepThinker'] as const).map(
+              (p) => (
+                <option key={p} value={p}>
+                  {t(`ai_sparring.pacing_${p}`)}
+                </option>
+              )
+            )}
+          </select>
+        </div>
+      </div>
+      <label className="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={cfg.mateThinkDelay}
+          disabled={isMatchActive}
+          onChange={(e) =>
+            onChange({ ...cfg, mateThinkDelay: e.target.checked })
+          }
+          className="rounded border-slate-700 text-amber-500"
+        />
+        <span>{t('ai_sparring.denno_kiju_mate_delay')}</span>
+      </label>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -346,11 +492,13 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
             </div>
           </div>
 
-          {/* AI Sparring Preset Selector (configured in Engine Settings, Issue #24) */}
-          <div className="space-y-1.5">
+          {/* AI Sparring Preset Selector (independent Sente & Gote in AI-vs-AI) */}
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="text-[11px] font-semibold text-slate-400">
-                {t('ai_sparring.preset_label')}
+                {isAiVsAi
+                  ? t('ai_sparring.sente_preset_label')
+                  : t('ai_sparring.preset_label')}
               </label>
               <button
                 type="button"
@@ -370,19 +518,11 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
               }}
               className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer disabled:opacity-50"
             >
-              {setupProps.sparringProfiles.map((p) => {
-                const rival = RIVAL_AI_TARGETS.find((r) => r.id === p.id);
-                const label = rival
-                  ? t(rival.nameKey)
-                  : p.isBuiltin
-                    ? t(`ai_sparring.preset_${p.id}`, { defaultValue: p.name })
-                    : p.name;
-                return (
-                  <option key={p.id} value={p.id}>
-                    {label}
-                  </option>
-                );
-              })}
+              {setupProps.sparringProfiles.map((p) => (
+                <option key={`sente-prof-${p.id}`} value={p.id}>
+                  {renderProfileOptionLabel(p)}
+                </option>
+              ))}
             </select>
             <div className="text-[10px] text-slate-400 flex flex-wrap gap-x-2">
               <span>MultiPV={setupProps.activeSparringProfile.multiPvCount}</span>
@@ -398,6 +538,57 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 </span>
               )}
             </div>
+
+            {isAiVsAi && (
+              <div className="space-y-1 pt-1 border-t border-slate-800/60">
+                <label className="block text-[11px] font-semibold text-blue-300">
+                  {t('ai_sparring.gote_preset_label')}
+                </label>
+                <select
+                  value={goteProfile.id}
+                  disabled={isMatchActive}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setupProps.onSelectGoteSparringProfile?.(nextId);
+                    saveSelectedGoteAiSparringProfileId(nextId);
+                  }}
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer disabled:opacity-50"
+                >
+                  {setupProps.sparringProfiles.map((p) => (
+                    <option key={`gote-prof-${p.id}`} value={p.id}>
+                      {renderProfileOptionLabel(p)}
+                    </option>
+                  ))}
+                </select>
+                <div className="text-[10px] text-slate-400 flex flex-wrap gap-x-2">
+                  <span>MultiPV={goteProfile.multiPvCount}</span>
+                  <span>
+                    {t('ai_sparring.inaccuracy_label')}:{' '}
+                    {Math.round(goteProfile.inaccuracyRate * 100)}%
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {setupProps.matchSentePlayer === DENNO_KIJU_ENGINE_ID &&
+              setupProps.senteDennoKijuConfig &&
+              setupProps.onChangeSenteDennoKijuConfig &&
+              renderDennoKijuSideControls(
+                t('studio.match.player_sente', '先手'),
+                'text-amber-300',
+                setupProps.senteDennoKijuConfig,
+                setupProps.onChangeSenteDennoKijuConfig
+              )}
+
+            {setupProps.matchGotePlayer === DENNO_KIJU_ENGINE_ID &&
+              setupProps.goteDennoKijuConfig &&
+              setupProps.onChangeGoteDennoKijuConfig &&
+              renderDennoKijuSideControls(
+                t('studio.match.player_gote', '後手'),
+                'text-sky-300',
+                setupProps.goteDennoKijuConfig,
+                setupProps.onChangeGoteDennoKijuConfig
+              )}
           </div>
 
           {/* Rival Target AIs (Issue #114) */}
@@ -406,21 +597,53 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
               <label className="text-[11px] font-semibold text-slate-400">
                 {t('rival_ai.section_title')}
               </label>
-              {(() => {
-                const summary = getRivalConquestSummary(setupProps.rivalConquests ?? {});
-                return (
-                  <span className="text-[10px] font-semibold text-amber-300">
-                    {t('rival_ai.summary', {
-                      conquered: summary.conqueredCount,
-                      total: summary.totalRivals,
-                    })}
-                  </span>
-                );
-              })()}
+              <div className="flex items-center gap-1.5">
+                {isAiVsAi && (
+                  <div className="flex rounded overflow-hidden border border-slate-700 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setRivalTargetSide(0)}
+                      className={`px-1.5 py-0.5 font-bold ${
+                        rivalTargetSide === 0
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-slate-900 text-slate-400'
+                      }`}
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRivalTargetSide(1)}
+                      className={`px-1.5 py-0.5 font-bold ${
+                        rivalTargetSide === 1
+                          ? 'bg-blue-500 text-slate-950'
+                          : 'bg-slate-900 text-slate-400'
+                      }`}
+                    >
+                      △
+                    </button>
+                  </div>
+                )}
+                {(() => {
+                  const summary = getRivalConquestSummary(setupProps.rivalConquests ?? {});
+                  return (
+                    <span className="text-[10px] font-semibold text-amber-300">
+                      {t('rival_ai.summary', {
+                        conquered: summary.conqueredCount,
+                        total: summary.totalRivals,
+                      })}
+                    </span>
+                  );
+                })()}
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {RIVAL_AI_TARGETS.map((rival) => {
-                const isSelected = setupProps.activeSparringProfile.id === rival.id;
+                const targetProfile =
+                  isAiVsAi && rivalTargetSide === 1
+                    ? goteProfile
+                    : setupProps.activeSparringProfile;
+                const isSelected = targetProfile.id === rival.id;
                 const rec = setupProps.rivalConquests?.[rival.id];
                 const wins = rec?.wins ?? 0;
                 const isConquered = Boolean(rec?.conqueredAt) || wins >= rival.targetWins;
@@ -428,7 +651,15 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                   <button
                     key={rival.id}
                     type="button"
-                    onClick={() => setupProps.onSelectSparringProfile(rival.id)}
+                    onClick={() => {
+                      if (isAiVsAi && rivalTargetSide === 1) {
+                        setupProps.onSelectGoteSparringProfile?.(rival.id);
+                        saveSelectedGoteAiSparringProfileId(rival.id);
+                      } else {
+                        setupProps.onSelectSparringProfile(rival.id);
+                        saveSelectedAiSparringProfileId(rival.id);
+                      }
+                    }}
                     className={`p-2 rounded-lg border text-left transition cursor-pointer ${
                       isSelected
                         ? 'bg-amber-500/15 border-amber-500/60 text-amber-200'
