@@ -118,6 +118,15 @@ export function normalizePlayerName(rawName: string): { normalized: string; dete
   };
 }
 
+const VALID_PLAYER_CATEGORIES: ReadonlySet<string> = new Set([
+  'pro',
+  'ladies',
+  'amateur',
+  'user',
+  'ai',
+  'other',
+]);
+
 /**
  * Loads all player profiles from localStorage.
  */
@@ -134,7 +143,9 @@ export function loadPlayerProfiles(): ShogiPlayerProfile[] {
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return [...INITIAL_DEFAULT_PLAYERS];
     }
-    return parsed as ShogiPlayerProfile[];
+    return (parsed as ShogiPlayerProfile[]).map((p) =>
+      VALID_PLAYER_CATEGORIES.has(p.category) ? p : { ...p, category: 'other' }
+    );
   } catch (err) {
     console.error('Failed to load player profiles:', err);
     return [...INITIAL_DEFAULT_PLAYERS];
@@ -246,7 +257,7 @@ export function findMatchingPlayer(
  */
 export function registerNewPlayer(params: {
   name: string;
-  category: 'user' | 'ai' | 'pro';
+  category: PlayerCategory;
   title?: string;
   note?: string;
   rawAlias?: string;
@@ -290,16 +301,27 @@ const AI_PLAYER_NAME_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
- * Infers `'ai'` when a player name matches known engine / PiyoShogi CPU patterns.
+ * Infers a refined PlayerCategory from player name and optional title/alias hints.
  */
 export function inferPlayerCategoryFromName(
   rawName: string,
-  fallback: PlayerCategory = 'pro'
+  fallback: PlayerCategory = 'pro',
+  titleHint?: string
 ): PlayerCategory {
   const trimmed = rawName.trim();
-  if (!trimmed) return fallback;
-  if (AI_PLAYER_NAME_PATTERNS.some((re) => re.test(trimmed))) {
+  const combined = `${trimmed} ${titleHint ?? ''}`.trim();
+  if (!combined) return fallback;
+  if (AI_PLAYER_NAME_PATTERNS.some((re) => re.test(combined))) {
     return 'ai';
+  }
+  if (combined.includes('女流')) {
+    return 'ladies';
+  }
+  if (/アマ|奨励会|三段リーグ|研修会/.test(combined)) {
+    return 'amateur';
+  }
+  if (/\(?[RＲ]\d{3,4}\)?/i.test(combined)) {
+    return 'other';
   }
   return fallback;
 }
@@ -353,7 +375,7 @@ export function purgeGenericPlaceholderPlayers(): number {
  */
 export function resolveOrRegisterPlayer(
   rawName: string,
-  categoryHint: 'pro' | 'user' | 'ai' = 'pro'
+  categoryHint: PlayerCategory = 'pro'
 ): { profile: ShogiPlayerProfile; isNewlyCreated: boolean } {
   if (isGenericPlaceholderPlayerName(rawName)) {
     const cleanFallback = rawName?.trim() || '先手';

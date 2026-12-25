@@ -5,9 +5,15 @@ import {
   inferGameKind,
   isOwnerProfile,
   migrateCustomTacticsToJosekiRecords,
+  reclassifyAiPlayersAndSyncRecords,
   reclassifyAndAutoTagAllRecords,
 } from './gameKindClassifier';
-import { inferPlayerCategoryFromName } from './playerStorage';
+import {
+  inferPlayerCategoryFromName,
+  loadPlayerProfiles,
+  PLAYERS_STORAGE_KEY,
+  savePlayerProfiles,
+} from './playerStorage';
 import {
   DELETED_KIFU_IDS_KEY,
   KIFU_RECORDS_STORAGE_KEY,
@@ -460,6 +466,46 @@ describe('gameKindClassifier (Issue #71)', () => {
 
       const humanRec = updated.find((r) => r.id === 'human-vs-ai-self')!;
       expect(humanRec.gameKind).toBe('self');
+    });
+
+    it('infers ladies/amateur/other/ai/pro player categories and reclassifies existing pro profiles', () => {
+      expect(inferPlayerCategoryFromName('福間香奈 女流五冠', 'pro')).toBe('ladies');
+      expect(inferPlayerCategoryFromName('鈴木一郎 アマ三段', 'pro')).toBe('amateur');
+      expect(inferPlayerCategoryFromName('田中 奨励会三段', 'pro')).toBe('amateur');
+      expect(inferPlayerCategoryFromName('guest123(R1520)', 'pro')).toBe('other');
+      expect(inferPlayerCategoryFromName('電脳棋樹・零式', 'pro')).toBe('ai');
+      expect(inferPlayerCategoryFromName('藤井聡太 九段', 'pro')).toBe('pro');
+
+      const storage = getSafeStorage();
+      storage.removeItem(PLAYERS_STORAGE_KEY);
+      savePlayerProfiles([
+        { id: 'p-pro', name: '藤井聡太', category: 'pro', title: '九段', createdAt: now, updatedAt: now },
+        { id: 'p-ladies', name: '福間香奈', category: 'pro', title: '女流五冠', createdAt: now, updatedAt: now },
+        { id: 'p-ama', name: '鈴木一郎', category: 'pro', title: 'アマ三段', createdAt: now, updatedAt: now },
+        { id: 'p-ai', name: '電脳棋樹・零式', category: 'pro', createdAt: now, updatedAt: now },
+      ]);
+
+      const res = reclassifyAiPlayersAndSyncRecords();
+      expect(res.updatedPlayers).toBe(3);
+
+      const reloaded = loadPlayerProfiles();
+      expect(reloaded.find((p) => p.id === 'p-pro')?.category).toBe('pro');
+      expect(reloaded.find((p) => p.id === 'p-ladies')?.category).toBe('ladies');
+      expect(reloaded.find((p) => p.id === 'p-ama')?.category).toBe('amateur');
+      expect(reloaded.find((p) => p.id === 'p-ai')?.category).toBe('ai');
+
+      expect(
+        inferGameKind(
+          { sentePlayerId: 'p-ladies', gotePlayerId: 'p-ladies', senteName: '福間香奈', goteName: '福間香奈', tags: [] },
+          reloaded
+        )
+      ).toBe('ladies');
+      expect(
+        inferGameKind(
+          { sentePlayerId: 'p-ladies', gotePlayerId: 'p-pro', senteName: '福間香奈', goteName: '藤井聡太', tags: [] },
+          reloaded
+        )
+      ).toBe('pro');
     });
   });
 });

@@ -136,6 +136,7 @@ function hasLadiesMarker(
   rawName?: string,
   profile?: ShogiPlayerProfile
 ): boolean {
+  if (profile?.category === 'ladies') return true;
   const nameHas = Boolean(rawName && rawName.includes('女流'));
   const titleHas = Boolean(profile?.title && profile.title.includes('女流'));
   const tagHas = Boolean(profile?.tags?.some((t) => t.includes('女流')));
@@ -146,6 +147,7 @@ function hasAmateurMarker(
   rawName?: string,
   profile?: ShogiPlayerProfile
 ): boolean {
+  if (profile?.category === 'amateur') return true;
   const text = `${rawName ?? ''} ${profile?.title ?? ''} ${(profile?.tags ?? []).join(' ')}`;
   return (
     text.includes('アマ') ||
@@ -249,8 +251,13 @@ export function inferGameKind(
     return 'amateur';
   }
 
-  // 4. Registered pro player or pro tournament/tag -> 'pro'
-  if (senteProf?.category === 'pro' || goteProf?.category === 'pro') {
+  // 4. Registered pro (or ladies pro in open/mixed) player or pro tournament/tag -> 'pro'
+  if (
+    senteProf?.category === 'pro' ||
+    goteProf?.category === 'pro' ||
+    senteProf?.category === 'ladies' ||
+    goteProf?.category === 'ladies'
+  ) {
     return 'pro';
   }
 
@@ -448,13 +455,16 @@ export function reclassifyAiPlayersAndSyncRecords(): {
 
   const nextProfiles = profiles.map((p) => {
     if (p.category !== 'pro') return p;
-    const candidates = [p.name, ...(p.aliases ?? [])];
-    const isAi = candidates.some(
-      (c) => inferPlayerCategoryFromName(c, 'pro') === 'ai'
-    );
-    if (!isAi) return p;
+    const combinedText = [
+      p.name,
+      p.title ?? '',
+      ...(p.aliases ?? []),
+      ...(p.tags ?? []),
+    ].join(' ');
+    const inferred = inferPlayerCategoryFromName(combinedText, 'pro', p.title);
+    if (inferred === 'pro') return p;
     changedIds.add(p.id);
-    return { ...p, category: 'ai' as const, updatedAt: now };
+    return { ...p, category: inferred, updatedAt: now };
   });
 
   if (changedIds.size > 0) {
@@ -481,7 +491,7 @@ export function reclassifyAiPlayersAndSyncRecords(): {
   return { updatedPlayers: changedIds.size, updatedRecords };
 }
 
-const KIFU_CLASSIFICATION_V5_FLAG_KEY = 'joseki_tree_kifu_classification_v5_migrated';
+const KIFU_CLASSIFICATION_V6_FLAG_KEY = 'joseki_tree_kifu_classification_v6_migrated';
 
 function extractMetaFromTitle(title: string): string {
   const m = title.match(/\(([^)]+)\)\s*$/);
@@ -731,12 +741,12 @@ export function migrateCustomTacticsToJosekiRecords(): number {
 export function runOneTimeKifuClassificationMigration(): boolean {
   try {
     const storage = getSafeStorage();
-    if (storage.getItem(KIFU_CLASSIFICATION_V5_FLAG_KEY) === '1') {
+    if (storage.getItem(KIFU_CLASSIFICATION_V6_FLAG_KEY) === '1') {
       return false;
     }
     const migratedCustom = migrateCustomTacticsToJosekiRecords();
     const result = reclassifyAndAutoTagAllRecords();
-    storage.setItem(KIFU_CLASSIFICATION_V5_FLAG_KEY, '1');
+    storage.setItem(KIFU_CLASSIFICATION_V6_FLAG_KEY, '1');
     return migratedCustom > 0 || result.updatedRecords > 0 || result.mergedTags > 0;
   } catch (err) {
     console.warn('[GameKindClassifier] Failed one-time classification migration:', err);

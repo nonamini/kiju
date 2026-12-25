@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { ShogiPlayerProfile } from '../types/player';
+import {
+  getPlayerCategoryIcon,
+  PLAYER_CATEGORY_ORDER,
+  type ShogiPlayerProfile,
+} from '../types/player';
 import {
   buildPlayerGameCounts,
   filterAndSortPlayers,
@@ -67,5 +71,51 @@ describe('playerListFilter (Issue #56)', () => {
       sortDirection: 'asc',
     });
     expect(aliasMatch.map((x) => x.profile.id)).toEqual(['p-3']);
+  });
+
+  it('supports refined 6-way PlayerCategory icons and filtering', () => {
+    expect(PLAYER_CATEGORY_ORDER).toEqual([
+      'user',
+      'pro',
+      'ladies',
+      'amateur',
+      'ai',
+      'other',
+    ]);
+    expect(getPlayerCategoryIcon('ladies')).toBe('🌸');
+    expect(getPlayerCategoryIcon('amateur')).toBe('🎓');
+    expect(getPlayerCategoryIcon('other')).toBe('👥');
+
+    const now = '2026-12-25T00:00:00.000Z';
+    const mixed: ShogiPlayerProfile[] = [
+      { id: 'l1', name: '福間香奈', category: 'ladies', createdAt: now, updatedAt: now },
+      { id: 'a1', name: '田中太郎', category: 'amateur', createdAt: now, updatedAt: now },
+      { id: 'o1', name: 'guest99', category: 'other', createdAt: now, updatedAt: now },
+    ];
+    const counts = new Map<string, number>();
+    expect(
+      filterAndSortPlayers(mixed, counts, {
+        category: 'ladies',
+        query: '',
+        sortField: 'name',
+        sortDirection: 'asc',
+      }).map((x) => x.profile.id)
+    ).toEqual(['l1']);
+    expect(
+      filterAndSortPlayers(mixed, counts, {
+        category: 'amateur',
+        query: '',
+        sortField: 'name',
+        sortDirection: 'asc',
+      }).map((x) => x.profile.id)
+    ).toEqual(['a1']);
+    expect(
+      filterAndSortPlayers(mixed, counts, {
+        category: 'other',
+        query: '',
+        sortField: 'name',
+        sortDirection: 'asc',
+      }).map((x) => x.profile.id)
+    ).toEqual(['o1']);
   });
 });
