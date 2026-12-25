@@ -10,6 +10,7 @@ import { Color, MoveEvaluation, MultiPvCandidate } from '../types/shogi';
 import { loadCustomEngineModelBinary } from './customEngineModelStore';
 import {
   DEFAULT_ENGINE_ID,
+  DENNO_KIJU_ENGINE_ID,
   EngineId,
   EngineProfile,
   getEngineProfile,
@@ -54,6 +55,8 @@ function determineSideToMove(sfen?: string, moves?: string[]): Color {
 export class ShogiEngineBridge {
   private worker: Worker | null = null;
   private workerUrl: string;
+  private kijuWorkerUrl: string;
+  private activeWorkerKind: 'stockfish' | 'kiju' = 'stockfish';
   private status: EngineStatus = 'uninitialized';
   private readyPromise: Promise<void> | null = null;
   private readyResolve: (() => void) | null = null;
@@ -90,6 +93,7 @@ export class ShogiEngineBridge {
   constructor(options: ShogiEngineBridgeOptions = {}) {
     const assetBase = import.meta.env.BASE_URL === './' ? '/' : import.meta.env.BASE_URL;
     this.workerUrl = options.workerUrl ?? `${assetBase}engine/stockfishBridgeWorker.js`;
+    this.kijuWorkerUrl = `${assetBase}engine/kijuBridgeWorker.js`;
     this.configuredEngineId = options.defaultEngineId ?? null;
     if (this.configuredEngineId && getEngineProfile(this.configuredEngineId)) {
       this.activeEngineId = this.configuredEngineId;
@@ -122,7 +126,11 @@ export class ShogiEngineBridge {
       this.readyResolve = resolve;
 
       try {
-        this.worker = new Worker(this.workerUrl);
+        const targetKind =
+          this.activeEngineId === DENNO_KIJU_ENGINE_ID ? 'kiju' : 'stockfish';
+        this.activeWorkerKind = targetKind;
+        const scriptUrl = targetKind === 'kiju' ? this.kijuWorkerUrl : this.workerUrl;
+        this.worker = new Worker(scriptUrl);
 
         this.worker.onmessage = (event: MessageEvent<EngineMessage>) => {
           this.handleWorkerMessage(event.data);
@@ -518,8 +526,28 @@ export class ShogiEngineBridge {
       return;
     }
 
+    const targetKind =
+      profile.id === DENNO_KIJU_ENGINE_ID ? 'kiju' : 'stockfish';
+
+    if (this.worker && this.activeWorkerKind !== targetKind) {
+      this.worker.postMessage({ type: 'QUIT' } as EngineCommand);
+      this.worker.terminate();
+      this.worker = null;
+      this.readyPromise = null;
+      this.readyResolve = null;
+    }
+
+    this.activeEngineId = profile.id;
+    this.activeEngineName = resolveEngineDisplayName(profile);
+
     if (!this.worker) {
       await this.init();
+    }
+
+    if (profile.id === DENNO_KIJU_ENGINE_ID) {
+      this.updateStatus('ready');
+      this.emitEngineSwitched(profile.id, this.activeEngineName);
+      return;
     }
 
     if (profile.transportType === 'custom-nnue' && profile.customModelId) {
@@ -572,6 +600,8 @@ export class ShogiEngineBridge {
       byoyomi?: number;
       btime?: number;
       wtime?: number;
+      binc?: number;
+      winc?: number;
     } = {}
   ): Promise<EngineSearchResult> {
     if (this.searchPromise) {
@@ -591,9 +621,10 @@ export class ShogiEngineBridge {
 
     this.searchGeneration += 1;
     const hasDepth = options.depth !== undefined && options.depth > 0;
+    const explicitBudgetMs = options.movetime ?? options.byoyomi ?? 3000;
     const timeoutMs = hasDepth
-      ? Math.max((options.movetime ?? 3000) + 3000, (options.depth ?? 8) * 1200)
-      : (options.movetime ?? 3000) + 2500;
+      ? Math.max(explicitBudgetMs + 3000, (options.depth ?? 8) * 1200)
+      : explicitBudgetMs + 2500;
 
     this.searchPromise = new Promise<EngineSearchResult>((resolve, reject) => {
       const wrappedResolve = (res: EngineSearchResult) => {

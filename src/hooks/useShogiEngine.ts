@@ -47,7 +47,16 @@ export interface UseShogiEngineReturn {
   searchPosition: (
     sfen?: string,
     moves?: string[],
-    options?: { depth?: number; movetime?: number; byoyomi?: number; silent?: boolean }
+    options?: {
+      depth?: number;
+      movetime?: number;
+      byoyomi?: number;
+      btime?: number;
+      wtime?: number;
+      binc?: number;
+      winc?: number;
+      silent?: boolean;
+    }
   ) => Promise<EngineSearchResult>;
   stop: () => void;
   error: string | null;

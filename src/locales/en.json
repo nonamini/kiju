@@ -312,6 +312,10 @@
       "name": "Fairy-Stockfish 14",
       "description": "Instant boot standard thinking engine. Fast and stable."
     },
+    "dennoKijuType0": {
+      "name": "DennoKiju Type-0",
+      "description": "Original Kiju USI Shogi engine (Wasm). Supports handicap, time control, and custom profiles."
+    },
     "tuyouraou11Mini": {
       "name": "TuyouraOu 11 mini",
       "description": "High-strength NNUE engine (~8.7MB)."

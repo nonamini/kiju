@@ -1,0 +1,367 @@
+/**
+ * Dedicated Web Worker Bridge for DennoKiju-Type0 (kiju_wasm.wasm).
+ * Runs in a background thread to guarantee zero UI thread blocking.
+ * Communicates with main thread via EngineCommand / EngineMessage protocols.
+ */
+
+/* eslint-disable no-undef */
+
+const DEFAULT_WASM_URL = new URL('kiju_wasm.wasm', self.location.href).href;
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+let wasmExports = null;
+let engineHandle = 0;
+let isReady = false;
+let currentSideToMove = 'b';
+let lastEvaluation = null;
+let currentMultiPvMap = new Map();
+let workerIsSearching = false;
+let ignoreCurrentSearch = false;
+let stepTimerId = null;
+let queuedOptions = [];
+let queuedPositionCmd = null;
+let queuedGoCmd = null;
+
+function determineSideToMove(sfen, moves) {
+  let turn = 'b';
+  if (sfen && sfen !== 'startpos') {
+    const parts = sfen.trim().split(/\s+/);
+    if (parts[1] === 'w' || parts[1] === 'b') {
+      turn = parts[1];
+    }
+  }
+  if (moves && moves.length % 2 === 1) {
+    turn = turn === 'b' ? 'w' : 'b';
+  }
+  return turn;
+}
+
+function resolveDefaultHashMb() {
+  const mem = typeof navigator !== 'undefined' && typeof navigator.deviceMemory === 'number'
+    ? navigator.deviceMemory
+    : 4;
+  return mem <= 2 ? 16 : 64;
+}
+
+function sendWasmCommand(cmdStr) {
+  if (!wasmExports || !engineHandle) return;
+  const bytes = textEncoder.encode(cmdStr);
+  const ptr = wasmExports.kiju_alloc(bytes.length);
+  if (ptr) {
+    const mem = new Uint8Array(wasmExports.memory.buffer, ptr, bytes.length);
+    mem.set(bytes);
+    wasmExports.kiju_command(engineHandle, ptr, bytes.length, performance.now());
+    wasmExports.kiju_dealloc(ptr, bytes.length);
+  }
+  drainWasmOutput();
+}
+
+function drainWasmOutput() {
+  if (!wasmExports || !engineHandle) return;
+  const ptr = wasmExports.kiju_output_ptr(engineHandle);
+  const len = wasmExports.kiju_output_len(engineHandle);
+  if (!ptr || !len) return;
+  const slice = new Uint8Array(wasmExports.memory.buffer, ptr, len);
+  const text = textDecoder.decode(slice);
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line) {
+      handleEngineLine(line);
+    }
+  }
+}
+
+function parseInfoLine(line, sideToMove) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('info ')) return null;
+  const tokens = trimmed.split(/\s+/);
+  let depth = 0;
+  let seldepth;
+  let scoreCp;
+  let isMate;
+  let matePly;
+  let nodes;
+  let nps;
+  let timeMs;
+  let multipv;
+  const pv = [];
+  let inPv = false;
+
+  for (let i = 1; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (!token) continue;
+    if (inPv) {
+      pv.push(token);
+      continue;
+    }
+    if (token === 'depth' && i + 1 < tokens.length) depth = parseInt(tokens[++i], 10);
+    else if (token === 'seldepth' && i + 1 < tokens.length) seldepth = parseInt(tokens[++i], 10);
+    else if (token === 'multipv' && i + 1 < tokens.length) multipv = parseInt(tokens[++i], 10);
+    else if (token === 'nodes' && i + 1 < tokens.length) nodes = parseInt(tokens[++i], 10);
+    else if (token === 'nps' && i + 1 < tokens.length) nps = parseInt(tokens[++i], 10);
+    else if (token === 'time' && i + 1 < tokens.length) timeMs = parseInt(tokens[++i], 10);
+    else if (token === 'score' && i + 2 < tokens.length) {
+      const scoreType = tokens[++i];
+      const scoreVal = parseInt(tokens[++i], 10);
+      if (scoreType === 'cp') {
+        scoreCp = sideToMove === 'w' ? -scoreVal : scoreVal;
+      } else if (scoreType === 'mate') {
+        isMate = true;
+        matePly = Math.abs(scoreVal);
+        let isSenteMating = false;
+        if (scoreVal === 0) isSenteMating = sideToMove === 'w';
+        else if (sideToMove === 'b') isSenteMating = scoreVal > 0;
+        else isSenteMating = scoreVal < 0;
+        scoreCp = isSenteMating ? 30000 : -30000;
+      }
+    } else if (token === 'pv') {
+      inPv = true;
+    }
+  }
+
+  if (depth === 0 && pv.length === 0 && scoreCp === undefined) return null;
+  return {
+    depth,
+    seldepth,
+    scoreCp,
+    isMate,
+    matePly,
+    nodes,
+    nps,
+    timeMs,
+    multipv,
+    pv: pv.length > 0 ? pv : undefined,
+    bestMove: pv[0],
+    rawLine: trimmed,
+  };
+}
+
+function handleEngineLine(line) {
+  self.postMessage({ type: 'RAW_OUTPUT', line });
+
+  if (line === 'usiok') {
+    sendWasmCommand(`setoption name USI_Hash value ${resolveDefaultHashMb()}`);
+    sendWasmCommand('isready');
+    return;
+  }
+
+  if (line === 'readyok') {
+    if (!isReady) {
+      isReady = true;
+      self.postMessage({ type: 'READY_OK', engineName: 'DennoKiju-Type0 0.1.0' });
+      self.postMessage({ type: 'PROGRESS', percent: 100, message: 'DennoKiju-Type0 ready' });
+      for (const opt of queuedOptions) {
+        sendWasmCommand(`setoption name ${opt.name} value ${opt.value}`);
+      }
+      queuedOptions = [];
+      if (queuedPositionCmd) {
+        applyPositionCmd(queuedPositionCmd);
+        queuedPositionCmd = null;
+      }
+      if (queuedGoCmd) {
+        startGoCmd(queuedGoCmd);
+        queuedGoCmd = null;
+      }
+    }
+    return;
+  }
+
+  if (line.startsWith('info ')) {
+    if (ignoreCurrentSearch) return;
+    const info = parseInfoLine(line, currentSideToMove);
+    if (info) {
+      const mpRank = info.multipv || 1;
+      if (info.scoreCp !== undefined) {
+        const candUsi = info.bestMove || (info.pv ? info.pv[0] : undefined);
+        if (candUsi) {
+          currentMultiPvMap.set(mpRank, {
+            multipv: mpRank,
+            usi: candUsi,
+            scoreCp: info.scoreCp,
+            isMate: info.isMate,
+            matePly: info.matePly,
+            pv: info.pv,
+          });
+        }
+      }
+      if (mpRank === 1) {
+        if (info.scoreCp !== undefined) {
+          const candidates = Array.from(currentMultiPvMap.values()).sort((a, b) => a.multipv - b.multipv);
+          lastEvaluation = {
+            scoreCp: info.scoreCp,
+            isMate: info.isMate,
+            matePly: info.matePly,
+            depth: info.depth,
+            pv: info.pv,
+            candidates: candidates.length > 0 ? candidates : undefined,
+          };
+        }
+        self.postMessage({ type: 'INFO', info });
+      } else {
+        self.postMessage({ type: 'INFO', info });
+      }
+    }
+    return;
+  }
+
+  if (line.startsWith('bestmove ')) {
+    workerIsSearching = false;
+    if (stepTimerId !== null) {
+      clearTimeout(stepTimerId);
+      stepTimerId = null;
+    }
+    if (ignoreCurrentSearch) {
+      ignoreCurrentSearch = false;
+      return;
+    }
+    const parts = line.split(/\s+/);
+    const bestMove = parts[1] || '';
+    const ponderIdx = parts.indexOf('ponder');
+    const ponder = ponderIdx !== -1 ? parts[ponderIdx + 1] : undefined;
+    self.postMessage({
+      type: 'BESTMOVE',
+      result: {
+        bestMove,
+        ponder,
+        evaluation: lastEvaluation || undefined,
+      },
+    });
+  }
+}
+
+function applyPositionCmd(cmd) {
+  currentSideToMove = determineSideToMove(cmd.sfen, cmd.moves);
+  lastEvaluation = null;
+  currentMultiPvMap.clear();
+  let posStr = cmd.sfen && cmd.sfen !== 'startpos' ? `position sfen ${cmd.sfen}` : 'position startpos';
+  if (cmd.moves && cmd.moves.length > 0) {
+    posStr += ` moves ${cmd.moves.join(' ')}`;
+  }
+  sendWasmCommand(posStr);
+}
+
+function stepLoop() {
+  stepTimerId = null;
+  if (!wasmExports || !engineHandle || !workerIsSearching) return;
+  const stillSearching = wasmExports.kiju_step(engineHandle, 4000, performance.now());
+  drainWasmOutput();
+  if (stillSearching && workerIsSearching) {
+    stepTimerId = setTimeout(stepLoop, 0);
+  }
+}
+
+function startGoCmd(cmd) {
+  workerIsSearching = true;
+  ignoreCurrentSearch = false;
+  self.postMessage({ type: 'STATUS_CHANGE', status: 'searching' });
+
+  const tokens = ['go'];
+  if (cmd.depth && cmd.depth > 0) tokens.push(`depth ${cmd.depth}`);
+  else if (cmd.movetime && cmd.movetime > 0) tokens.push(`movetime ${cmd.movetime}`);
+  else if (cmd.byoyomi && cmd.byoyomi > 0) tokens.push(`byoyomi ${cmd.byoyomi}`);
+  else if ((cmd.btime && cmd.btime > 0) || (cmd.wtime && cmd.wtime > 0)) {
+    // Time-controlled search without explicit depth
+  } else {
+    tokens.push('depth 8');
+  }
+
+  if (cmd.btime && cmd.btime > 0) tokens.push(`btime ${cmd.btime}`);
+  if (cmd.wtime && cmd.wtime > 0) tokens.push(`wtime ${cmd.wtime}`);
+  if (cmd.binc && cmd.binc > 0) tokens.push(`binc ${cmd.binc}`);
+  if (cmd.winc && cmd.winc > 0) tokens.push(`winc ${cmd.winc}`);
+
+  sendWasmCommand(tokens.join(' '));
+  if (workerIsSearching && stepTimerId === null) {
+    stepTimerId = setTimeout(stepLoop, 0);
+  }
+}
+
+async function initWasm(wasmPath) {
+  self.postMessage({ type: 'STATUS_CHANGE', status: 'initializing' });
+  self.postMessage({ type: 'PROGRESS', percent: 20, message: 'Loading DennoKiju-Type0 Wasm...' });
+  const url = wasmPath || DEFAULT_WASM_URL;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch kiju_wasm.wasm: ${res.status}`);
+  }
+  const bytes = await res.arrayBuffer();
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  wasmExports = instance.exports;
+  engineHandle = wasmExports.kiju_create();
+  self.postMessage({ type: 'PROGRESS', percent: 70, message: 'Initializing USI handshake...' });
+  sendWasmCommand('usi');
+}
+
+self.onmessage = function (event) {
+  const cmd = event.data;
+  if (!cmd || !cmd.type) return;
+
+  switch (cmd.type) {
+    case 'INIT':
+      initWasm(cmd.wasmPath).catch((err) => {
+        self.postMessage({
+          type: 'ERROR',
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+      break;
+
+    case 'ISREADY':
+      if (isReady) {
+        sendWasmCommand('isready');
+      }
+      break;
+
+    case 'SET_OPTION':
+      if (!isReady) {
+        queuedOptions.push({ name: cmd.name, value: cmd.value });
+      } else {
+        sendWasmCommand(`setoption name ${cmd.name} value ${cmd.value}`);
+      }
+      break;
+
+    case 'POSITION':
+      if (!isReady) {
+        queuedPositionCmd = cmd;
+      } else {
+        applyPositionCmd(cmd);
+      }
+      break;
+
+    case 'GO':
+      if (!isReady) {
+        queuedGoCmd = cmd;
+      } else {
+        startGoCmd(cmd);
+      }
+      break;
+
+    case 'STOP':
+      if (workerIsSearching) {
+        ignoreCurrentSearch = true;
+        sendWasmCommand('stop');
+        if (wasmExports && engineHandle) {
+          wasmExports.kiju_step(engineHandle, 1, performance.now());
+          drainWasmOutput();
+        }
+      }
+      break;
+
+    case 'RAW_COMMAND':
+      sendWasmCommand(cmd.command);
+      break;
+
+    case 'QUIT':
+      if (stepTimerId !== null) {
+        clearTimeout(stepTimerId);
+        stepTimerId = null;
+      }
+      if (wasmExports && engineHandle) {
+        wasmExports.kiju_destroy(engineHandle);
+        engineHandle = 0;
+      }
+      self.close();
+      break;
+  }
+};
