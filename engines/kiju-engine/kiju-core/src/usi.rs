@@ -1,6 +1,7 @@
 //! Stateful USI protocol handler for KijuEngine (DennoKiju-Type0).
 
 use crate::board::Board;
+use crate::book::OpeningBook;
 use crate::eval::evaluate_with_params;
 use crate::profile::{
     CompiledProfileParams, HumanTimePacing, PlayMode, ProfileSchema, StyleArchetype,
@@ -26,6 +27,13 @@ pub struct UsiEngine {
     multi_pv: usize,
     initial_clock_ms: Option<u64>,
     game_ply: usize,
+    // Opening book
+    builtin_book: OpeningBook,
+    custom_book: Option<OpeningBook>,
+    profile_book: Option<OpeningBook>,
+    use_book: bool,
+    book_max_ply: usize,
+    book_narrow: bool,
     // USI options
     hash_mb: usize,
     min_thinking_ms: u64,
@@ -61,6 +69,12 @@ impl UsiEngine {
             multi_pv: 1,
             initial_clock_ms: None,
             game_ply: 0,
+            builtin_book: OpeningBook::builtin_default(),
+            custom_book: None,
+            profile_book: None,
+            use_book: true,
+            book_max_ply: 30,
+            book_narrow: false,
             hash_mb: 16,
             min_thinking_ms: 150,
             use_full_time: false,
@@ -97,9 +111,26 @@ impl UsiEngine {
     pub fn load_profile_json(&mut self, json_str: &str) -> Result<String, String> {
         let schema = ProfileSchema::from_json_str(json_str)?;
         let name = schema.name.clone();
+        self.profile_book = if schema.book_db.trim().is_empty() {
+            None
+        } else {
+            let b = OpeningBook::parse_yaneura_db(&schema.book_db);
+            if b.is_empty() { None } else { Some(b) }
+        };
         self.active_schema = schema;
         self.compiled_params = self.active_schema.compile();
         Ok(name)
+    }
+
+    pub fn load_book_data(&mut self, text: &str) -> usize {
+        if text.trim().is_empty() {
+            self.custom_book = None;
+            return 0;
+        }
+        let book = OpeningBook::parse_yaneura_db(text);
+        let count = book.len();
+        self.custom_book = if count > 0 { Some(book) } else { None };
+        count
     }
 
     pub fn drain_output(&mut self) -> Vec<String> {
@@ -164,6 +195,10 @@ impl UsiEngine {
                 self.output.push("option name AvoidImmediateMate type check default true".to_string());
                 self.output.push("option name MateThinkDelay type check default false".to_string());
                 self.output.push("option name HumanTimePacing type combo default Off var Off var Natural var RapidBluff var DeepThinker".to_string());
+                self.output.push("option name UseBook type check default true".to_string());
+                self.output.push("option name BookFile type string default ".to_string());
+                self.output.push("option name BookMaxPly type spin default 30 min 0 max 100".to_string());
+                self.output.push("option name BookNarrow type check default false".to_string());
                 self.output.push("usiok".to_string());
             }
             "isready" => {
@@ -414,6 +449,33 @@ impl UsiEngine {
                     self.compiled_params = self.active_schema.compile();
                 }
             }
+            "UseBook" => {
+                self.use_book = value.eq_ignore_ascii_case("true");
+            }
+            "BookFile" => {
+                let path = value.trim();
+                if path.is_empty() {
+                    self.custom_book = None;
+                } else if let Some(loader) = &self.file_loader {
+                    match loader(path) {
+                        Ok(content) => {
+                            let cnt = self.load_book_data(&content);
+                            self.output.push(format!("info string loaded book positions={}", cnt));
+                        }
+                        Err(err) => {
+                            self.output.push(format!("info string failed to read BookFile: {}", err));
+                        }
+                    }
+                }
+            }
+            "BookMaxPly" => {
+                if let Ok(v) = value.parse::<usize>() {
+                    self.book_max_ply = v.min(100);
+                }
+            }
+            "BookNarrow" => {
+                self.book_narrow = value.eq_ignore_ascii_case("true");
+            }
             _ => {}
         }
     }
@@ -522,6 +584,63 @@ impl UsiEngine {
 
         self.tt.new_search();
         self.search_counter = self.search_counter.wrapping_add(1);
+
+        // Opening book lookup (skipped in UseFullTime, infinite, WorstMove, or past BookMaxPly)
+        if self.use_book
+            && !self.use_full_time
+            && !limits.infinite
+            && self.game_ply < self.book_max_ply
+            && self.compiled_params.play_mode != PlayMode::WorstMove
+        {
+            let book_hit = self
+                .profile_book
+                .as_ref()
+                .and_then(|b| {
+                    b.select_move(
+                        &self.board,
+                        self.active_schema.furibisha_bias,
+                        self.book_narrow,
+                        self.search_counter,
+                    )
+                })
+                .or_else(|| {
+                    self.custom_book.as_ref().and_then(|b| {
+                        b.select_move(
+                            &self.board,
+                            self.active_schema.furibisha_bias,
+                            self.book_narrow,
+                            self.search_counter,
+                        )
+                    })
+                })
+                .or_else(|| {
+                    self.builtin_book.select_move(
+                        &self.board,
+                        self.active_schema.furibisha_bias,
+                        self.book_narrow,
+                        self.search_counter,
+                    )
+                });
+
+            if let Some(entry) = book_hit {
+                let pv_str = match &entry.ponder {
+                    Some(p) => format!("{} {}", entry.best_move, p),
+                    None => entry.best_move.clone(),
+                };
+                self.output.push(format!(
+                    "info depth 1 seldepth 1 score cp {} nodes 1 nps 1000 time 0 pv {}",
+                    entry.score, pv_str
+                ));
+                self.output.push(format!("info string book hit count={}", entry.count));
+                if let Some(p) = entry.ponder {
+                    self.output.push(format!("bestmove {} ponder {}", entry.best_move, p));
+                } else {
+                    self.output.push(format!("bestmove {}", entry.best_move));
+                }
+                self.searcher = None;
+                return;
+            }
+        }
 
         if self.initial_clock_ms.is_none() {
             let clk = match self.board.side_to_move() {
@@ -649,6 +768,7 @@ mod tests {
     #[test]
     fn opening_sanity_prefers_bishop_or_rook_pawn_push() {
         let mut engine = UsiEngine::new();
+        engine.handle_command("setoption name UseBook value false", 0);
         engine.handle_command("position startpos", 0);
         engine.handle_command("go depth 3", 0);
         while engine.step(4000, 10) {}
@@ -728,6 +848,7 @@ mod tests {
     #[test]
     fn multipv_emits_distinct_ranked_candidates() {
         let mut engine = UsiEngine::new();
+        engine.handle_command("setoption name UseBook value false", 0);
         engine.handle_command("setoption name MultiPV value 3", 0);
         engine.handle_command("position startpos", 0);
         engine.handle_command("go depth 2", 0);
@@ -781,6 +902,7 @@ mod tests {
     #[test]
     fn human_practical_emits_uncertainty_and_blitz_vs_long_time_scaling() {
         let mut engine = UsiEngine::new();
+        engine.handle_command("setoption name UseBook value false", 0);
         engine.handle_command("setoption name PlayMode value HumanPractical", 0);
         engine.handle_command("position startpos", 0);
         engine.handle_command("go depth 2", 0);
@@ -840,6 +962,7 @@ mod tests {
     #[test]
     fn go_depth_with_movetime_stops_when_movetime_expires() {
         let mut engine = UsiEngine::new();
+        engine.handle_command("setoption name UseBook value false", 0);
         engine.handle_command("position startpos", 0);
         engine.handle_command("go depth 20 movetime 300", 100);
         assert!(engine.step(200, 200));

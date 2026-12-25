@@ -590,6 +590,94 @@ impl Board {
         points >= required
     }
 
+    /// Generates canonical 3-field normalized SFEN (`<board> <b|w> <hand>`) without ply number.
+    pub fn to_normalized_sfen(&self) -> String {
+        let mut board_str = String::with_capacity(80);
+        for rank in 0..9u8 {
+            if rank > 0 {
+                board_str.push('/');
+            }
+            let mut empty = 0u8;
+            for file_rev in 0..9u8 {
+                let file = 8 - file_rev; // 8 ('9') down to 0 ('1')
+                let sq = file * 9 + rank;
+                if let Some(p) = self.piece_at(sq) {
+                    if empty > 0 {
+                        board_str.push((b'0' + empty) as char);
+                        empty = 0;
+                    }
+                    let (promoted, ch) = match p.kind {
+                        KijuPieceKind::Pawn => (false, 'P'),
+                        KijuPieceKind::Lance => (false, 'L'),
+                        KijuPieceKind::Knight => (false, 'N'),
+                        KijuPieceKind::Silver => (false, 'S'),
+                        KijuPieceKind::Gold => (false, 'G'),
+                        KijuPieceKind::Bishop => (false, 'B'),
+                        KijuPieceKind::Rook => (false, 'R'),
+                        KijuPieceKind::King => (false, 'K'),
+                        KijuPieceKind::ProPawn => (true, 'P'),
+                        KijuPieceKind::ProLance => (true, 'L'),
+                        KijuPieceKind::ProKnight => (true, 'N'),
+                        KijuPieceKind::ProSilver => (true, 'S'),
+                        KijuPieceKind::Horse => (true, 'B'),
+                        KijuPieceKind::Dragon => (true, 'R'),
+                    };
+                    if promoted {
+                        board_str.push('+');
+                    }
+                    let out_ch = if p.color == KijuColor::Black {
+                        ch
+                    } else {
+                        ch.to_ascii_lowercase()
+                    };
+                    board_str.push(out_ch);
+                } else {
+                    empty += 1;
+                }
+            }
+            if empty > 0 {
+                board_str.push((b'0' + empty) as char);
+            }
+        }
+
+        let turn_ch = match self.side_to_move() {
+            KijuColor::Black => 'b',
+            KijuColor::White => 'w',
+        };
+
+        let mut hand_str = String::new();
+        let hand_order = [
+            (KijuPieceKind::Rook, 'R'),
+            (KijuPieceKind::Bishop, 'B'),
+            (KijuPieceKind::Gold, 'G'),
+            (KijuPieceKind::Silver, 'S'),
+            (KijuPieceKind::Knight, 'N'),
+            (KijuPieceKind::Lance, 'L'),
+            (KijuPieceKind::Pawn, 'P'),
+        ];
+        for color in [KijuColor::Black, KijuColor::White] {
+            for &(kind, ch) in &hand_order {
+                let cnt = self.hand_count(color, kind);
+                if cnt > 0 {
+                    if cnt > 1 {
+                        hand_str.push_str(&cnt.to_string());
+                    }
+                    let c = if color == KijuColor::Black {
+                        ch
+                    } else {
+                        ch.to_ascii_lowercase()
+                    };
+                    hand_str.push(c);
+                }
+            }
+        }
+        if hand_str.is_empty() {
+            hand_str.push('-');
+        }
+
+        format!("{} {} {}", board_str, turn_ch, hand_str)
+    }
+
     pub fn perft(&mut self, depth: u32) -> u64 {
         if depth == 0 {
             return 1;

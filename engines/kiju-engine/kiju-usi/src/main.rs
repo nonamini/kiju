@@ -31,6 +31,28 @@ fn scan_profiles_dir(engine: &mut UsiEngine) {
     }
 }
 
+fn auto_load_default_book(engine: &mut UsiEngine) {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            candidates.push(parent.join("standard_book.db"));
+            candidates.push(parent.join("book.db"));
+        }
+    }
+    candidates.push(PathBuf::from("standard_book.db"));
+    candidates.push(PathBuf::from("book.db"));
+
+    for path in candidates {
+        if path.is_file() {
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                if engine.load_book_data(&content) > 0 {
+                    break;
+                }
+            }
+        }
+    }
+}
+
 fn main() {
     let start_time = Instant::now();
     let (tx, rx) = mpsc::channel::<String>();
@@ -59,6 +81,7 @@ fn main() {
     let mut engine = UsiEngine::new();
     engine.set_file_loader(|path| std::fs::read_to_string(path).map_err(|e| e.to_string()));
     scan_profiles_dir(&mut engine);
+    auto_load_default_book(&mut engine);
     let mut stdout = io::stdout().lock();
 
     loop {
