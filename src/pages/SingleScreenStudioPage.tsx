@@ -1129,6 +1129,29 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     if (aiMatchInFlightKeyRef.current === turnSearchKey) return;
     aiMatchInFlightKeyRef.current = turnSearchKey;
 
+    // Dynamic AI Think Time (clock-aware without hardcoded global phase clamp):
+    const aiRemainingSec = isSente ? senteRemainingSec : goteRemainingSec;
+    const aiByoyomiSec = isSente ? senteByoyomiRemaining : goteByoyomiRemaining;
+    const sideTc = resolveSideTimeControl(matchSession, isSente ? 0 : 1);
+
+    let dynamicMovetime = matchAiThinkTime;
+
+    if (aiRemainingSec <= 0 && sideTc.byoyomiSec > 0 && aiByoyomiSec > 0) {
+      // In byoyomi or 1-move N sec, think for at most byoyomi - 1 second (min 400ms)
+      dynamicMovetime = Math.min(
+        matchAiThinkTime,
+        Math.max(400, (aiByoyomiSec - 1) * 1000)
+      );
+    } else if (sideTc.baseTimeMin > 0 && aiRemainingSec < 30) {
+      // Time trouble in main clock: fast moves
+      dynamicMovetime = Math.min(matchAiThinkTime, 500);
+    }
+
+    const displayBudgetMs =
+      sideTc.baseTimeMin === 0 && sideTc.byoyomiSec === 0
+        ? matchAiThinkTime
+        : dynamicMovetime;
+
     // Guided Sparring (Issue #111): follow tactic note line before free play
     const guidedResolution = resolveGuidedAiMove(
       activeGuidedConfig,
@@ -1142,7 +1165,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       setAiThinkingBudget({
         side: activeSide,
         startedAtMs: performance.now(),
-        budgetMs: 350,
+        budgetMs: displayBudgetMs,
       });
       const timer = window.setTimeout(() => {
         if (!isSubscribed || !isMatchActive) return;
@@ -1160,35 +1183,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       };
     }
 
-    // Dynamic AI Think Time:
-    // AI has smaller time scale scaled to its remaining game clock or matchAiThinkTime
-    // 1. Check AI's remaining clock (respecting 1-move N sec and handicap time)
-    const aiRemainingSec = isSente ? senteRemainingSec : goteRemainingSec;
-    const aiByoyomiSec = isSente ? senteByoyomiRemaining : goteByoyomiRemaining;
-    const sideTc = resolveSideTimeControl(matchSession, isSente ? 0 : 1);
-
-    let dynamicMovetime = matchAiThinkTime;
-
-    if (aiRemainingSec <= 0 && sideTc.byoyomiSec > 0 && aiByoyomiSec > 0) {
-      // In byoyomi or 1-move N sec, think for at most byoyomi - 1 second (min 400ms)
-      dynamicMovetime = Math.max(400, (aiByoyomiSec - 1) * 1000);
-    } else if (sideTc.baseTimeMin > 0 && aiRemainingSec < 30) {
-      // Time trouble in main clock: fast moves
-      dynamicMovetime = Math.min(matchAiThinkTime, 500);
-    } else {
-      // Game phase aware thinking:
-      // Opening (<= 24 plies): quick book/positioning moves (40% of base)
-      // Midgame (25 - 60 plies): deep tactical calculation (100% of base)
-      // Endgame (> 60 plies): speed up slightly or use 70% of base
-      if (currentPly <= 24) {
-        dynamicMovetime = Math.max(300, Math.round(matchAiThinkTime * 0.4));
-      } else if (currentPly > 60) {
-        dynamicMovetime = Math.max(500, Math.round(matchAiThinkTime * 0.75));
-      } else {
-        dynamicMovetime = matchAiThinkTime;
-      }
-    }
-
     const sfen = player.shogi.toSFENString();
     const activeSide: 0 | 1 = turn === 1 ? 1 : 0;
 
@@ -1196,7 +1190,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     setAiThinkingBudget({
       side: activeSide,
       startedAtMs: performance.now(),
-      budgetMs: dynamicMovetime,
+      budgetMs: displayBudgetMs,
     });
     engine.setOption('MultiPV', activeSparringProfile.multiPvCount);
     engine
