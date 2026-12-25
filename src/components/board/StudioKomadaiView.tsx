@@ -22,6 +22,7 @@ export interface StudioKomadaiViewProps {
   selectable?: boolean;
   timeRemaining?: string;
   byoyomiSeconds?: number;
+  clockNode?: React.ReactNode;
   className?: string;
   // Match Action Hooks for Player (Kifu sheet, Hint, Resign)
   isHumanPlayer?: boolean;
@@ -46,6 +47,7 @@ export const StudioKomadaiView: React.FC<StudioKomadaiViewProps> = ({
   selectable = true,
   timeRemaining,
   byoyomiSeconds,
+  clockNode,
   className = '',
   isHumanPlayer = false,
   onViewKifuSheet,
@@ -132,14 +134,14 @@ export const StudioKomadaiView: React.FC<StudioKomadaiViewProps> = ({
           )}
 
           {/* Digital Clock Display */}
-          {timeRemaining && (
-            <span className="text-[11px] font-mono font-bold bg-black/40 text-amber-200/90 px-1.5 py-0.5 rounded border border-amber-500/30 shrink-0">
+          {clockNode ?? (timeRemaining && (
+            <span className="text-[11px] font-mono font-bold tabular-nums bg-black/40 text-amber-200/90 px-1.5 py-0.5 rounded border border-amber-500/30 shrink-0">
               {timeRemaining}
               {byoyomiSeconds !== undefined && byoyomiSeconds > 0 && (
                 <span className="ml-1 text-red-400">({byoyomiSeconds}s)</span>
               )}
             </span>
-          )}
+          ))}
         </div>
 
         {/* Captured Pieces with authentic boxwood SVG tiles */}

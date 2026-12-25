@@ -237,4 +237,40 @@ describe('useMatchSession reducer and initial state', () => {
     expect(state.goteRemainingSec).toBe(70);
     expect(state.goteByoyomiRemaining).toBe(30);
   });
+
+  it('supports pure per-move (1-move N sec: baseTimeMin === 0 && byoyomiSec > 0) countdown, timeout, and reset', () => {
+    const base = createInitialMatchSessionState();
+    let state = matchSessionReducer(base, {
+      type: 'PATCH_STATE',
+      patch: {
+        isMatchActive: true,
+        baseTimeMin: 0,
+        byoyomiSec: 10,
+        senteRemainingSec: 0,
+        senteByoyomiRemaining: 10,
+        goteRemainingSec: 0,
+        goteByoyomiRemaining: 10,
+      },
+    });
+
+    const tick1 = computeClockTick(state, 0);
+    expect(tick1.nextState.senteByoyomiRemaining).toBe(9);
+    expect(tick1.timedOutOutcome).toBeNull();
+
+    // Reset byoyomi back to 10s after move
+    const afterMove = matchSessionReducer(tick1.nextState, {
+      type: 'APPLY_FISCHER_INCREMENT',
+      turnJustMoved: 0,
+    });
+    expect(afterMove.senteByoyomiRemaining).toBe(10);
+
+    // Timeout at 1 -> 0
+    const aboutToExpire = matchSessionReducer(state, {
+      type: 'PATCH_STATE',
+      patch: { senteByoyomiRemaining: 1 },
+    });
+    const expired = computeClockTick(aboutToExpire, 0);
+    expect(expired.nextState.senteByoyomiRemaining).toBe(0);
+    expect(expired.timedOutOutcome).toBe('timeout_loss');
+  });
 });

@@ -7,6 +7,10 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AiThinkingBudgetSnapshot,
+  MatchClockTimeText,
+} from '../components/board/MatchClockTimeText';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
@@ -99,7 +103,12 @@ import {
   extractBookMovesFromTactics,
   selectAiSparringMove,
 } from '../utils/aiSparringPersonality';
-import { useMatchClock, useMatchSession } from '../hooks/useMatchSession';
+import {
+  resolveSideTimeControl,
+  resolveTickingTurn,
+  useMatchClock,
+  useMatchSession,
+} from '../hooks/useMatchSession';
 import {
   BeginnerAssistConfig,
   loadBeginnerAssistConfig,
@@ -1092,6 +1101,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
   };
   const aiMatchInFlightKeyRef = useRef<string | null>(null);
+  const [aiThinkingBudget, setAiThinkingBudget] =
+    useState<AiThinkingBudgetSnapshot | null>(null);
 
   useEffect(() => {
     if (!isRouteActive || !isMatchActive || matchResult || p2pSession !== null || !engine.isReady) return;
@@ -1118,6 +1129,29 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     if (aiMatchInFlightKeyRef.current === turnSearchKey) return;
     aiMatchInFlightKeyRef.current = turnSearchKey;
 
+    // Dynamic AI Think Time (clock-aware without hardcoded global phase clamp):
+    const aiRemainingSec = isSente ? senteRemainingSec : goteRemainingSec;
+    const aiByoyomiSec = isSente ? senteByoyomiRemaining : goteByoyomiRemaining;
+    const sideTc = resolveSideTimeControl(matchSession, isSente ? 0 : 1);
+
+    let dynamicMovetime = matchAiThinkTime;
+
+    if (aiRemainingSec <= 0 && sideTc.byoyomiSec > 0 && aiByoyomiSec > 0) {
+      // In byoyomi or 1-move N sec, think for at most byoyomi - 1 second (min 400ms)
+      dynamicMovetime = Math.min(
+        matchAiThinkTime,
+        Math.max(400, (aiByoyomiSec - 1) * 1000)
+      );
+    } else if (sideTc.baseTimeMin > 0 && aiRemainingSec < 30) {
+      // Time trouble in main clock: fast moves
+      dynamicMovetime = Math.min(matchAiThinkTime, 500);
+    }
+
+    const displayBudgetMs =
+      sideTc.baseTimeMin === 0 && sideTc.byoyomiSec === 0
+        ? matchAiThinkTime
+        : dynamicMovetime;
+
     // Guided Sparring (Issue #111): follow tactic note line before free play
     const guidedResolution = resolveGuidedAiMove(
       activeGuidedConfig,
@@ -1127,6 +1161,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     if (guidedResolution.isGuidedActive && guidedResolution.moveUsi) {
       let isSubscribed = true;
       const guidedUsi = guidedResolution.moveUsi;
+      const activeSide: 0 | 1 = turn === 1 ? 1 : 0;
+      setAiThinkingBudget({
+        side: activeSide,
+        startedAtMs: performance.now(),
+        budgetMs: displayBudgetMs,
+      });
       const timer = window.setTimeout(() => {
         if (!isSubscribed || !isMatchActive) return;
         const parsed = parseUsiMove(guidedUsi, player.shogi);
@@ -1137,40 +1177,21 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       return () => {
         isSubscribed = false;
         window.clearTimeout(timer);
+        setAiThinkingBudget((prev) =>
+          prev && prev.side === activeSide ? null : prev
+        );
       };
     }
 
-    // Dynamic AI Think Time:
-    // AI has smaller time scale scaled to its remaining game clock or matchAiThinkTime
-    // 1. Check AI's remaining clock
-    const aiRemainingSec = isSente ? senteRemainingSec : goteRemainingSec;
-    const aiByoyomiSec = isSente ? senteByoyomiRemaining : goteByoyomiRemaining;
-
-    let dynamicMovetime = matchAiThinkTime;
-
-    if (baseTimeMin > 0 && aiRemainingSec <= 0 && aiByoyomiSec > 0) {
-      // In byoyomi, think for at most byoyomi - 1 second (min 400ms)
-      dynamicMovetime = Math.max(400, (aiByoyomiSec - 1) * 1000);
-    } else if (baseTimeMin > 0 && aiRemainingSec < 30) {
-      // Time trouble in main clock: fast moves
-      dynamicMovetime = Math.min(matchAiThinkTime, 500);
-    } else {
-      // Game phase aware thinking:
-      // Opening (<= 24 plies): quick book/positioning moves (40% of base)
-      // Midgame (25 - 60 plies): deep tactical calculation (100% of base)
-      // Endgame (> 60 plies): speed up slightly or use 70% of base
-      if (currentPly <= 24) {
-        dynamicMovetime = Math.max(300, Math.round(matchAiThinkTime * 0.4));
-      } else if (currentPly > 60) {
-        dynamicMovetime = Math.max(500, Math.round(matchAiThinkTime * 0.75));
-      } else {
-        dynamicMovetime = matchAiThinkTime;
-      }
-    }
-
     const sfen = player.shogi.toSFENString();
+    const activeSide: 0 | 1 = turn === 1 ? 1 : 0;
 
     let isSubscribed = true;
+    setAiThinkingBudget({
+      side: activeSide,
+      startedAtMs: performance.now(),
+      budgetMs: displayBudgetMs,
+    });
     engine.setOption('MultiPV', activeSparringProfile.multiPvCount);
     engine
       .searchPosition(sfen, undefined, { movetime: dynamicMovetime })
@@ -1237,6 +1258,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         if (aiMatchInFlightKeyRef.current === turnSearchKey) {
           aiMatchInFlightKeyRef.current = null;
         }
+        setAiThinkingBudget((prev) =>
+          prev && prev.side === activeSide ? null : prev
+        );
       });
 
     return () => {
@@ -1244,6 +1268,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       if (aiMatchInFlightKeyRef.current === turnSearchKey) {
         aiMatchInFlightKeyRef.current = null;
       }
+      setAiThinkingBudget((prev) =>
+        prev && prev.side === activeSide ? null : prev
+      );
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRouteActive, isMatchActive, player.shogi.turn, currentPly, matchResult, engine.isReady, engine.activeEngineId, version, matchAiThinkTime, matchSentePlayer, matchGotePlayer, clockSwitchMode, isWaitingClockPress]);
@@ -1475,6 +1502,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   // Exit match mode
   const handleExitMatch = () => {
     aiMatchInFlightKeyRef.current = null;
+    setAiThinkingBudget(null);
     if (p2pSessionRef.current) {
       p2pSessionRef.current.connection.close();
       setP2pSession(null);
@@ -1489,6 +1517,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
   // Auto-save completed match to Kifu Library and open result modal
   const handleFinishMatch = (outcome: StudioMatchOutcome) => {
+    setAiThinkingBudget(null);
     setMatchResult(outcome);
     setIsResultModalOpen(true);
 
@@ -2472,6 +2501,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     }
 
     // Stop active match and restore normal view
+    setAiThinkingBudget(null);
     setIsMatchActive(false);
     setIsZenMode(false);
     setActiveHintMove(null);
@@ -7329,15 +7359,40 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       : displayShogi.turn === topColor
                         ? selectedPieceFromHand
                         : null,
-                    timeRemaining:
-                      !isPositionEditMode && isMatchActive && baseTimeMin > 0
-                        ? `${Math.floor((isFlipped ? senteRemainingSec : goteRemainingSec) / 60)}:${((isFlipped ? senteRemainingSec : goteRemainingSec) % 60).toString().padStart(2, '0')}`
-                        : undefined,
-                    byoyomiSeconds:
-                      !isPositionEditMode &&
-                      isMatchActive &&
-                      (isFlipped ? senteRemainingSec : goteRemainingSec) <= 0
-                        ? (isFlipped ? senteByoyomiRemaining : goteByoyomiRemaining)
+                    clockNode:
+                      !isPositionEditMode && isMatchActive
+                        ? (() => {
+                            const sideTc = resolveSideTimeControl(
+                              matchSession,
+                              topColor
+                            );
+                            const tickingTurn = resolveTickingTurn(
+                              player.shogi.turn === 1 ? 1 : 0,
+                              clockSwitchMode,
+                              isWaitingClockPress
+                            );
+                            return (
+                              <MatchClockTimeText
+                                variant="komadai"
+                                side={topColor}
+                                isActiveTickingSide={tickingTurn === topColor}
+                                isMatchEnded={matchResult !== null}
+                                baseTimeMin={sideTc.baseTimeMin}
+                                byoyomiSec={sideTc.byoyomiSec}
+                                remainingSec={
+                                  isFlipped
+                                    ? senteRemainingSec
+                                    : goteRemainingSec
+                                }
+                                byoyomiRemainingSec={
+                                  isFlipped
+                                    ? senteByoyomiRemaining
+                                    : goteByoyomiRemaining
+                                }
+                                aiThinking={aiThinkingBudget}
+                              />
+                            );
+                          })()
                         : undefined,
                     onPieceSelect: isPositionEditMode
                       ? (kind) => handleEditHandClick(topColor, kind)
@@ -7596,15 +7651,40 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       : displayShogi.turn === bottomColor
                         ? selectedPieceFromHand
                         : null,
-                    timeRemaining:
-                      !isPositionEditMode && isMatchActive && baseTimeMin > 0
-                        ? `${Math.floor((isFlipped ? goteRemainingSec : senteRemainingSec) / 60)}:${((isFlipped ? goteRemainingSec : senteRemainingSec) % 60).toString().padStart(2, '0')}`
-                        : undefined,
-                    byoyomiSeconds:
-                      !isPositionEditMode &&
-                      isMatchActive &&
-                      (isFlipped ? goteRemainingSec : senteRemainingSec) <= 0
-                        ? (isFlipped ? goteByoyomiRemaining : senteByoyomiRemaining)
+                    clockNode:
+                      !isPositionEditMode && isMatchActive
+                        ? (() => {
+                            const sideTc = resolveSideTimeControl(
+                              matchSession,
+                              bottomColor
+                            );
+                            const tickingTurn = resolveTickingTurn(
+                              player.shogi.turn === 1 ? 1 : 0,
+                              clockSwitchMode,
+                              isWaitingClockPress
+                            );
+                            return (
+                              <MatchClockTimeText
+                                variant="komadai"
+                                side={bottomColor}
+                                isActiveTickingSide={tickingTurn === bottomColor}
+                                isMatchEnded={matchResult !== null}
+                                baseTimeMin={sideTc.baseTimeMin}
+                                byoyomiSec={sideTc.byoyomiSec}
+                                remainingSec={
+                                  isFlipped
+                                    ? goteRemainingSec
+                                    : senteRemainingSec
+                                }
+                                byoyomiRemainingSec={
+                                  isFlipped
+                                    ? goteByoyomiRemaining
+                                    : senteByoyomiRemaining
+                                }
+                                aiThinking={aiThinkingBudget}
+                              />
+                            );
+                          })()
                         : undefined,
                     onPieceSelect: isPositionEditMode
                       ? (kind) => handleEditHandClick(bottomColor, kind)
@@ -8500,15 +8580,38 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                         : 'bg-slate-950/70 border-slate-800/80 opacity-60'
                     }`}
                   >
-                    <span className="font-mono text-xl sm:text-2xl font-black tracking-widest whitespace-nowrap text-slate-100">
-                      {baseTimeMin === 0 ? (
-                        '--:--'
-                      ) : (isFlipped ? senteRemainingSec : goteRemainingSec) > 0 ? (
-                        `${Math.floor((isFlipped ? senteRemainingSec : goteRemainingSec) / 60)}:${((isFlipped ? senteRemainingSec : goteRemainingSec) % 60).toString().padStart(2, '0')}`
-                      ) : (
-                        <span className="text-red-400 font-bold">{(isFlipped ? senteByoyomiRemaining : goteByoyomiRemaining)}s</span>
-                      )}
-                    </span>
+                    {(() => {
+                      const topPhysicalSide: 0 | 1 = isFlipped ? 0 : 1;
+                      const topTc = resolveSideTimeControl(
+                        matchSession,
+                        topPhysicalSide
+                      );
+                      const tickingTurn = resolveTickingTurn(
+                        player.shogi.turn === 1 ? 1 : 0,
+                        clockSwitchMode,
+                        isWaitingClockPress
+                      );
+                      return (
+                        <MatchClockTimeText
+                          variant="physical"
+                          side={topPhysicalSide}
+                          isActiveTickingSide={tickingTurn === topPhysicalSide}
+                          isMatchEnded={matchResult !== null}
+                          baseTimeMin={topTc.baseTimeMin}
+                          byoyomiSec={topTc.byoyomiSec}
+                          remainingSec={
+                            isFlipped ? senteRemainingSec : goteRemainingSec
+                          }
+                          byoyomiRemainingSec={
+                            isFlipped
+                              ? senteByoyomiRemaining
+                              : goteByoyomiRemaining
+                          }
+                          aiThinking={aiThinkingBudget}
+                          className="text-slate-100"
+                        />
+                      );
+                    })()}
                   </div>
 
                   {/* Built-in Seamless Switch Button (Natural Mechanical Button) */}
@@ -8525,7 +8628,9 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                     }`}
                   >
                     <span className="font-mono text-xs rotate-90 whitespace-nowrap font-bold">
-                      {matchResult === null && clockSwitchMode === 'manual' && isWaitingClockPress ? '押す' : '─'}
+                      {matchResult === null && clockSwitchMode === 'manual' && isWaitingClockPress
+                        ? t('studio.match.clock_press_short')
+                        : '─'}
                     </span>
                   </button>
 
@@ -8541,15 +8646,40 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                         : 'bg-slate-950/70 border-slate-800/80 opacity-60'
                     }`}
                   >
-                    <span className="font-mono text-xl sm:text-2xl font-black tracking-widest whitespace-nowrap text-amber-300">
-                      {baseTimeMin === 0 ? (
-                        '--:--'
-                      ) : (isFlipped ? goteRemainingSec : senteRemainingSec) > 0 ? (
-                        `${Math.floor((isFlipped ? goteRemainingSec : senteRemainingSec) / 60)}:${((isFlipped ? goteRemainingSec : senteRemainingSec) % 60).toString().padStart(2, '0')}`
-                      ) : (
-                        <span className="text-red-400 font-bold">{(isFlipped ? goteByoyomiRemaining : senteByoyomiRemaining)}s</span>
-                      )}
-                    </span>
+                    {(() => {
+                      const bottomPhysicalSide: 0 | 1 = isFlipped ? 1 : 0;
+                      const bottomTc = resolveSideTimeControl(
+                        matchSession,
+                        bottomPhysicalSide
+                      );
+                      const tickingTurn = resolveTickingTurn(
+                        player.shogi.turn === 1 ? 1 : 0,
+                        clockSwitchMode,
+                        isWaitingClockPress
+                      );
+                      return (
+                        <MatchClockTimeText
+                          variant="physical"
+                          side={bottomPhysicalSide}
+                          isActiveTickingSide={
+                            tickingTurn === bottomPhysicalSide
+                          }
+                          isMatchEnded={matchResult !== null}
+                          baseTimeMin={bottomTc.baseTimeMin}
+                          byoyomiSec={bottomTc.byoyomiSec}
+                          remainingSec={
+                            isFlipped ? goteRemainingSec : senteRemainingSec
+                          }
+                          byoyomiRemainingSec={
+                            isFlipped
+                              ? goteByoyomiRemaining
+                              : senteByoyomiRemaining
+                          }
+                          aiThinking={aiThinkingBudget}
+                          className="text-amber-300"
+                        />
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -9444,7 +9574,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       onChangeBaseTimeMin: (min) => {
                         setBaseTimeMin(min);
                         if (min === 0) {
-                          setByoyomiSec(0);
                           setFischerSec(0);
                         }
                       },
@@ -9453,7 +9582,6 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       onChangeGoteBaseTimeMin: (min) => {
                         setGoteBaseTimeMin(min);
                         if (min === 0) {
-                          setGoteByoyomiSec(0);
                           setGoteFischerSec(0);
                         }
                       },
@@ -9481,6 +9609,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                       baseTimeMin,
                       byoyomiSec,
                       fischerSec,
+                      isHandicapTime,
+                      goteBaseTimeMin,
+                      goteByoyomiSec,
+                      clockSwitchMode,
+                      isWaitingClockPress,
+                      aiThinkingBudget,
                       senteName,
                       goteName,
                       senteRemainingSec,
