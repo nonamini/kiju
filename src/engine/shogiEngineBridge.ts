@@ -8,6 +8,7 @@
 
 import { Color, MoveEvaluation, MultiPvCandidate } from '../types/shogi';
 import { loadCustomEngineModelBinary } from './customEngineModelStore';
+import { getInMemoryYaneuraBook, serializeYaneuraBookDb } from '../utils/yaneuraBookDb';
 import {
   DEFAULT_ENGINE_ID,
   DENNO_KIJU_ENGINE_ID,
@@ -611,6 +612,10 @@ export class ShogiEngineBridge {
       this.switchingTargetId = null;
       this.activeEngineId = profile.id;
       this.activeEngineName = resolveEngineDisplayName(profile);
+      const memBook = getInMemoryYaneuraBook();
+      if (memBook && memBook.book.size > 0) {
+        this.loadBookData(serializeYaneuraBookDb(memBook.book));
+      }
       this.updateStatus('ready');
       this.emitEngineSwitched(profile.id, this.activeEngineName);
       return;
@@ -667,6 +672,13 @@ export class ShogiEngineBridge {
    */
   public loadProfileJson(profileJson: string): void {
     this.sendCommandToWorker({ type: 'LOAD_PROFILE_JSON', profileJson });
+  }
+
+  /**
+   * Injects YaneuraOu-format opening book text into DennoKiju-Type0 Wasm.
+   */
+  public loadBookData(bookData: string): void {
+    this.sendCommandToWorker({ type: 'LOAD_BOOK_DATA', bookData });
   }
 
   /**

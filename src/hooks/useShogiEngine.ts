@@ -45,6 +45,7 @@ export interface UseShogiEngineReturn {
   switchEngine: (engineId: EngineId) => Promise<void>;
   setOption: (name: string, value: string | number | boolean) => void;
   loadProfileJson: (profileJson: string) => void;
+  loadBookData: (bookData: string) => void;
   searchPosition: (
     sfen?: string,
     moves?: string[],
@@ -256,6 +257,10 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     bridgeRef.current.loadProfileJson(profileJson);
   }, []);
 
+  const loadBookData = useCallback((bookData: string) => {
+    bridgeRef.current.loadBookData(bookData);
+  }, []);
+
   const activeEngineProfile =
     getEngineProfile(activeEngineId) ??
     availableEngines[0] ??
@@ -278,6 +283,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     switchEngine,
     setOption,
     loadProfileJson,
+    loadBookData,
     searchPosition,
     stop,
     error,

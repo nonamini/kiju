@@ -172,6 +172,7 @@ pub struct ProfileSchema {
     pub avoid_immediate_mate: bool,
     pub mate_think_delay: bool,
     pub human_time_pacing: String,
+    pub book_db: String,
 }
 
 impl Default for ProfileSchema {
@@ -206,6 +207,7 @@ impl Default for ProfileSchema {
             avoid_immediate_mate: true,
             mate_think_delay: false,
             human_time_pacing: "Off".to_string(),
+            book_db: String::new(),
         }
     }
 }

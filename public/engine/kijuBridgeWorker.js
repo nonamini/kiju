@@ -21,6 +21,7 @@ let ignoreCurrentSearch = false;
 let stepTimerId = null;
 let queuedOptions = [];
 let queuedProfileJson = null;
+let queuedBookData = null;
 let queuedPositionCmd = null;
 let queuedGoCmd = null;
 
@@ -160,6 +161,10 @@ function handleEngineLine(line) {
         loadWasmProfileJson(queuedProfileJson);
         queuedProfileJson = null;
       }
+      if (queuedBookData !== null) {
+        loadWasmBookData(queuedBookData);
+        queuedBookData = null;
+      }
       if (queuedPositionCmd) {
         applyPositionCmd(queuedPositionCmd);
         queuedPositionCmd = null;
@@ -272,6 +277,19 @@ function loadWasmProfileJson(jsonStr) {
     const mem = new Uint8Array(wasmExports.memory.buffer, ptr, bytes.length);
     mem.set(bytes);
     wasmExports.kiju_load_profile_json(engineHandle, ptr, bytes.length);
+    wasmExports.kiju_dealloc(ptr, bytes.length);
+  }
+  drainWasmOutput();
+}
+
+function loadWasmBookData(bookStr) {
+  if (!wasmExports || !engineHandle || !wasmExports.kiju_load_book_data) return;
+  const bytes = textEncoder.encode(bookStr);
+  const ptr = wasmExports.kiju_alloc(bytes.length);
+  if (ptr) {
+    const mem = new Uint8Array(wasmExports.memory.buffer, ptr, bytes.length);
+    mem.set(bytes);
+    wasmExports.kiju_load_book_data(engineHandle, ptr, bytes.length);
     wasmExports.kiju_dealloc(ptr, bytes.length);
   }
   drainWasmOutput();
@@ -409,6 +427,14 @@ self.onmessage = function (event) {
         queuedProfileJson = cmd.profileJson;
       } else {
         loadWasmProfileJson(cmd.profileJson);
+      }
+      break;
+
+    case 'LOAD_BOOK_DATA':
+      if (!isReady) {
+        queuedBookData = cmd.bookData;
+      } else {
+        loadWasmBookData(cmd.bookData);
       }
       break;
 

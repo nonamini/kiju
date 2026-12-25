@@ -121,6 +121,23 @@ pub extern "C" fn kiju_load_profile_json(
     }
 }
 
+#[no_mangle]
+pub extern "C" fn kiju_load_book_data(
+    handle: *mut WasmEngineHandle,
+    ptr: *const u8,
+    len: usize,
+) -> u32 {
+    if handle.is_null() || ptr.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    let bytes = unsafe { slice::from_raw_parts(ptr, len) };
+    match std::str::from_utf8(bytes) {
+        Ok(book_str) => h.engine.load_book_data(book_str) as u32,
+        Err(_) => 0,
+    }
+}
+
 fn flush_output(h: &mut WasmEngineHandle) {
     h.output_buf.clear();
     let lines = h.engine.drain_output();
