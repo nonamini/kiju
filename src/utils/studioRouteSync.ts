@@ -35,6 +35,7 @@ export function hasStudioNavigationIntent(searchParams: URLSearchParams): boolea
   if (searchParams.get('tsumego') === 'true') return true;
   if (searchParams.get('library') === 'true') return true;
   if (searchParams.get('tree') === 'true') return true;
+  if (searchParams.get('virtualPlayer') === '1') return true;
   return false;
 }
 

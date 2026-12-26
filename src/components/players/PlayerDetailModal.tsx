@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { MatchPattern } from '../../types/evaluation';
 import type { KifuRecord } from '../../types/kifuRecord';
@@ -40,6 +40,12 @@ import {
   buildPlayerTraceSet,
   PLAYER_TRACE_UNLOCK_THRESHOLD,
 } from '../../utils/playerTraceSetBuilder';
+import {
+  buildVirtualPlayerKijuProfile,
+  savePendingVirtualPlayerHandoff,
+  VIRTUAL_PLAYER_UNLOCK_GAMES,
+} from '../../utils/dennoKijuAppLinkage';
+import { downloadJsonFile } from '../../utils/exportHelpers';
 import {
   loadPlayerProfiles,
   upsertPlayerProfile,
@@ -86,6 +92,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   onUpdated,
 }) => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { settings, openSettings } = useSettings();
   const [note, setNote] = useState('');
   const [tags, setTags] = useState<string[]>([]);
@@ -639,6 +646,73 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                         </Link>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Virtual Player AI Sparring Card (DennoKiju-Type0 Phase 3-2) */}
+          {(() => {
+            const virtualAi = buildVirtualPlayerKijuProfile(player, records);
+            return (
+              <div className="rounded-xl border border-indigo-500/30 bg-slate-950/60 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-indigo-200">
+                      🤖 {t('players_page.virtual_ai_title', { name: player.name })}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        virtualAi.isUnlocked
+                          ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      {virtualAi.isUnlocked
+                        ? t('players_page.virtual_ai_ready_badge', {
+                            positions: virtualAi.bookPositionCount,
+                          })
+                        : t('players_page.virtual_ai_locked_badge', {
+                            remaining: virtualAi.remainingGames,
+                            target: VIRTUAL_PLAYER_UNLOCK_GAMES,
+                          })}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  {t('players_page.virtual_ai_desc')}
+                </p>
+                {virtualAi.isUnlocked && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        savePendingVirtualPlayerHandoff({
+                          playerId: player.id,
+                          displayName: virtualAi.displayName,
+                          profileJson: virtualAi.profileJson,
+                          archetype: virtualAi.archetype,
+                        });
+                        onClose();
+                        navigate('/studio?mode=match&virtualPlayer=1');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer"
+                    >
+                      ⚔️ {t('players_page.virtual_ai_play_btn', { name: player.name })}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadJsonFile(
+                          virtualAi.profileJson,
+                          `${player.name}.kiju-profile.json`
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs transition cursor-pointer"
+                    >
+                      📥 {t('players_page.virtual_ai_export_btn')}
+                    </button>
                   </div>
                 )}
               </div>
