@@ -2942,7 +2942,13 @@
     "tendency_ibisha_pct": "居飛車 (%)",
     "tendency_furibisha_pct": "振り飛車 (%)",
     "show_trash_title": "ゴミ箱を表示",
-    "restore_btn": "元に戻す"
+    "restore_btn": "元に戻す",
+    "virtual_ai_title": "仮想「{{name}}」AI（電脳棋樹・零式）",
+    "virtual_ai_desc": "取り込んだ棋譜の採用戦型・序盤定跡・棋風タグから、この棋士を再現したAIプロファイルを自動生成します。",
+    "virtual_ai_ready_badge": "対局可能（定跡 {{positions}}局面）",
+    "virtual_ai_locked_badge": "あと{{remaining}}局で解放（{{target}}局以上）",
+    "virtual_ai_play_btn": "仮想{{name}}AIと対局",
+    "virtual_ai_export_btn": ".kiju-profile.json 保存"
   },
   "dashboard": {
     "section_title": "練習アクティビティ ＆ 対戦成績ダッシュボード",
@@ -3859,7 +3865,25 @@
     "pacing_Off": "標準 (OFF)",
     "pacing_Natural": "自然 (緩急)",
     "pacing_RapidBluff": "早指し＆ブラフ",
-    "pacing_DeepThinker": "長考派"
+    "pacing_DeepThinker": "長考派",
+    "denno_kiju_eval_mode": "評価モード",
+    "eval_Hybrid": "Hybrid (棋風+NNUE)",
+    "eval_Classical": "Classical (古典・棋風)",
+    "eval_Nnue": "Nnue (純NNUE)",
+    "denno_kiju_book_source": "連携定跡",
+    "book_standard": "標準定跡 / 外部DB",
+    "book_tree_weak": "棋樹の未習熟・苦手分岐",
+    "book_tactics_drill": "定跡ノート実戦ドリル",
+    "book_trend_pro": "プロ公式戦トレンド",
+    "book_trend_ladies": "女流公式戦トレンド",
+    "book_trend_amateur": "アマ大会トレンド",
+    "denno_kiju_adaptive": "アダプティブ難易度",
+    "denno_kiju_adaptive_stats": "直近{{count}}局 勝率{{rate}}% → Skill {{skill}} に自動調整",
+    "denno_kiju_adaptive_empty": "自戦譜の勝敗データがまだありません",
+    "denno_kiju_import_profile": "プロファイル読込 (.json)",
+    "denno_kiju_export_profile": "書出 (.json)",
+    "denno_kiju_load_nnue": "NNUE読込 (.kiju-nnue)",
+    "denno_kiju_clear_profile": "カスタムプロファイルを解除"
   },
   "five_min_review": {
     "dock_resume_btn": "📝 5分感想戦に戻る",

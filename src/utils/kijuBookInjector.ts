@@ -7,8 +7,10 @@
 
 import { Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
+import type { KifuGameKind, KifuRecord } from '../types/kifuRecord';
 import type { PieceType } from '../types/shogi';
 import { TacticsNoteItem } from '../types/tacticsNote';
+import { extractOpeningLineFromJkf } from './kifuOpeningLine';
 import { OpeningTreeIndex, OpeningTreeIndexNode } from './openingTreeIndex';
 import { createJkfPlayerFromTactic } from './tacticsJkfConverter';
 import {
@@ -155,4 +157,125 @@ export function buildKijuBookFromOpeningTree(
 
   visit(index.root);
   return serializeYaneuraBookDb(book);
+}
+
+export interface KifuRecordsBookOptions {
+  gameKinds?: ReadonlyArray<KifuGameKind>;
+  playerFilterId?: string;
+  playerFilterName?: string;
+  preferWeakSelfBranches?: boolean;
+  maxPly?: number;
+}
+
+export interface KifuRecordsBookResult {
+  bookText: string;
+  positionCount: number;
+  gameCount: number;
+}
+
+/**
+ * Builds a weighted `#YANEURAOU-DB2016 1.00` opening book directly from KifuRecord
+ * opening lines (supporting category trends, player-specific books, and
+ * unmastered/low-win-rate branch prioritization).
+ */
+export function buildKijuBookFromKifuRecords(
+  records: ReadonlyArray<KifuRecord>,
+  options: KifuRecordsBookOptions = {}
+): KifuRecordsBookResult {
+  const maxPly = options.maxPly ?? 30;
+  const preferWeak = Boolean(options.preferWeakSelfBranches);
+  const kindSet = options.gameKinds ? new Set(options.gameKinds) : null;
+
+  const branchStats = new Map<
+    string,
+    Map<string, { totalGames: number; selfLosses: number }>
+  >();
+  const book = new Map<string, YaneuraBookEntry[]>();
+  let gameCount = 0;
+
+  for (const rec of records) {
+    if (rec.deletedAt) continue;
+    if (kindSet && (!rec.gameKind || !kindSet.has(rec.gameKind))) continue;
+    if (preferWeak && rec.isIncludedInTree === false) continue;
+
+    let isPlayerSente = false;
+    let isPlayerGote = false;
+    if (options.playerFilterId || options.playerFilterName) {
+      isPlayerSente =
+        (Boolean(options.playerFilterId) && rec.sentePlayerId === options.playerFilterId) ||
+        (Boolean(options.playerFilterName) && rec.senteName === options.playerFilterName);
+      isPlayerGote =
+        (Boolean(options.playerFilterId) && rec.gotePlayerId === options.playerFilterId) ||
+        (Boolean(options.playerFilterName) && rec.goteName === options.playerFilterName);
+      if (!isPlayerSente && !isPlayerGote) continue;
+    }
+
+    if (rec.jkfJson && rec.jkfJson.includes('"preset":"OTHER"')) {
+      continue;
+    }
+
+    const line =
+      rec.openingLine && rec.openingLine.length > 0
+        ? rec.openingLine.slice(0, maxPly)
+        : extractOpeningLineFromJkf(rec.jkfJson, maxPly);
+    if (line.length === 0) continue;
+
+    gameCount += 1;
+    const isSelfLoss =
+      rec.gameKind === 'self' &&
+      ((rec.sentePlayerId === 'user_me' && rec.winner === 'gote') ||
+        (rec.gotePlayerId === 'user_me' && rec.winner === 'sente'));
+
+    for (let i = 0; i < line.length; i++) {
+      const step = line[i];
+      if (!step?.usi) break;
+      const sfenBefore = i === 0 ? HIRATE_SFEN : line[i - 1]?.sfen;
+      if (!sfenBefore) break;
+      const normKey = normalizeSfenKey(sfenBefore);
+
+      if (preferWeak) {
+        let childMap = branchStats.get(normKey);
+        if (!childMap) {
+          childMap = new Map();
+          branchStats.set(normKey, childMap);
+        }
+        const cur = childMap.get(step.usi) ?? { totalGames: 0, selfLosses: 0 };
+        cur.totalGames += 1;
+        if (isSelfLoss) cur.selfLosses += 1;
+        childMap.set(step.usi, cur);
+      } else {
+        const isTargetSide =
+          (i % 2 === 0 && isPlayerSente) || (i % 2 === 1 && isPlayerGote);
+        const weight =
+          options.playerFilterId || options.playerFilterName
+            ? isTargetSide
+              ? 30
+              : 10
+            : 10;
+        addBookEntry(book, sfenBefore, step.usi, weight);
+      }
+    }
+  }
+
+  if (preferWeak) {
+    for (const [normKey, childMap] of branchStats.entries()) {
+      let maxSibGames = 1;
+      for (const st of childMap.values()) {
+        if (st.totalGames > maxSibGames) maxSibGames = st.totalGames;
+      }
+      for (const [usi, st] of childMap.entries()) {
+        const weight = Math.max(
+          1,
+          (maxSibGames + 1 - st.totalGames) * 15 + st.selfLosses * 50
+        );
+        addBookEntry(book, normKey, usi, weight);
+      }
+    }
+  }
+
+  return {
+    bookText: serializeYaneuraBookDb(book),
+    positionCount: book.size,
+    gameCount,
+  };
 }

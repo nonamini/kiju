@@ -24,11 +24,23 @@ import {
   saveSelectedGoteAiSparringProfileId,
 } from '../../../utils/aiSparringPersonality';
 import type {
+  DennoKijuBookSource,
+  DennoKijuEvalMode,
   DennoKijuHumanTimePacing,
   DennoKijuPlayMode,
   DennoKijuSideConfig,
   DennoKijuStyleArchetype,
 } from '../../../utils/dennoKijuMatchConfig';
+import {
+  type AdaptiveAdjustmentResult,
+  exportSideConfigToKijuProfileJson,
+  validateAndParseKijuProfileJson,
+} from '../../../utils/dennoKijuAppLinkage';
+import { downloadJsonFile } from '../../../utils/exportHelpers';
+import {
+  deleteCustomEngineModelBinary,
+  saveCustomEngineModelBinary,
+} from '../../../engine/customEngineModelStore';
 import { loadPlayerProfiles } from '../../../utils/playerStorage';
 import { StudioMatchOutcome } from '../../kifu/StudioMatchResultModal';
 import { P2pConnectedSession } from '../../sparring/P2pMatchModal';
@@ -59,6 +71,10 @@ export interface AiMatchSetupProps {
   goteDennoKijuConfig?: DennoKijuSideConfig;
   onChangeSenteDennoKijuConfig?: (cfg: DennoKijuSideConfig) => void;
   onChangeGoteDennoKijuConfig?: (cfg: DennoKijuSideConfig) => void;
+  senteAdaptiveSummary?: AdaptiveAdjustmentResult | null;
+  goteAdaptiveSummary?: AdaptiveAdjustmentResult | null;
+  customNnueFileName?: string | null;
+  onChangeCustomNnue?: (fileName: string | null, buffer?: ArrayBuffer) => void;
   matchAiThinkTime: number;
   clockSwitchMode: 'auto' | 'manual';
   hintLimit: number;
@@ -171,11 +187,36 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
     sideLabel: string,
     accentClass: string,
     cfg: DennoKijuSideConfig,
-    onChange: (next: DennoKijuSideConfig) => void
+    onChange: (next: DennoKijuSideConfig) => void,
+    adaptiveSummary?: AdaptiveAdjustmentResult | null
   ) => (
     <div className="p-2 rounded-lg bg-slate-900/80 border border-slate-800 space-y-1.5">
-      <div className={`text-[11px] font-bold ${accentClass}`}>
-        🤖 {t('ai_sparring.denno_kiju_config_title')} ({sideLabel})
+      <div className="flex items-center justify-between gap-1">
+        <div className={`text-[11px] font-bold ${accentClass}`}>
+          🤖 {t('ai_sparring.denno_kiju_config_title')} ({sideLabel})
+        </div>
+        {cfg.customProfileJson && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/40 text-[10px] text-indigo-200 font-semibold">
+            <span className="truncate max-w-[110px]">
+              {cfg.customProfileName || 'Custom'}
+            </span>
+            <button
+              type="button"
+              disabled={isMatchActive}
+              onClick={() =>
+                onChange({
+                  ...cfg,
+                  customProfileName: undefined,
+                  customProfileJson: undefined,
+                })
+              }
+              className="hover:text-white leading-none"
+              title={t('ai_sparring.denno_kiju_clear_profile')}
+            >
+              ✕
+            </button>
+          </span>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <div>
@@ -184,14 +225,14 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
           </label>
           <select
             value={cfg.styleArchetype}
-            disabled={isMatchActive}
+            disabled={isMatchActive || Boolean(cfg.customProfileJson)}
             onChange={(e) =>
               onChange({
                 ...cfg,
                 styleArchetype: e.target.value as DennoKijuStyleArchetype,
               })
             }
-            className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200"
+            className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200 disabled:opacity-50"
           >
             {(['ModernAI', 'ProOrthodox', 'LadiesAttack', 'AmateurTop'] as const).map(
               (a) => (
@@ -224,6 +265,61 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 </option>
               )
             )}
+          </select>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <div>
+          <label className="block text-[10px] text-slate-400 mb-0.5">
+            {t('ai_sparring.denno_kiju_eval_mode')}
+          </label>
+          <select
+            value={cfg.evalMode}
+            disabled={isMatchActive}
+            onChange={(e) =>
+              onChange({
+                ...cfg,
+                evalMode: e.target.value as DennoKijuEvalMode,
+              })
+            }
+            className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200"
+          >
+            {(['Hybrid', 'Classical', 'Nnue'] as const).map((em) => (
+              <option key={em} value={em}>
+                {t(`ai_sparring.eval_${em}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-[10px] text-slate-400 mb-0.5">
+            {t('ai_sparring.denno_kiju_book_source')}
+          </label>
+          <select
+            value={cfg.bookSource}
+            disabled={isMatchActive || Boolean(cfg.customProfileJson)}
+            onChange={(e) =>
+              onChange({
+                ...cfg,
+                bookSource: e.target.value as DennoKijuBookSource,
+              })
+            }
+            className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200 disabled:opacity-50"
+          >
+            {(
+              [
+                'standard',
+                'tree_weak',
+                'tactics_drill',
+                'trend_pro',
+                'trend_ladies',
+                'trend_amateur',
+              ] as const
+            ).map((bs) => (
+              <option key={bs} value={bs}>
+                {t(`ai_sparring.book_${bs}`)}
+              </option>
+            ))}
           </select>
         </div>
       </div>
@@ -269,18 +365,122 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
           </select>
         </div>
       </div>
-      <label className="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={cfg.mateThinkDelay}
-          disabled={isMatchActive}
-          onChange={(e) =>
-            onChange({ ...cfg, mateThinkDelay: e.target.checked })
-          }
-          className="rounded border-slate-700 text-amber-500"
-        />
-        <span>{t('ai_sparring.denno_kiju_mate_delay')}</span>
-      </label>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <label className="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={cfg.mateThinkDelay}
+            disabled={isMatchActive}
+            onChange={(e) =>
+              onChange({ ...cfg, mateThinkDelay: e.target.checked })
+            }
+            className="rounded border-slate-700 text-amber-500"
+          />
+          <span>{t('ai_sparring.denno_kiju_mate_delay')}</span>
+        </label>
+        <label className="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={cfg.adaptiveDifficulty}
+            disabled={isMatchActive}
+            onChange={(e) =>
+              onChange({ ...cfg, adaptiveDifficulty: e.target.checked })
+            }
+            className="rounded border-slate-700 text-emerald-500"
+          />
+          <span>{t('ai_sparring.denno_kiju_adaptive')}</span>
+        </label>
+      </div>
+      {cfg.adaptiveDifficulty && adaptiveSummary && (
+        <div className="text-[10px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded px-2 py-0.5">
+          {adaptiveSummary.sampleCount > 0
+            ? t('ai_sparring.denno_kiju_adaptive_stats', {
+                count: adaptiveSummary.sampleCount,
+                rate: adaptiveSummary.winRatePct,
+                skill: adaptiveSummary.effectiveSkillLevel,
+              })
+            : t('ai_sparring.denno_kiju_adaptive_empty')}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/70">
+        <label className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold cursor-pointer transition">
+          <span>📂 {t('ai_sparring.denno_kiju_import_profile')}</span>
+          <input
+            type="file"
+            accept=".json,application/json"
+            disabled={isMatchActive}
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              void file.text().then((txt) => {
+                const res = validateAndParseKijuProfileJson(txt);
+                if (res.ok) {
+                  onChange({
+                    ...cfg,
+                    customProfileName: res.name,
+                    customProfileJson: res.normalizedJson,
+                  });
+                }
+              });
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => {
+            const schema = exportSideConfigToKijuProfileJson(cfg);
+            downloadJsonFile(
+              JSON.stringify(schema, null, 2),
+              `${(cfg.customProfileName || cfg.styleArchetype).replace(/\s+/g, '_')}.kiju-profile.json`
+            );
+          }}
+          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold transition"
+        >
+          💾 {t('ai_sparring.denno_kiju_export_profile')}
+        </button>
+        <label className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-200 text-[10px] font-semibold cursor-pointer transition">
+          <span>🧠 {t('ai_sparring.denno_kiju_load_nnue')}</span>
+          <input
+            type="file"
+            accept=".kiju-nnue,.nnue,.bin"
+            disabled={isMatchActive}
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              void file.arrayBuffer().then(async (buf) => {
+                await saveCustomEngineModelBinary({
+                  id: 'denno-kiju-custom-nnue',
+                  nnFileName: file.name,
+                  nnBuffer: buf,
+                  sizeBytes: buf.byteLength,
+                  createdAt: new Date().toISOString(),
+                });
+                setupProps.onChangeCustomNnue?.(file.name, buf);
+              });
+            }}
+          />
+        </label>
+        {setupProps.customNnueFileName && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] text-sky-200 font-mono">
+            <span className="truncate max-w-[90px]">{setupProps.customNnueFileName}</span>
+            <button
+              type="button"
+              disabled={isMatchActive}
+              onClick={() => {
+                void deleteCustomEngineModelBinary('denno-kiju-custom-nnue');
+                setupProps.onChangeCustomNnue?.(null);
+              }}
+              className="hover:text-white leading-none"
+            >
+              ✕
+            </button>
+          </span>
+        )}
+      </div>
     </div>
   );
 
@@ -577,7 +777,8 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 t('studio.match.player_sente', '先手'),
                 'text-amber-300',
                 setupProps.senteDennoKijuConfig,
-                setupProps.onChangeSenteDennoKijuConfig
+                setupProps.onChangeSenteDennoKijuConfig,
+                setupProps.senteAdaptiveSummary
               )}
 
             {setupProps.matchGotePlayer === DENNO_KIJU_ENGINE_ID &&
@@ -587,7 +788,8 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
                 t('studio.match.player_gote', '後手'),
                 'text-sky-300',
                 setupProps.goteDennoKijuConfig,
-                setupProps.onChangeGoteDennoKijuConfig
+                setupProps.onChangeGoteDennoKijuConfig,
+                setupProps.goteAdaptiveSummary
               )}
           </div>
 

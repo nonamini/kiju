@@ -15,6 +15,19 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import { JKFPlayer, ForkPointer, Formats } from 'json-kifu-format';
 import { Shogi } from 'shogi.js';
+import {
+  computeAdaptiveDennoKijuAdjustment,
+  consumePendingVirtualPlayerHandoff,
+} from '../utils/dennoKijuAppLinkage';
+import {
+  buildKijuBookFromKifuRecords,
+  buildKijuBookFromTacticsNotes,
+} from '../utils/kijuBookInjector';
+import { loadCustomEngineModelBinary } from '../engine/customEngineModelStore';
+import {
+  getInMemoryYaneuraBook,
+  serializeYaneuraBookDb,
+} from '../utils/yaneuraBookDb';
 import { detectCastlesFromSfen } from '../utils/castleDetector';
 import { BlindfoldControlBar } from '../components/studio/BlindfoldControlBar';
 import type { BlindfoldLevel } from '../utils/appSettingsStorage';
@@ -1121,6 +1134,31 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     useState<DennoKijuSideConfig>(() => loadDennoKijuSideConfig(0));
   const [goteDennoKijuConfig, setGoteDennoKijuConfig] =
     useState<DennoKijuSideConfig>(() => loadDennoKijuSideConfig(1));
+  const [customNnueFileName, setCustomNnueFileName] = useState<string | null>(() => {
+    try {
+      return window.localStorage?.getItem('joseki_denno_kiju_custom_nnue_name') ?? null;
+    } catch {
+      return null;
+    }
+  });
+  const loadedCustomNnueRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (
+      !engine.isReady ||
+      engine.activeEngineId !== DENNO_KIJU_ENGINE_ID ||
+      loadedCustomNnueRef.current ||
+      !customNnueFileName
+    ) {
+      return;
+    }
+    loadedCustomNnueRef.current = true;
+    void loadCustomEngineModelBinary('denno-kiju-custom-nnue').then((stored) => {
+      if (stored?.nnBuffer) {
+        engine.loadNnueWeights(stored.nnBuffer);
+      }
+    });
+  }, [engine.isReady, engine.activeEngineId, customNnueFileName, engine]);
 
   useEffect(() => {
     if (!isRouteActive || !isMatchActive || matchResult || p2pSession !== null || !engine.isReady) return;
@@ -1229,9 +1267,54 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       budgetMs: displayBudgetMs,
     });
     if (activeParticipant === DENNO_KIJU_ENGINE_ID) {
+      if (sideDennoCfg.customProfileJson) {
+        engine.loadProfileJson(sideDennoCfg.customProfileJson);
+      } else if (sideDennoCfg.bookSource === 'tree_weak') {
+        const res = buildKijuBookFromKifuRecords(loadKifuRecords(), {
+          preferWeakSelfBranches: true,
+        });
+        engine.loadBookData(res.bookText);
+      } else if (sideDennoCfg.bookSource === 'tactics_drill') {
+        const tactics = loadTacticsItems();
+        const assigned =
+          sideProfile.assignedTacticIds.length > 0
+            ? tactics.filter((it) => sideProfile.assignedTacticIds.includes(it.id))
+            : tactics;
+        engine.loadBookData(buildKijuBookFromTacticsNotes(assigned));
+      } else if (
+        sideDennoCfg.bookSource === 'trend_pro' ||
+        sideDennoCfg.bookSource === 'trend_ladies' ||
+        sideDennoCfg.bookSource === 'trend_amateur'
+      ) {
+        const kind =
+          sideDennoCfg.bookSource === 'trend_pro'
+            ? 'pro'
+            : sideDennoCfg.bookSource === 'trend_ladies'
+              ? 'ladies'
+              : 'amateur';
+        const res = buildKijuBookFromKifuRecords(loadKifuRecords(), {
+          gameKinds: [kind],
+        });
+        engine.loadBookData(res.bookText);
+      } else {
+        const memBook = getInMemoryYaneuraBook();
+        engine.loadBookData(
+          memBook && memBook.book.size > 0 ? serializeYaneuraBookDb(memBook.book) : ''
+        );
+      }
+
+      const adaptive = sideDennoCfg.adaptiveDifficulty
+        ? computeAdaptiveDennoKijuAdjustment(loadKifuRecords(), sideDennoCfg.skillLevel)
+        : null;
+
       for (const opt of buildDennoKijuUsiOptions(
         sideDennoCfg,
-        sideProfile.multiPvCount
+        sideProfile.multiPvCount,
+        {
+          effectiveSkillLevel: adaptive?.effectiveSkillLevel,
+          evalNoise: adaptive?.evalNoise,
+          bookNarrow: sideDennoCfg.bookSource === 'tactics_drill',
+        }
       )) {
         engine.setOption(opt.name, opt.value);
       }
@@ -1469,6 +1552,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         }
         return t('studio.match.player_you');
       }
+      if (p === DENNO_KIJU_ENGINE_ID) {
+        const sideCfg = isSenteSide ? senteDennoKijuConfig : goteDennoKijuConfig;
+        if (sideCfg.customProfileName) {
+          return sideCfg.customProfileName;
+        }
+      }
       const found = engine.availableEngines.find((e) => e.id === p);
       return found ? resolveEngineDisplayName(found, t) : resolveEngineDisplayName(p, t);
     };
@@ -1553,6 +1642,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   // Reset DennoKiju-Type0 back to full-strength Normal mode for Study / Batch Analysis
   const resetDennoKijuForStudy = () => {
     if (engine.activeEngineId === DENNO_KIJU_ENGINE_ID) {
+      const memBook = getInMemoryYaneuraBook();
+      engine.loadBookData(
+        memBook && memBook.book.size > 0 ? serializeYaneuraBookDb(memBook.book) : ''
+      );
       for (const opt of buildDennoKijuStudyResetOptions(studyMultiPv)) {
         engine.setOption(opt.name, opt.value);
       }
@@ -6089,6 +6182,24 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     if (modeParam || isQuizFlag || isTsumegoFlag) {
       resetTransientOverlays();
       if (modeParam === 'match') {
+        if (params.get('virtualPlayer') === '1') {
+          const handoff = consumePendingVirtualPlayerHandoff();
+          if (handoff) {
+            setMatchStartOrigin('new');
+            setMatchSentePlayer('human');
+            setMatchGotePlayer(DENNO_KIJU_ENGINE_ID);
+            setIsFlipped(false);
+            setGoteDennoKijuConfig((prev) =>
+              saveDennoKijuSideConfig(1, {
+                ...prev,
+                styleArchetype: handoff.archetype,
+                playMode: 'HumanPractical',
+                customProfileName: handoff.displayName,
+                customProfileJson: handoff.profileJson,
+              })
+            );
+          }
+        }
         setActiveMode('AI_MATCH');
       } else if (modeParam === 'trace') {
         setActiveMode('SHOGI_TRACE');
@@ -9641,6 +9752,39 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
                         setSenteDennoKijuConfig(saveDennoKijuSideConfig(0, cfg)),
                       onChangeGoteDennoKijuConfig: (cfg) =>
                         setGoteDennoKijuConfig(saveDennoKijuSideConfig(1, cfg)),
+                      senteAdaptiveSummary: senteDennoKijuConfig.adaptiveDifficulty
+                        ? computeAdaptiveDennoKijuAdjustment(
+                            loadKifuRecords(),
+                            senteDennoKijuConfig.skillLevel
+                          )
+                        : null,
+                      goteAdaptiveSummary: goteDennoKijuConfig.adaptiveDifficulty
+                        ? computeAdaptiveDennoKijuAdjustment(
+                            loadKifuRecords(),
+                            goteDennoKijuConfig.skillLevel
+                          )
+                        : null,
+                      customNnueFileName,
+                      onChangeCustomNnue: (fileName, buffer) => {
+                        setCustomNnueFileName(fileName);
+                        try {
+                          if (fileName) {
+                            window.localStorage?.setItem(
+                              'joseki_denno_kiju_custom_nnue_name',
+                              fileName
+                            );
+                          } else {
+                            window.localStorage?.removeItem(
+                              'joseki_denno_kiju_custom_nnue_name'
+                            );
+                          }
+                        } catch {
+                          // Ignore storage errors
+                        }
+                        if (buffer && engine.activeEngineId === DENNO_KIJU_ENGINE_ID) {
+                          engine.loadNnueWeights(buffer);
+                        }
+                      },
                       matchAiThinkTime,
                       clockSwitchMode,
                       hintLimit,

@@ -2942,7 +2942,13 @@
     "tendency_ibisha_pct": "Static Rook (%)",
     "tendency_furibisha_pct": "Ranging Rook (%)",
     "show_trash_title": "Show Trash",
-    "restore_btn": "Restore"
+    "restore_btn": "Restore",
+    "virtual_ai_title": "Virtual \"{{name}}\" AI (DennoKiju Type-0)",
+    "virtual_ai_desc": "Auto-generates an AI profile & opening book from this player's imported games, opening tendencies, and style tags.",
+    "virtual_ai_ready_badge": "Ready ({{positions}} book pos)",
+    "virtual_ai_locked_badge": "{{remaining}} more game(s) to unlock ({{target}}+)",
+    "virtual_ai_play_btn": "Spar Virtual {{name}} AI",
+    "virtual_ai_export_btn": "Save .kiju-profile.json"
   },
   "dashboard": {
     "section_title": "Activity & Match Analytics Dashboard",
@@ -3859,7 +3865,25 @@
     "pacing_Off": "Off",
     "pacing_Natural": "Natural",
     "pacing_RapidBluff": "Rapid & Bluff",
-    "pacing_DeepThinker": "Deep Thinker"
+    "pacing_DeepThinker": "Deep Thinker",
+    "denno_kiju_eval_mode": "Eval Mode",
+    "eval_Hybrid": "Hybrid (Style+NNUE)",
+    "eval_Classical": "Classical (Style)",
+    "eval_Nnue": "Nnue (Pure NNUE)",
+    "denno_kiju_book_source": "Linked Book",
+    "book_standard": "Standard / External DB",
+    "book_tree_weak": "Unmastered / Weak Tree Branches",
+    "book_tactics_drill": "Tactics Note Drill",
+    "book_trend_pro": "Pro Official Trend",
+    "book_trend_ladies": "Ladies Official Trend",
+    "book_trend_amateur": "Amateur Trend",
+    "denno_kiju_adaptive": "Adaptive Difficulty",
+    "denno_kiju_adaptive_stats": "Last {{count}} games ({{rate}}% win) → Auto Skill {{skill}}",
+    "denno_kiju_adaptive_empty": "No finished self-games yet for adaptive tuning",
+    "denno_kiju_import_profile": "Import (.json)",
+    "denno_kiju_export_profile": "Export (.json)",
+    "denno_kiju_load_nnue": "Load NNUE (.kiju-nnue)",
+    "denno_kiju_clear_profile": "Clear custom profile"
   },
   "five_min_review": {
     "dock_resume_btn": "📝 Return to 5-Min Review",

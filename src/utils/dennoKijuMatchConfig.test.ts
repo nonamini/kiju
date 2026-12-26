@@ -24,6 +24,7 @@ describe('dennoKijuMatchConfig', () => {
   it('emits StyleArchetype first and bumps MultiPV >= 4 for non-Normal play modes', () => {
     const opts = buildDennoKijuUsiOptions(
       {
+        ...DEFAULT_DENNO_KIJU_SIDE_CONFIG,
         styleArchetype: 'LadiesAttack',
         playMode: 'Entertain',
         skillLevel: 12,
@@ -77,6 +78,7 @@ describe('dennoKijuMatchConfig', () => {
 
   it('persists and clamps per-side DennoKiju configs independently', () => {
     saveDennoKijuSideConfig(0, {
+      ...DEFAULT_DENNO_KIJU_SIDE_CONFIG,
       styleArchetype: 'ProOrthodox',
       playMode: 'HumanPractical',
       skillLevel: 99,
@@ -84,6 +86,7 @@ describe('dennoKijuMatchConfig', () => {
       mateThinkDelay: true,
     });
     saveDennoKijuSideConfig(1, {
+      ...DEFAULT_DENNO_KIJU_SIDE_CONFIG,
       styleArchetype: 'AmateurTop',
       playMode: 'WorstMove',
       skillLevel: -5,
