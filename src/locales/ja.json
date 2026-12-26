@@ -314,7 +314,7 @@
     },
     "dennoKijuType0": {
       "name": "電脳棋樹・零式",
-      "description": "棋樹オリジナルUSI将棋エンジン（Wasm版）。駒落ち・時間制御・将来の棋風拡張に対応。"
+      "description": "棋樹オリジナルUSI将棋エンジン（独自Bitboard + 軽量NNUE）。駒落ち・時間制御・思考内訳/ゆらぎ可視化に対応。"
     },
     "tuyouraou11Mini": {
       "name": "つようら王11 mini",
@@ -1828,7 +1828,20 @@
       "multipv_tooltip": "AIが同時に表示する候補手の数（1手 / 3手）",
       "candidates_title": "上位候補手:",
       "candidates_title_local": "上位候補手 (ローカルAI):",
-      "candidate_score_header": "評価値 (先手+)"
+      "candidate_score_header": "評価値 (先手+)",
+      "kiju_breakdown": {
+        "title": "電脳棋樹 思考内訳・ゆらぎ",
+        "material": "駒割",
+        "positional": "位置・形",
+        "king_safety": "玉の堅さ",
+        "attack": "攻め・迫力",
+        "mobility": "駒の働き",
+        "connectivity": "連携・厚み",
+        "uncertainty": "ゆらぎ幅",
+        "uncertainty_val": "±{{cp}} cp",
+        "ease": "指しやすさ",
+        "ease_val": "{{val}}%"
+      }
     },
     "mobile": {
       "tab_board": "盤面",

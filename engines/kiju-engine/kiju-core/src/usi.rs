@@ -3,6 +3,7 @@
 use crate::board::Board;
 use crate::book::OpeningBook;
 use crate::eval::evaluate_with_params;
+use crate::nnue::{EvalMode, KijuNnue};
 use crate::profile::{
     CompiledProfileParams, HumanTimePacing, PlayMode, ProfileSchema, StyleArchetype,
 };
@@ -10,8 +11,10 @@ use crate::search::Searcher;
 use crate::time::{GoLimits, TimeManager};
 use crate::tt::TranspositionTable;
 use crate::types::KijuColor;
+use std::sync::Arc;
 
 pub type FileLoaderFn = Box<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
+pub type BinaryFileLoaderFn = Box<dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync>;
 
 pub struct UsiEngine {
     board: Board,
@@ -22,6 +25,9 @@ pub struct UsiEngine {
     compiled_params: CompiledProfileParams,
     external_profiles: Vec<(String, ProfileSchema)>,
     file_loader: Option<FileLoaderFn>,
+    binary_file_loader: Option<BinaryFileLoaderFn>,
+    nnue: Arc<KijuNnue>,
+    eval_mode: EvalMode,
     handicap_baseline_black_cp: i32,
     search_counter: u64,
     multi_pv: usize,
@@ -64,6 +70,9 @@ impl UsiEngine {
             compiled_params,
             external_profiles: Vec::new(),
             file_loader: None,
+            binary_file_loader: None,
+            nnue: Arc::new(KijuNnue::builtin_default()),
+            eval_mode: EvalMode::Hybrid,
             handicap_baseline_black_cp: 0,
             search_counter: 0,
             multi_pv: 1,
@@ -91,6 +100,19 @@ impl UsiEngine {
         F: Fn(&str) -> Result<String, String> + Send + Sync + 'static,
     {
         self.file_loader = Some(Box::new(loader));
+    }
+
+    pub fn set_binary_file_loader<F>(&mut self, loader: F)
+    where
+        F: Fn(&str) -> Result<Vec<u8>, String> + Send + Sync + 'static,
+    {
+        self.binary_file_loader = Some(Box::new(loader));
+    }
+
+    pub fn load_nnue_bytes(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let net = KijuNnue::from_bytes(bytes)?;
+        self.nnue = Arc::new(net);
+        Ok(())
     }
 
     pub fn register_external_profile(&mut self, json_str: &str) -> Result<String, String> {
@@ -199,6 +221,8 @@ impl UsiEngine {
                 self.output.push("option name BookFile type string default ".to_string());
                 self.output.push("option name BookMaxPly type spin default 30 min 0 max 100".to_string());
                 self.output.push("option name BookNarrow type check default false".to_string());
+                self.output.push("option name EvalMode type combo default Hybrid var Hybrid var Classical var Nnue".to_string());
+                self.output.push("option name EvalFile type string default ".to_string());
                 self.output.push("usiok".to_string());
             }
             "isready" => {
@@ -476,6 +500,27 @@ impl UsiEngine {
             "BookNarrow" => {
                 self.book_narrow = value.eq_ignore_ascii_case("true");
             }
+            "EvalMode" => {
+                if let Some(m) = EvalMode::from_str_name(&value) {
+                    self.eval_mode = m;
+                }
+            }
+            "EvalFile" => {
+                let path = value.trim();
+                if !path.is_empty() {
+                    if let Some(loader) = &self.binary_file_loader {
+                        match loader(path) {
+                            Ok(bytes) => match self.load_nnue_bytes(&bytes) {
+                                Ok(()) => self.output.push(format!("info string loaded nnue {}", path)),
+                                Err(err) => self.output.push(format!("info string {}", err)),
+                            },
+                            Err(err) => {
+                                self.output.push(format!("info string failed to read EvalFile: {}", err));
+                            }
+                        }
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -681,6 +726,8 @@ impl UsiEngine {
             self.handicap_baseline_black_cp,
             self.search_counter,
             self.multi_pv,
+            Arc::clone(&self.nnue),
+            self.eval_mode,
         ));
     }
 }

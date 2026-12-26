@@ -43,6 +43,17 @@ export interface MultiPvCandidate {
   pv?: string[]; // Continuation
 }
 
+export interface KijuEvalBreakdown {
+  material: number; // Sente-normalized cp (+ Sente, - Gote)
+  positional: number; // Sente-normalized cp
+  kingSafety: number; // Sente-normalized cp
+  attack: number; // Sente-normalized cp
+  mobility: number; // Sente-normalized cp
+  connectivity: number; // Sente-normalized cp
+  uncertainty: number; // Non-negative fluctuation width in cp (>= 0)
+  ease: number; // Practical ease-of-play index (0..100)
+}
+
 export interface MoveEvaluation {
   scoreCp: number; // Centipawns (+ for Sente, - for Gote)
   isMate?: boolean; // True if mate score
@@ -52,5 +63,6 @@ export interface MoveEvaluation {
   bestMoveKif?: string; // KIF bestmove string
   pv?: string[]; // Principal variation moves (USI format)
   candidates?: MultiPvCandidate[]; // Top-N MultiPV candidate moves from engine analysis
+  breakdown?: KijuEvalBreakdown; // Optional Explainable AI breakdown (DennoKiju-Type0)
   evaluatedAt: string; // ISO 8601 timestamp
 }

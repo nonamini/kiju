@@ -1186,6 +1186,112 @@ impl Board {
         }
         nodes
     }
+
+    /// Static Exchange Evaluation (SEE) in centipawns from the side-to-move's perspective.
+    pub fn see(&self, mv: KijuMove) -> i32 {
+        let to = mv.to_sq();
+        let mut occ = self.occ_bb;
+        let mut gain = [0i32; 32];
+        let mut d = 0usize;
+
+        let mut next_victim_val: i32;
+        if mv.is_drop() {
+            gain[0] = 0;
+            next_victim_val = piece_material_cp(mv.drop_kind());
+        } else {
+            let from = mv.from_sq();
+            let Some(moving) = self.piece_at(from) else {
+                return 0;
+            };
+            let captured_val = self
+                .piece_at(to)
+                .map(|p| piece_material_cp(p.kind))
+                .unwrap_or(0);
+            let placed_kind = if mv.is_promote() {
+                moving.kind.promote()
+            } else {
+                moving.kind
+            };
+            let promo_gain = if mv.is_promote() {
+                piece_material_cp(placed_kind) - piece_material_cp(moving.kind)
+            } else {
+                0
+            };
+            gain[0] = captured_val + promo_gain;
+            next_victim_val = piece_material_cp(placed_kind);
+            occ ^= 1u128 << (from as usize);
+        }
+        occ |= 1u128 << (to as usize);
+
+        let mut side = self.stm.flip();
+        const LVA_ORDER: [KijuPieceKind; 14] = [
+            KijuPieceKind::Pawn,
+            KijuPieceKind::Lance,
+            KijuPieceKind::Knight,
+            KijuPieceKind::ProPawn,
+            KijuPieceKind::ProLance,
+            KijuPieceKind::ProKnight,
+            KijuPieceKind::Silver,
+            KijuPieceKind::ProSilver,
+            KijuPieceKind::Gold,
+            KijuPieceKind::Bishop,
+            KijuPieceKind::Rook,
+            KijuPieceKind::Horse,
+            KijuPieceKind::Dragon,
+            KijuPieceKind::King,
+        ];
+
+        loop {
+            d += 1;
+            if d >= gain.len() {
+                break;
+            }
+            gain[d] = next_victim_val - gain[d - 1];
+            if (-gain[d - 1]).max(gain[d]) < 0 {
+                break;
+            }
+
+            let attackers = self.attackers_to(to, side, occ) & occ;
+            if attackers == 0 {
+                break;
+            }
+
+            let mut found: Option<(u8, KijuPieceKind)> = None;
+            for &kind in &LVA_ORDER {
+                let bb = attackers & self.piece_bb[side.index()][kind.index()];
+                if bb != 0 {
+                    let sq = bb.trailing_zeros() as u8;
+                    found = Some((sq, kind));
+                    break;
+                }
+            }
+
+            let Some((att_sq, att_kind)) = found else {
+                break;
+            };
+            occ ^= 1u128 << (att_sq as usize);
+            if att_kind == KijuPieceKind::King {
+                let opp_attackers = self.attackers_to(to, side.flip(), occ) & occ;
+                if opp_attackers != 0 {
+                    // King capture is illegal if the square remains defended
+                    break;
+                }
+            }
+            next_victim_val = piece_material_cp(att_kind);
+            side = side.flip();
+        }
+
+        while d > 1 {
+            d -= 1;
+            gain[d - 1] = -((-gain[d - 1]).max(gain[d]));
+        }
+        gain[0]
+    }
+
+    #[inline]
+    pub fn see_ge(&self, mv: KijuMove, threshold: i32) -> bool {
+        self.see(mv) >= threshold
+    }
 }
 
 #[inline]

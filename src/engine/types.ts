@@ -3,7 +3,7 @@
  * Strictly English code, comments, and identifiers (Rule 1).
  */
 
-import { MoveEvaluation } from '../types/shogi';
+import { KijuEvalBreakdown, MoveEvaluation } from '../types/shogi';
 
 export type EngineStatus =
   | 'uninitialized'
@@ -27,6 +27,7 @@ export interface EngineSearchInfo {
   pvKif?: string; // Japanese move string representation
   bestMove?: string;
   multipv?: number;
+  breakdown?: KijuEvalBreakdown;
   rawLine: string;
 }
 
@@ -58,6 +59,7 @@ export type EngineCommand =
   | { type: 'RAW_COMMAND'; command: string }
   | { type: 'LOAD_PROFILE_JSON'; profileJson: string }
   | { type: 'LOAD_BOOK_DATA'; bookData: string }
+  | { type: 'LOAD_NNUE_WEIGHTS'; nnueBuffer: ArrayBuffer }
   | {
       type: 'SWITCH_ENGINE';
       engineId: EngineId;

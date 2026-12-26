@@ -314,7 +314,7 @@
     },
     "dennoKijuType0": {
       "name": "DennoKiju Type-0",
-      "description": "Original Kiju USI Shogi engine (Wasm). Supports handicap, time control, and custom profiles."
+      "description": "Original Kiju USI Shogi engine (scratch Bitboard + lightweight NNUE). Supports handicap, time control, and explainable breakdown."
     },
     "tuyouraou11Mini": {
       "name": "TuyouraOu 11 mini",
@@ -1828,7 +1828,20 @@
       "multipv_tooltip": "Number of candidate lines to display (1 or 3)",
       "candidates_title": "Top Candidates:",
       "candidates_title_local": "Top Candidates (Local AI):",
-      "candidate_score_header": "Eval (Sente+)"
+      "candidate_score_header": "Eval (Sente+)",
+      "kiju_breakdown": {
+        "title": "DennoKiju Eval Breakdown & Fluctuation",
+        "material": "Material",
+        "positional": "Positional",
+        "king_safety": "King Safety",
+        "attack": "Attack",
+        "mobility": "Mobility",
+        "connectivity": "Connectivity",
+        "uncertainty": "Uncertainty",
+        "uncertainty_val": "±{{cp}} cp",
+        "ease": "Ease of Play",
+        "ease_val": "{{val}}%"
+      }
     },
     "mobile": {
       "tab_board": "Board",

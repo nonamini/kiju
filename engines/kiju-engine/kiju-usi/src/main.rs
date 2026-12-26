@@ -1,5 +1,6 @@
 //! Native USI binary for DennoKiju-Type0 (ShogiGUI / ShogiDokoro / Local .exe).
 
+use kiju_core::nnue::KijuNnue;
 use kiju_core::UsiEngine;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -53,7 +54,52 @@ fn auto_load_default_book(engine: &mut UsiEngine) {
     }
 }
 
+fn auto_load_default_nnue(engine: &mut UsiEngine) {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            candidates.push(parent.join("kiju.nnue"));
+            candidates.push(parent.join("default.kiju-nnue"));
+        }
+    }
+    candidates.push(PathBuf::from("kiju.nnue"));
+    candidates.push(PathBuf::from("default.kiju-nnue"));
+
+    for path in candidates {
+        if path.is_file() {
+            if let Ok(bytes) = std::fs::read(&path) {
+                if engine.load_nnue_bytes(&bytes).is_ok() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(|s| s.as_str()) == Some("--train-selfplay") {
+        let out_path = args.get(2).map(|s| s.as_str()).unwrap_or("default.kiju-nnue");
+        let games = args.get(3).and_then(|s| s.parse::<usize>().ok()).unwrap_or(8);
+        let depth = args.get(4).and_then(|s| s.parse::<u8>().ok()).unwrap_or(2);
+        let mut net = KijuNnue::builtin_default();
+        let stats = net.train_selfplay(games, depth, 1.0, 20261226);
+        let bytes = net.to_bytes();
+        if let Err(err) = std::fs::write(out_path, &bytes) {
+            eprintln!("Failed to write {}: {}", out_path, err);
+            std::process::exit(1);
+        }
+        println!(
+            "Trained {} games ({} positions), final_mse={:.6}, wrote {} ({} bytes)",
+            stats.games,
+            stats.positions,
+            stats.final_mse,
+            out_path,
+            bytes.len()
+        );
+        return;
+    }
+
     let start_time = Instant::now();
     let (tx, rx) = mpsc::channel::<String>();
     let stop_flag = Arc::new(AtomicBool::new(false));
@@ -80,8 +126,10 @@ fn main() {
 
     let mut engine = UsiEngine::new();
     engine.set_file_loader(|path| std::fs::read_to_string(path).map_err(|e| e.to_string()));
+    engine.set_binary_file_loader(|path| std::fs::read(path).map_err(|e| e.to_string()));
     scan_profiles_dir(&mut engine);
     auto_load_default_book(&mut engine);
+    auto_load_default_nnue(&mut engine);
     let mut stdout = io::stdout().lock();
 
     loop {

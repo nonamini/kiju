@@ -4,10 +4,12 @@
 
 use crate::board::{piece_material_cp, Board};
 use crate::eval::{evaluate_breakdown, evaluate_with_params};
+use crate::nnue::{EvalMode, KijuNnue};
 use crate::profile::{CompiledProfileParams, PlayMode};
 use crate::time::{TimeManager, TimeScale};
 use crate::tt::{Bound, TranspositionTable, SCORE_INF, SCORE_MATE};
 use crate::types::{KijuMove, RepetitionStatus};
+use std::sync::Arc;
 
 const MAX_PLY: usize = 64;
 const MAX_QSEARCH_PLY: usize = 8;
@@ -71,6 +73,8 @@ pub struct Searcher {
     handicap_baseline_black_cp: i32,
     search_seed: u64,
     multi_pv: usize,
+    nnue: Arc<KijuNnue>,
+    eval_mode: EvalMode,
     // 2-stage root candidate state (used when multi_pv > 1 or play_mode != Normal)
     root_candidates: Vec<RootCandidate>,
     active_root_indices: Vec<usize>,
@@ -92,6 +96,8 @@ impl Searcher {
         handicap_baseline_black_cp: i32,
         search_seed: u64,
         multi_pv: usize,
+        nnue: Arc<KijuNnue>,
+        eval_mode: EvalMode,
     ) -> Self {
         board.reset_root_ply();
         if params.skill_level < 20 {
@@ -125,6 +131,8 @@ impl Searcher {
             handicap_baseline_black_cp,
             search_seed,
             multi_pv: multi_pv.clamp(1, 10),
+            nnue,
+            eval_mode,
             root_candidates: Vec::new(),
             active_root_indices: Vec::new(),
             root_cursor: 0,
@@ -143,6 +151,14 @@ impl Searcher {
 
     pub fn is_finished(&self) -> bool {
         self.finished
+    }
+
+    pub fn best_move_result(&self) -> KijuMove {
+        self.best_move
+    }
+
+    pub fn best_score_result(&self) -> i32 {
+        self.best_score
     }
 
     #[inline]
@@ -343,35 +359,7 @@ impl Searcher {
     }
 
     fn detect_obvious_blunder(&self, board: &mut Board, mv: KijuMove) -> bool {
-        let moved_val = if mv.is_drop() {
-            piece_material_cp(mv.drop_kind())
-        } else {
-            board
-                .piece_at(mv.from_sq())
-                .map(|p| piece_material_cp(p.kind))
-                .unwrap_or(100)
-        };
-        let captured_val = if !mv.is_drop() {
-            board
-                .piece_at(mv.to_sq())
-                .map(|p| piece_material_cp(p.kind))
-                .unwrap_or(0)
-        } else {
-            0
-        };
-
-        if !board.make_move(mv) {
-            return false;
-        }
-        let mut opp_moves = Vec::with_capacity(64);
-        board.generate_legal_moves(&mut opp_moves);
-        let to_sq = mv.to_sq();
-        let can_recapture_profitably = opp_moves
-            .iter()
-            .any(|om| !om.is_drop() && om.to_sq() == to_sq)
-            && (moved_val - captured_val >= 220);
-        board.unmake_move();
-        can_recapture_profitably
+        !board.see_ge(mv, -200)
     }
 
     fn prepare_active_root_indices(&mut self) {
@@ -1000,10 +988,14 @@ impl Searcher {
                     .piece_at(mv.from_sq())
                     .map(|p| piece_material_cp(p.kind))
                     .unwrap_or(100);
-                return 500_000
-                    + piece_material_cp(victim.kind) * 10
+                let base_cap = piece_material_cp(victim.kind) * 10
                     - attacker_val
                     + if mv.is_promote() { 250 } else { 0 };
+                return if board.see_ge(mv, 0) {
+                    500_000 + base_cap
+                } else {
+                    100_000 + base_cap
+                };
             }
         }
         if ply < MAX_PLY {
@@ -1026,7 +1018,37 @@ impl Searcher {
     }
 
     fn eval_leaf(&self, board: &Board) -> i32 {
-        let base = evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
+        let base = match self.eval_mode {
+            EvalMode::Classical => {
+                evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp)
+            }
+            EvalMode::Nnue => {
+                let mut raw = self.nnue.evaluate(board);
+                if self.params.handicap_mode {
+                    let sign = if board.side_to_move() == crate::types::KijuColor::Black {
+                        1
+                    } else {
+                        -1
+                    };
+                    raw -= self.handicap_baseline_black_cp * sign;
+                }
+                raw
+            }
+            EvalMode::Hybrid => {
+                let classical =
+                    evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
+                let mut nnue_cp = self.nnue.evaluate(board);
+                if self.params.handicap_mode {
+                    let sign = if board.side_to_move() == crate::types::KijuColor::Black {
+                        1
+                    } else {
+                        -1
+                    };
+                    nnue_cp -= self.handicap_baseline_black_cp * sign;
+                }
+                (classical * 55 + nnue_cp * 45) / 100
+            }
+        };
         let noise_cp =
             self.params.eval_noise + ((20 - self.params.skill_level as i32) * 18);
         if noise_cp <= 0 {
@@ -1082,6 +1104,9 @@ impl Searcher {
         tactical.sort_unstable_by(|a, b| b.1.cmp(&a.1));
 
         for (mv, _) in tactical {
+            if !in_check && !mv.is_promote() && !board.see_ge(mv, -30) {
+                continue;
+            }
             if !board.make_move(mv) {
                 continue;
             }

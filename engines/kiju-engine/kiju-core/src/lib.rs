@@ -4,6 +4,7 @@ pub mod bitboard;
 pub mod board;
 pub mod book;
 pub mod eval;
+pub mod nnue;
 pub mod profile;
 pub mod search;
 pub mod time;

@@ -15,6 +15,7 @@ let engineHandle = 0;
 let isReady = false;
 let currentSideToMove = 'b';
 let lastEvaluation = null;
+let lastBreakdown = null;
 let currentMultiPvMap = new Map();
 let workerIsSearching = false;
 let ignoreCurrentSearch = false;
@@ -22,6 +23,7 @@ let stepTimerId = null;
 let queuedOptions = [];
 let queuedProfileJson = null;
 let queuedBookData = null;
+let queuedNnueBuffer = null;
 let queuedPositionCmd = null;
 let queuedGoCmd = null;
 
@@ -139,6 +141,35 @@ function parseInfoLine(line, sideToMove) {
   };
 }
 
+function parseBreakdownLine(line, sideToMove) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('info string breakdown ')) return null;
+  const sign = sideToMove === 'w' ? -1 : 1;
+  const map = new Map();
+  for (const token of trimmed.slice('info string breakdown '.length).split(/\s+/)) {
+    const eqIdx = token.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = token.slice(0, eqIdx);
+    const val = parseInt(token.slice(eqIdx + 1), 10);
+    if (Number.isFinite(val)) map.set(key, val);
+  }
+  if (!map.has('material')) return null;
+  const norm = (v) => {
+    const s = v * sign;
+    return s === 0 ? 0 : s;
+  };
+  return {
+    material: norm(map.get('material') ?? 0),
+    positional: norm(map.get('positional') ?? 0),
+    kingSafety: norm(map.get('king_safety') ?? 0),
+    attack: norm(map.get('attack') ?? 0),
+    mobility: norm(map.get('mobility') ?? 0),
+    connectivity: norm(map.get('connectivity') ?? 0),
+    uncertainty: Math.max(0, map.get('uncertainty') ?? 0),
+    ease: Math.max(0, Math.min(100, map.get('ease') ?? 100)),
+  };
+}
+
 function handleEngineLine(line) {
   self.postMessage({ type: 'RAW_OUTPUT', line });
 
@@ -165,6 +196,10 @@ function handleEngineLine(line) {
         loadWasmBookData(queuedBookData);
         queuedBookData = null;
       }
+      if (queuedNnueBuffer !== null) {
+        loadWasmNnueWeights(queuedNnueBuffer);
+        queuedNnueBuffer = null;
+      }
       if (queuedPositionCmd) {
         applyPositionCmd(queuedPositionCmd);
         queuedPositionCmd = null;
@@ -173,6 +208,31 @@ function handleEngineLine(line) {
         startGoCmd(queuedGoCmd);
         queuedGoCmd = null;
       }
+    }
+    return;
+  }
+
+  if (line.startsWith('info string breakdown ')) {
+    if (ignoreCurrentSearch) return;
+    const bd = parseBreakdownLine(line, currentSideToMove);
+    if (bd) {
+      lastBreakdown = bd;
+      if (lastEvaluation) {
+        lastEvaluation.breakdown = bd;
+      }
+      self.postMessage({
+        type: 'INFO',
+        info: {
+          depth: lastEvaluation ? lastEvaluation.depth : 0,
+          scoreCp: lastEvaluation ? lastEvaluation.scoreCp : undefined,
+          isMate: lastEvaluation ? lastEvaluation.isMate : undefined,
+          matePly: lastEvaluation ? lastEvaluation.matePly : undefined,
+          pv: lastEvaluation ? lastEvaluation.pv : undefined,
+          bestMove: lastEvaluation && lastEvaluation.pv ? lastEvaluation.pv[0] : undefined,
+          breakdown: bd,
+          rawLine: line,
+        },
+      });
     }
     return;
   }
@@ -205,6 +265,7 @@ function handleEngineLine(line) {
             depth: info.depth,
             pv: info.pv,
             candidates: candidates.length > 0 ? candidates : undefined,
+            breakdown: lastBreakdown || undefined,
           };
         }
         self.postMessage({ type: 'INFO', info });
@@ -261,6 +322,7 @@ function applyPositionCmd(cmd) {
   cancelActiveSearch();
   currentSideToMove = determineSideToMove(cmd.sfen, cmd.moves);
   lastEvaluation = null;
+  lastBreakdown = null;
   currentMultiPvMap.clear();
   let posStr = cmd.sfen && cmd.sfen !== 'startpos' ? `position sfen ${cmd.sfen}` : 'position startpos';
   if (cmd.moves && cmd.moves.length > 0) {
@@ -290,6 +352,19 @@ function loadWasmBookData(bookStr) {
     const mem = new Uint8Array(wasmExports.memory.buffer, ptr, bytes.length);
     mem.set(bytes);
     wasmExports.kiju_load_book_data(engineHandle, ptr, bytes.length);
+    wasmExports.kiju_dealloc(ptr, bytes.length);
+  }
+  drainWasmOutput();
+}
+
+function loadWasmNnueWeights(nnueBuffer) {
+  if (!wasmExports || !engineHandle || !wasmExports.kiju_load_nnue_bytes || !nnueBuffer) return;
+  const bytes = new Uint8Array(nnueBuffer);
+  const ptr = wasmExports.kiju_alloc(bytes.length);
+  if (ptr) {
+    const mem = new Uint8Array(wasmExports.memory.buffer, ptr, bytes.length);
+    mem.set(bytes);
+    wasmExports.kiju_load_nnue_bytes(engineHandle, ptr, bytes.length);
     wasmExports.kiju_dealloc(ptr, bytes.length);
   }
   drainWasmOutput();
@@ -435,6 +510,14 @@ self.onmessage = function (event) {
         queuedBookData = cmd.bookData;
       } else {
         loadWasmBookData(cmd.bookData);
+      }
+      break;
+
+    case 'LOAD_NNUE_WEIGHTS':
+      if (!isReady) {
+        queuedNnueBuffer = cmd.nnueBuffer;
+      } else {
+        loadWasmNnueWeights(cmd.nnueBuffer);
       }
       break;
 

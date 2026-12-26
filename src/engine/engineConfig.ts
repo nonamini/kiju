@@ -71,12 +71,12 @@ export const BUILTIN_DENNO_KIJU_PROFILE: EngineProfile = {
   displayName: 'DennoKiju-Type0',
   descriptionKey: 'engine.dennoKijuType0.description',
   author: 'Kiju Project',
-  architecture: 'Original Rust USI Wasm',
+  architecture: 'Original Bitboard + Hybrid NNUE Wasm',
   isDefault: false,
   isBuiltin: true,
   transportType: 'builtin-wasm',
-  sizeBytes: 553413,
-  sizeFormatted: '540 KB',
+  sizeBytes: 570749,
+  sizeFormatted: '557 KB',
 };
 
 /**

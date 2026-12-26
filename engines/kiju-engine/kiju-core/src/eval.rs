@@ -199,50 +199,6 @@ pub fn evaluate_breakdown(
     }
 }
 
-fn count_ray_squares(board: &Board, sq: u8, dirs: &[(i32, i32)]) -> i32 {
-    let f0 = (sq / 9) as i32;
-    let r0 = (sq % 9) as i32;
-    let mut count = 0i32;
-    for &(df, dr) in dirs {
-        let mut f = f0 + df;
-        let mut r = r0 + dr;
-        while (0..9).contains(&f) && (0..9).contains(&r) {
-            count += 1;
-            let nsq = (f * 9 + r) as u8;
-            if board.piece_at(nsq).is_some() {
-                break;
-            }
-            f += df;
-            r += dr;
-        }
-    }
-    count
-}
-
-fn count_friendly_neighbors(board: &Board, sq: u8, color: KijuColor) -> i32 {
-    let f0 = (sq / 9) as i32;
-    let r0 = (sq % 9) as i32;
-    let mut count = 0i32;
-    for df in -1..=1 {
-        for dr in -1..=1 {
-            if df == 0 && dr == 0 {
-                continue;
-            }
-            let f = f0 + df;
-            let r = r0 + dr;
-            if !(0..9).contains(&f) || !(0..9).contains(&r) {
-                continue;
-            }
-            if let Some(p) = board.piece_at((f * 9 + r) as u8) {
-                if p.color == color && p.kind != KijuPieceKind::King {
-                    count += 1;
-                }
-            }
-        }
-    }
-    count
-}
-
 fn king_safety_and_danger(
     board: &Board,
     king_color: KijuColor,
@@ -396,32 +352,7 @@ fn king_safety_and_danger(
     };
 
     let danger_units = (total_board_danger + exposure + naked_penalty + hand_threat - shield_units * 5).max(0);
-    let danger_cp = ((danger_units * danger_units) / 12 + danger_units * 2).min(2600);
+    let danger_cp = ((danger_units * danger_units) / 18 + danger_units * 3 / 2).min(1800);
 
     (safety, danger_cp)
-}
-
-fn ray_hits_king_zone(
-    board: &Board,
-    pf: i32,
-    pr: i32,
-    kf: i32,
-    kr: i32,
-    dirs: &[(i32, i32)],
-) -> bool {
-    for &(df, dr) in dirs {
-        let mut f = pf + df;
-        let mut r = pr + dr;
-        while (0..9).contains(&f) && (0..9).contains(&r) {
-            if (f - kf).abs() <= 1 && (r - kr).abs() <= 1 {
-                return true;
-            }
-            if board.piece_at((f * 9 + r) as u8).is_some() {
-                break;
-            }
-            f += df;
-            r += dr;
-        }
-    }
-    false
 }
