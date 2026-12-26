@@ -97,6 +97,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
   // in-context override still allowed per operation.
   const { settings } = useSettings();
   const [analysisDepth, setAnalysisDepth] = useState<number>(settings.defaultAnalysisDepth);
+  const [isBreakdownOpen, setIsBreakdownOpen] = useState<boolean>(true);
 
   // Current centipawn score directly from evaluated history or live search info
   const scoreCp = evaluation?.scoreCp ?? currentInfo?.scoreCp ?? 0;
@@ -105,6 +106,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
 
   const rawBestMove = evaluation?.bestMove ?? currentInfo?.bestMove;
   const rawPv = evaluation?.pv ?? (currentInfo?.pv ? (Array.isArray(currentInfo.pv) ? currentInfo.pv : [currentInfo.pv]) : []);
+  const activeBreakdown = evaluation?.breakdown ?? currentInfo?.breakdown;
 
   // Format best move and PV to Japanese notation (e.g. "▲７六歩", "△６三銀打")
   const formattedBestMove = useMemo(() => {
@@ -324,6 +326,91 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
             {t('studio.eval_panel.gote_label_with_pct', '後手 {{pct}}% △', { pct: 100 - senteWinPct })}
           </span>
         </div>
+        </div>
+      )}
+
+      {/* DennoKiju-Type0 Explainable AI Breakdown & Fluctuation Card */}
+      {showEval && activeBreakdown && (
+        <div className="bg-slate-950/75 border border-slate-800/90 rounded-lg px-2.5 py-2 space-y-1.5">
+          <div className="flex items-center justify-between gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsBreakdownOpen((prev) => !prev)}
+              className="flex items-center gap-1 text-[11px] font-bold text-slate-200 hover:text-amber-300 transition min-h-[28px]"
+            >
+              <span>🧠</span>
+              <span>{t('studio.eval_panel.kiju_breakdown.title')}</span>
+              <span className="text-[10px] text-slate-400">{isBreakdownOpen ? '▾' : '▸'}</span>
+            </button>
+            <div className="flex items-center gap-1 text-[10px] font-semibold">
+              <span
+                className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30"
+                title={t('studio.eval_panel.kiju_breakdown.uncertainty')}
+              >
+                {t('studio.eval_panel.kiju_breakdown.uncertainty')}{' '}
+                {t('studio.eval_panel.kiju_breakdown.uncertainty_val', { cp: activeBreakdown.uncertainty })}
+              </span>
+              <span
+                className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                title={t('studio.eval_panel.kiju_breakdown.ease')}
+              >
+                {t('studio.eval_panel.kiju_breakdown.ease')}{' '}
+                {t('studio.eval_panel.kiju_breakdown.ease_val', { val: activeBreakdown.ease })}
+              </span>
+            </div>
+          </div>
+
+          {isBreakdownOpen && (
+            <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 pt-0.5">
+              {(
+                [
+                  ['material', activeBreakdown.material],
+                  ['king_safety', activeBreakdown.kingSafety],
+                  ['attack', activeBreakdown.attack],
+                  ['mobility', activeBreakdown.mobility],
+                  ['connectivity', activeBreakdown.connectivity],
+                  ['positional', activeBreakdown.positional],
+                ] as const
+              ).map(([axisKey, val]) => {
+                const clamped = Math.max(-600, Math.min(600, val));
+                const widthPct = Math.round((Math.abs(clamped) / 600) * 50);
+                const isSente = val > 0;
+                const isGote = val < 0;
+                const signed = val > 0 ? `+${val}` : `${val}`;
+                return (
+                  <div key={axisKey} className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-slate-400">
+                        {t(`studio.eval_panel.kiju_breakdown.${axisKey}`)}
+                      </span>
+                      <span
+                        className={`font-mono font-bold ${
+                          isSente ? 'text-amber-300' : isGote ? 'text-sky-300' : 'text-slate-400'
+                        }`}
+                      >
+                        {signed}
+                      </span>
+                    </div>
+                    <div className="relative h-1.5 w-full bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                      <div className="absolute left-1/2 top-0 bottom-0 w-px bg-slate-700" />
+                      {isSente && (
+                        <div
+                          className="absolute left-1/2 top-0 bottom-0 bg-amber-400/80 rounded-r-full"
+                          style={{ width: `${widthPct}%` }}
+                        />
+                      )}
+                      {isGote && (
+                        <div
+                          className="absolute right-1/2 top-0 bottom-0 bg-sky-400/80 rounded-l-full"
+                          style={{ width: `${widthPct}%` }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

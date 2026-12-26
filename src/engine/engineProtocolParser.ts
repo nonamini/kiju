@@ -5,7 +5,7 @@
  */
 
 import { EngineSearchInfo } from './types';
-import { Color } from '../types/shogi';
+import { Color, KijuEvalBreakdown } from '../types/shogi';
 
 /**
  * Parses an engine "info" line into an EngineSearchInfo object.
@@ -27,6 +27,9 @@ export function parseEngineInfoLine(
   }
 
   const tokens = trimmed.split(/\s+/);
+  if (tokens[1] === 'string') {
+    return null;
+  }
   let depth = 0;
   let seldepth: number | undefined;
   let scoreCp: number | undefined;
@@ -110,6 +113,52 @@ export function parseEngineInfoLine(
     pv: pv.length > 0 ? pv : undefined,
     bestMove: pv[0],
     rawLine: trimmed,
+  };
+}
+
+/**
+ * Parses DennoKiju-Type0's `info string breakdown ...` line and normalizes
+ * directional components to Sente (+) / Gote (-) perspective.
+ */
+export function parseEngineBreakdownLine(
+  line: string,
+  sideToMove: Color = 'b'
+): KijuEvalBreakdown | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('info string breakdown ')) {
+    return null;
+  }
+
+  const sign = sideToMove === 'w' ? -1 : 1;
+  const map = new Map<string, number>();
+  for (const token of trimmed.slice('info string breakdown '.length).split(/\s+/)) {
+    const eqIdx = token.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = token.slice(0, eqIdx);
+    const val = parseInt(token.slice(eqIdx + 1), 10);
+    if (Number.isFinite(val)) {
+      map.set(key, val);
+    }
+  }
+
+  if (!map.has('material')) {
+    return null;
+  }
+
+  const norm = (v: number): number => {
+    const signed = v * sign;
+    return signed === 0 ? 0 : signed;
+  };
+
+  return {
+    material: norm(map.get('material') ?? 0),
+    positional: norm(map.get('positional') ?? 0),
+    kingSafety: norm(map.get('king_safety') ?? 0),
+    attack: norm(map.get('attack') ?? 0),
+    mobility: norm(map.get('mobility') ?? 0),
+    connectivity: norm(map.get('connectivity') ?? 0),
+    uncertainty: Math.max(0, map.get('uncertainty') ?? 0),
+    ease: Math.max(0, Math.min(100, map.get('ease') ?? 100)),
   };
 }
 

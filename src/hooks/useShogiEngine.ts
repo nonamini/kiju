@@ -16,7 +16,7 @@ import {
 } from '../engine/engineConfig';
 import { getSharedEngineBridge, ShogiEngineBridge } from '../engine/shogiEngineBridge';
 import { EngineSearchInfo, EngineSearchResult, EngineStatus } from '../engine/types';
-import { MoveEvaluation, MultiPvCandidate } from '../types/shogi';
+import { KijuEvalBreakdown, MoveEvaluation, MultiPvCandidate } from '../types/shogi';
 import { loadAppSettings } from '../utils/appSettingsStorage';
 
 export interface UseShogiEngineOptions {
@@ -46,6 +46,7 @@ export interface UseShogiEngineReturn {
   setOption: (name: string, value: string | number | boolean) => void;
   loadProfileJson: (profileJson: string) => void;
   loadBookData: (bookData: string) => void;
+  loadNnueWeights: (nnueBuffer: ArrayBuffer) => void;
   searchPosition: (
     sfen?: string,
     moves?: string[],
@@ -79,6 +80,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
   const [candidatesSfen, setCandidatesSfen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const multiPvMapRef = useRef<Map<number, MultiPvCandidate>>(new Map());
+  const latestBreakdownRef = useRef<KijuEvalBreakdown | undefined>(undefined);
   const isSilentSearchRef = useRef(false);
 
   useEffect(() => {
@@ -101,6 +103,9 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
 
     const unsubInfo = bridge.onInfo((info) => {
       if (isSilentSearchRef.current) return;
+      if (info.breakdown) {
+        latestBreakdownRef.current = info.breakdown;
+      }
       const mpRank = info.multipv || 1;
       if (info.scoreCp !== undefined) {
         const candUsi = info.bestMove ?? info.pv?.[0];
@@ -122,7 +127,10 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
       }
 
       if (mpRank === 1) {
-        setCurrentInfo(info);
+        const mergedBreakdown = info.breakdown ?? latestBreakdownRef.current;
+        setCurrentInfo(
+          mergedBreakdown ? { ...info, breakdown: mergedBreakdown } : info
+        );
         if (info.scoreCp !== undefined) {
           const sortedCandidates = Array.from(multiPvMapRef.current.values()).sort(
             (a, b) => a.multipv - b.multipv
@@ -135,6 +143,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
             bestMove: info.bestMove,
             pv: info.pv,
             candidates: sortedCandidates.length > 0 ? sortedCandidates : undefined,
+            breakdown: mergedBreakdown,
             evaluatedAt: new Date().toISOString(),
           });
         }
@@ -157,6 +166,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
         setEvaluation({
           ...result.evaluation,
           candidates: mergedCandidates,
+          breakdown: result.evaluation.breakdown ?? latestBreakdownRef.current,
         });
         setCandidates(mergedCandidates ?? []);
       }
@@ -234,6 +244,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
       isSilentSearchRef.current = isSilent;
       if (!isSilent) {
         multiPvMapRef.current.clear();
+        latestBreakdownRef.current = undefined;
         setCurrentInfo(null);
         setEvaluation(null);
         setCandidates([]);
@@ -261,6 +272,10 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     bridgeRef.current.loadBookData(bookData);
   }, []);
 
+  const loadNnueWeights = useCallback((nnueBuffer: ArrayBuffer) => {
+    bridgeRef.current.loadNnueWeights(nnueBuffer);
+  }, []);
+
   const activeEngineProfile =
     getEngineProfile(activeEngineId) ??
     availableEngines[0] ??
@@ -284,6 +299,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     setOption,
     loadProfileJson,
     loadBookData,
+    loadNnueWeights,
     searchPosition,
     stop,
     error,

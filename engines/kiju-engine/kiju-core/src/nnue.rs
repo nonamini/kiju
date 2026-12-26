@@ -1,0 +1,642 @@
+//! Clean-license lightweight quantized NNUE evaluator and self-play trainer.
+//! Zero third-party weights or restricted kifu; uses perspective-symmetric
+//! piece-square, 3x3 king-sector, and hand-count sparse features.
+
+use crate::board::{piece_material_cp, Board};
+use crate::search::Searcher;
+use crate::time::{GoLimits, TimeManager};
+use crate::tt::TranspositionTable;
+use crate::types::{KijuColor, KijuMove, KijuPieceKind};
+use crate::profile::{CompiledProfileParams, HumanTimePacing, PlayMode};
+use std::sync::Arc;
+
+pub const NNUE_MAGIC: &[u8; 8] = b"KIJUNNUE";
+pub const NNUE_VERSION: u32 = 1;
+
+/// Feature layout per perspective:
+/// - Piece-Square: 2 (rel_color) * 14 (kind) * 81 (rel_sq) = 2268
+/// - Own King 3x3 sector x Piece: 9 * 2 * 81 = 1458
+/// - Enemy King 3x3 sector x Piece: 9 * 2 * 81 = 1458
+/// - Hand counts (rel_color * 7 * 6 thresholds >=1..>=6): 84
+/// Total = 5268
+pub const NNUE_INPUT_DIM: usize = 5268;
+pub const NNUE_HIDDEN_DIM: usize = 32;
+
+const PSQ_OFFSET: usize = 0;
+const OWN_KING_OFFSET: usize = 2268;
+const ENEMY_KING_OFFSET: usize = 2268 + 1458;
+const HAND_OFFSET: usize = 2268 + 1458 + 1458;
+
+const QA: i32 = 64;
+const QB: i32 = 64;
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum EvalMode {
+    Hybrid,
+    Classical,
+    Nnue,
+}
+
+impl EvalMode {
+    pub fn from_str_name(s: &str) -> Option<Self> {
+        match s.trim() {
+            "Hybrid" => Some(Self::Hybrid),
+            "Classical" => Some(Self::Classical),
+            "Nnue" => Some(Self::Nnue),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hybrid => "Hybrid",
+            Self::Classical => "Classical",
+            Self::Nnue => "Nnue",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct KijuNnue {
+    pub b1: [i16; NNUE_HIDDEN_DIM],
+    pub w1: Vec<i16>, // NNUE_INPUT_DIM * NNUE_HIDDEN_DIM
+    pub b2: i32,
+    pub w2: [i16; NNUE_HIDDEN_DIM * 2],
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct SelfPlayStats {
+    pub games: usize,
+    pub positions: usize,
+    pub final_mse: f32,
+}
+
+impl KijuNnue {
+    /// Deterministically initializes a clean-license bootstrap network from Shogi priors.
+    /// Heap-allocated so `.wasm` static `.rodata` remains compact.
+    pub fn builtin_default() -> Self {
+        let mut b1 = [0i16; NNUE_HIDDEN_DIM];
+        let mut w1 = vec![0i16; NNUE_INPUT_DIM * NNUE_HIDDEN_DIM];
+        let mut w2 = [0i16; NNUE_HIDDEN_DIM * 2];
+
+        // Channel 0: Material & hand balance
+        // Channel 1: Advancement / promotion zone pressure
+        // Channel 2: Own king safety & castle thickness
+        // Channel 3: Enemy king tropism & attack
+        // Channels 4..31: Clean orthogonal positional priors
+        b1[0] = 32;
+        b1[1] = 24;
+        b1[2] = 24;
+        b1[3] = 24;
+        for h in 4..NNUE_HIDDEN_DIM {
+            b1[h] = 16;
+        }
+
+        w2[0] = 128;
+        w2[1] = 48;
+        w2[2] = 56;
+        w2[3] = 64;
+        w2[NNUE_HIDDEN_DIM] = -128;
+        w2[NNUE_HIDDEN_DIM + 1] = -48;
+        w2[NNUE_HIDDEN_DIM + 2] = -56;
+        w2[NNUE_HIDDEN_DIM + 3] = -64;
+        for h in 4..NNUE_HIDDEN_DIM {
+            let s = if h % 2 == 0 { 16i16 } else { 12i16 };
+            w2[h] = s;
+            w2[NNUE_HIDDEN_DIM + h] = -s;
+        }
+
+        let kinds = [
+            KijuPieceKind::Pawn,
+            KijuPieceKind::Lance,
+            KijuPieceKind::Knight,
+            KijuPieceKind::Silver,
+            KijuPieceKind::Gold,
+            KijuPieceKind::Bishop,
+            KijuPieceKind::Rook,
+            KijuPieceKind::King,
+            KijuPieceKind::ProPawn,
+            KijuPieceKind::ProLance,
+            KijuPieceKind::ProKnight,
+            KijuPieceKind::ProSilver,
+            KijuPieceKind::Horse,
+            KijuPieceKind::Dragon,
+        ];
+
+        for rel_c in 0..2usize {
+            let sign = if rel_c == 0 { 1i32 } else { -1i32 };
+            for (k_idx, kind) in kinds.iter().enumerate() {
+                let mat_unit = (piece_material_cp(*kind) / 25).clamp(0, 52);
+                for sq in 0..81usize {
+                    let feat = PSQ_OFFSET + (rel_c * 14 + k_idx) * 81 + sq;
+                    let base = feat * NNUE_HIDDEN_DIM;
+                    let rank = sq % 9; // 0 = enemy back rank, 8 = own back rank
+                    let file = sq / 9;
+                    let center = 4 - (file as i32 - 4).abs();
+
+                    w1[base] = (sign * mat_unit) as i16;
+                    let adv = if rel_c == 0 {
+                        (8 - rank as i32) * 2
+                    } else {
+                        -(rank as i32 * 2)
+                    };
+                    w1[base + 1] = (adv + sign * center * 2) as i16;
+
+                    // Subtle deterministic spread across remaining channels
+                    let h_idx = 4 + ((k_idx * 7 + sq) % (NNUE_HIDDEN_DIM - 4));
+                    w1[base + h_idx] = (sign * (4 + center)) as i16;
+                }
+            }
+        }
+
+        // King-sector priors
+        for sector in 0..9usize {
+            let sf = (sector / 3) as i32;
+            let sr = (sector % 3) as i32;
+            for rel_c in 0..2usize {
+                let sign = if rel_c == 0 { 1i32 } else { -1i32 };
+                for sq in 0..81usize {
+                    let pf = (sq / 9) as i32 / 3;
+                    let pr = (sq % 9) as i32 / 3;
+                    let dist = (sf - pf).abs() + (sr - pr).abs();
+                    if dist <= 1 {
+                        let own_feat = OWN_KING_OFFSET + (sector * 2 + rel_c) * 81 + sq;
+                        w1[own_feat * NNUE_HIDDEN_DIM + 2] = (sign * (12 - dist * 4)) as i16;
+
+                        let enemy_feat = ENEMY_KING_OFFSET + (sector * 2 + rel_c) * 81 + sq;
+                        w1[enemy_feat * NNUE_HIDDEN_DIM + 3] = (sign * (14 - dist * 4)) as i16;
+                    }
+                }
+            }
+        }
+
+        // Hand piece priors
+        for rel_c in 0..2usize {
+            let sign = if rel_c == 0 { 1i32 } else { -1i32 };
+            for (hi, kind) in KijuPieceKind::HAND_KINDS.iter().enumerate() {
+                let unit = (piece_material_cp(*kind) / 24).clamp(2, 42);
+                for th in 0..6usize {
+                    let feat = HAND_OFFSET + (rel_c * 7 + hi) * 6 + th;
+                    let diminishing = if th == 0 { unit } else { unit * 4 / 5 };
+                    w1[feat * NNUE_HIDDEN_DIM] = (sign * diminishing) as i16;
+                }
+            }
+        }
+
+        Self {
+            b1,
+            w1,
+            b2: 0,
+            w2,
+        }
+    }
+
+    /// Evaluates `board` from `board.side_to_move()`'s perspective in centipawns.
+    pub fn evaluate(&self, board: &Board) -> i32 {
+        let stm = board.side_to_move();
+        let opp = stm.flip();
+
+        let mut acc_own = self.b1;
+        let mut acc_opp = self.b1;
+
+        self.accumulate_perspective(board, stm, &mut acc_own);
+        self.accumulate_perspective(board, opp, &mut acc_opp);
+
+        let mut sum: i32 = self.b2;
+        for i in 0..NNUE_HIDDEN_DIM {
+            let a_own = (acc_own[i] as i32).clamp(0, 127);
+            let a_opp = (acc_opp[i] as i32).clamp(0, 127);
+            sum += a_own * (self.w2[i] as i32);
+            sum += a_opp * (self.w2[NNUE_HIDDEN_DIM + i] as i32);
+        }
+
+        (sum * 16) / (QA * QB)
+    }
+
+    fn accumulate_perspective(&self, board: &Board, persp: KijuColor, acc: &mut [i16; NNUE_HIDDEN_DIM]) {
+        let own_king_sector = board
+            .king_square(persp)
+            .map(|sq| king_sector(orient_sq(sq, persp)))
+            .unwrap_or(4);
+        let enemy_king_sector = board
+            .king_square(persp.flip())
+            .map(|sq| king_sector(orient_sq(sq, persp)))
+            .unwrap_or(4);
+
+        let mut occ = board.occupied_bb();
+        while occ != 0 {
+            let sq = occ.trailing_zeros() as u8;
+            occ &= occ - 1;
+            let Some(piece) = board.piece_at(sq) else {
+                continue;
+            };
+            let rel_c = if piece.color == persp { 0usize } else { 1usize };
+            let rel_sq = orient_sq(sq, persp) as usize;
+
+            let f1 = PSQ_OFFSET + (rel_c * 14 + piece.kind.index()) * 81 + rel_sq;
+            let f2 = OWN_KING_OFFSET + (own_king_sector * 2 + rel_c) * 81 + rel_sq;
+            let f3 = ENEMY_KING_OFFSET + (enemy_king_sector * 2 + rel_c) * 81 + rel_sq;
+
+            self.add_feature(f1, acc);
+            self.add_feature(f2, acc);
+            self.add_feature(f3, acc);
+        }
+
+        for (rel_c, color) in [persp, persp.flip()].iter().enumerate() {
+            for (hi, kind) in KijuPieceKind::HAND_KINDS.iter().enumerate() {
+                let cnt = (board.hand_count(*color, *kind) as usize).min(6);
+                for th in 0..cnt {
+                    let f = HAND_OFFSET + (rel_c * 7 + hi) * 6 + th;
+                    self.add_feature(f, acc);
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn add_feature(&self, feat_idx: usize, acc: &mut [i16; NNUE_HIDDEN_DIM]) {
+        let base = feat_idx * NNUE_HIDDEN_DIM;
+        let slice = &self.w1[base..base + NNUE_HIDDEN_DIM];
+        for i in 0..NNUE_HIDDEN_DIM {
+            acc[i] = acc[i].saturating_add(slice[i]);
+        }
+    }
+
+    /// Serializes weights into `.kiju-nnue` binary format with FNV-1a checksum.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(24 + NNUE_INPUT_DIM * NNUE_HIDDEN_DIM * 2 + 256);
+        buf.extend_from_slice(NNUE_MAGIC);
+        buf.extend_from_slice(&NNUE_VERSION.to_le_bytes());
+        buf.extend_from_slice(&(NNUE_INPUT_DIM as u32).to_le_bytes());
+        buf.extend_from_slice(&(NNUE_HIDDEN_DIM as u32).to_le_bytes());
+        for &v in &self.b1 {
+            buf.extend_from_slice(&v.to_le_bytes());
+        }
+        for &v in &self.w1 {
+            buf.extend_from_slice(&v.to_le_bytes());
+        }
+        buf.extend_from_slice(&self.b2.to_le_bytes());
+        for &v in &self.w2 {
+            buf.extend_from_slice(&v.to_le_bytes());
+        }
+        let checksum = fnv1a_64(&buf);
+        buf.extend_from_slice(&checksum.to_le_bytes());
+        buf
+    }
+
+    /// Deserializes `.kiju-nnue` binary bytes and verifies magic, dimensions, and checksum.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let expected_len =
+            8 + 4 + 4 + 4 + NNUE_HIDDEN_DIM * 2 + NNUE_INPUT_DIM * NNUE_HIDDEN_DIM * 2 + 4 + NNUE_HIDDEN_DIM * 4 + 8;
+        if bytes.len() != expected_len {
+            return Err(format!(
+                "Invalid .kiju-nnue size: expected {} bytes, got {}",
+                expected_len,
+                bytes.len()
+            ));
+        }
+        if &bytes[0..8] != NNUE_MAGIC {
+            return Err("Invalid .kiju-nnue magic header".to_string());
+        }
+        let version = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
+        let in_dim = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+        let hid_dim = u32::from_le_bytes(bytes[16..20].try_into().unwrap()) as usize;
+        if version != NNUE_VERSION || in_dim != NNUE_INPUT_DIM || hid_dim != NNUE_HIDDEN_DIM {
+            return Err("Unsupported .kiju-nnue version or dimensions".to_string());
+        }
+
+        let payload_end = bytes.len() - 8;
+        let stored_chk = u64::from_le_bytes(bytes[payload_end..].try_into().unwrap());
+        if fnv1a_64(&bytes[..payload_end]) != stored_chk {
+            return Err("Corrupted .kiju-nnue checksum".to_string());
+        }
+
+        let mut cursor = 20usize;
+        let mut b1 = [0i16; NNUE_HIDDEN_DIM];
+        for v in &mut b1 {
+            *v = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+            cursor += 2;
+        }
+        let mut w1 = Vec::with_capacity(NNUE_INPUT_DIM * NNUE_HIDDEN_DIM);
+        for _ in 0..(NNUE_INPUT_DIM * NNUE_HIDDEN_DIM) {
+            w1.push(i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap()));
+            cursor += 2;
+        }
+        let b2 = i32::from_le_bytes(bytes[cursor..cursor + 4].try_into().unwrap());
+        cursor += 4;
+        let mut w2 = [0i16; NNUE_HIDDEN_DIM * 2];
+        for v in &mut w2 {
+            *v = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+            cursor += 2;
+        }
+
+        Ok(Self { b1, w1, b2, w2 })
+    }
+
+    /// Clean-license self-play TD-Leaf trainer: plays `games` self-play games
+    /// with randomized 4-ply openings and updates quantized weights via SGD.
+    pub fn train_selfplay(
+        &mut self,
+        games: usize,
+        search_depth: u8,
+        lr_scale: f32,
+        seed: u64,
+    ) -> SelfPlayStats {
+        let mut f_b1 = [0.0f32; NNUE_HIDDEN_DIM];
+        let mut f_w1: Vec<f32> = self.w1.iter().map(|&v| v as f32).collect();
+        let mut f_b2 = self.b2 as f32;
+        let mut f_w2 = [0.0f32; NNUE_HIDDEN_DIM * 2];
+        for i in 0..NNUE_HIDDEN_DIM {
+            f_b1[i] = self.b1[i] as f32;
+        }
+        for i in 0..(NNUE_HIDDEN_DIM * 2) {
+            f_w2[i] = self.w2[i] as f32;
+        }
+
+        let mut total_positions = 0usize;
+        let mut total_sq_err = 0.0f32;
+        let mut rng = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+
+        let params = CompiledProfileParams {
+            play_mode: PlayMode::Normal,
+            human_time_pacing: HumanTimePacing::Off,
+            ..CompiledProfileParams::default()
+        };
+
+        for g in 0..games {
+            let mut board = Board::startpos();
+            let mut tt = TranspositionTable::new(4);
+            let mut game_samples: Vec<(Vec<usize>, Vec<usize>, KijuColor, i32)> = Vec::new();
+            let mut outcome_black = 0.5f32;
+
+            for ply in 0..160usize {
+                let mut legal = Vec::with_capacity(96);
+                board.generate_legal_moves(&mut legal);
+                if legal.is_empty() {
+                    outcome_black = if board.side_to_move() == KijuColor::Black { 0.0 } else { 1.0 };
+                    break;
+                }
+
+                let chosen_mv: KijuMove;
+                let search_score: i32;
+                if ply < 4 {
+                    rng = splitmix(rng ^ (g as u64) ^ (ply as u64));
+                    chosen_mv = legal[(rng as usize) % legal.len()];
+                    search_score = 0;
+                } else {
+                    let limits = GoLimits {
+                        depth: Some(search_depth.max(1)),
+                        ..GoLimits::default()
+                    };
+                    let time_mgr = TimeManager::new(
+                        &limits,
+                        board.side_to_move(),
+                        0,
+                        0,
+                        false,
+                        100,
+                        search_depth.max(1),
+                        0,
+                        None,
+                        ply,
+                        PlayMode::Normal,
+                        HumanTimePacing::Off,
+                        false,
+                        rng,
+                    );
+                    let nnue_arc = Arc::new(self.clone());
+                    let mut searcher = Searcher::new(
+                        &mut board,
+                        time_mgr,
+                        -3000,
+                        params.clone(),
+                        0,
+                        rng,
+                        1,
+                        nnue_arc,
+                        EvalMode::Hybrid,
+                    );
+                    while !searcher.step(&mut board, &mut tt, 50_000, 10) {}
+                    chosen_mv = searcher.best_move_result();
+                    search_score = searcher.best_score_result();
+                    if chosen_mv.is_none() {
+                        outcome_black = if board.side_to_move() == KijuColor::Black { 0.0 } else { 1.0 };
+                        break;
+                    }
+                    let (own_f, opp_f) = extract_feature_lists(&board);
+                    game_samples.push((own_f, opp_f, board.side_to_move(), search_score));
+                }
+
+                if !board.make_move(chosen_mv) {
+                    break;
+                }
+            }
+
+            let lr = 0.015f32 * lr_scale;
+            for (own_f, opp_f, stm, search_cp) in game_samples {
+                let target_outcome = if stm == KijuColor::Black {
+                    outcome_black
+                } else {
+                    1.0 - outcome_black
+                };
+                let target_search = sigmoid(search_cp as f32 / 600.0);
+                let target = 0.7 * target_search + 0.3 * target_outcome;
+
+                let mut acc_own = f_b1;
+                let mut acc_opp = f_b1;
+                for &f in &own_f {
+                    let base = f * NNUE_HIDDEN_DIM;
+                    for i in 0..NNUE_HIDDEN_DIM {
+                        acc_own[i] += f_w1[base + i];
+                    }
+                }
+                for &f in &opp_f {
+                    let base = f * NNUE_HIDDEN_DIM;
+                    for i in 0..NNUE_HIDDEN_DIM {
+                        acc_opp[i] += f_w1[base + i];
+                    }
+                }
+
+                let mut sum = f_b2;
+                for i in 0..NNUE_HIDDEN_DIM {
+                    sum += acc_own[i].clamp(0.0, 127.0) * f_w2[i];
+                    sum += acc_opp[i].clamp(0.0, 127.0) * f_w2[NNUE_HIDDEN_DIM + i];
+                }
+                let pred_cp = (sum * 16.0) / ((QA * QB) as f32);
+                let pred = sigmoid(pred_cp / 600.0);
+                let err = pred - target;
+                total_sq_err += err * err;
+                total_positions += 1;
+
+                let d_sum = err * pred * (1.0 - pred) * 0.25;
+                f_b2 -= lr * d_sum;
+                for i in 0..NNUE_HIDDEN_DIM {
+                    let a_own = acc_own[i].clamp(0.0, 127.0);
+                    let a_opp = acc_opp[i].clamp(0.0, 127.0);
+                    let g_own = if acc_own[i] > 0.0 && acc_own[i] < 127.0 {
+                        d_sum * f_w2[i]
+                    } else {
+                        0.0
+                    };
+                    let g_opp = if acc_opp[i] > 0.0 && acc_opp[i] < 127.0 {
+                        d_sum * f_w2[NNUE_HIDDEN_DIM + i]
+                    } else {
+                        0.0
+                    };
+                    f_w2[i] -= lr * d_sum * a_own;
+                    f_w2[NNUE_HIDDEN_DIM + i] -= lr * d_sum * a_opp;
+                    f_b1[i] -= lr * (g_own + g_opp);
+                    for &f in &own_f {
+                        f_w1[f * NNUE_HIDDEN_DIM + i] -= lr * g_own;
+                    }
+                    for &f in &opp_f {
+                        f_w1[f * NNUE_HIDDEN_DIM + i] -= lr * g_opp;
+                    }
+                }
+            }
+        }
+
+        for i in 0..NNUE_HIDDEN_DIM {
+            self.b1[i] = f_b1[i].round().clamp(-32000.0, 32000.0) as i16;
+        }
+        for (dst, &src) in self.w1.iter_mut().zip(f_w1.iter()) {
+            *dst = src.round().clamp(-32000.0, 32000.0) as i16;
+        }
+        self.b2 = f_b2.round() as i32;
+        for i in 0..(NNUE_HIDDEN_DIM * 2) {
+            self.w2[i] = f_w2[i].round().clamp(-32000.0, 32000.0) as i16;
+        }
+
+        SelfPlayStats {
+            games,
+            positions: total_positions,
+            final_mse: if total_positions > 0 {
+                total_sq_err / (total_positions as f32)
+            } else {
+                0.0
+            },
+        }
+    }
+}
+
+#[inline]
+fn orient_sq(sq: u8, persp: KijuColor) -> u8 {
+    if persp == KijuColor::Black {
+        sq
+    } else {
+        80 - sq
+    }
+}
+
+#[inline]
+fn king_sector(rel_sq: u8) -> usize {
+    let f = (rel_sq / 9) / 3;
+    let r = (rel_sq % 9) / 3;
+    (f * 3 + r) as usize
+}
+
+fn extract_feature_lists(board: &Board) -> (Vec<usize>, Vec<usize>) {
+    let stm = board.side_to_move();
+    (
+        extract_perspective_features(board, stm),
+        extract_perspective_features(board, stm.flip()),
+    )
+}
+
+fn extract_perspective_features(board: &Board, persp: KijuColor) -> Vec<usize> {
+    let mut feats = Vec::with_capacity(140);
+    let own_k = board
+        .king_square(persp)
+        .map(|sq| king_sector(orient_sq(sq, persp)))
+        .unwrap_or(4);
+    let enemy_k = board
+        .king_square(persp.flip())
+        .map(|sq| king_sector(orient_sq(sq, persp)))
+        .unwrap_or(4);
+
+    let mut occ = board.occupied_bb();
+    while occ != 0 {
+        let sq = occ.trailing_zeros() as u8;
+        occ &= occ - 1;
+        let Some(piece) = board.piece_at(sq) else {
+            continue;
+        };
+        let rel_c = if piece.color == persp { 0usize } else { 1usize };
+        let rel_sq = orient_sq(sq, persp) as usize;
+        feats.push(PSQ_OFFSET + (rel_c * 14 + piece.kind.index()) * 81 + rel_sq);
+        feats.push(OWN_KING_OFFSET + (own_k * 2 + rel_c) * 81 + rel_sq);
+        feats.push(ENEMY_KING_OFFSET + (enemy_k * 2 + rel_c) * 81 + rel_sq);
+    }
+
+    for (rel_c, color) in [persp, persp.flip()].iter().enumerate() {
+        for (hi, kind) in KijuPieceKind::HAND_KINDS.iter().enumerate() {
+            let cnt = (board.hand_count(*color, *kind) as usize).min(6);
+            for th in 0..cnt {
+                feats.push(HAND_OFFSET + (rel_c * 7 + hi) * 6 + th);
+            }
+        }
+    }
+    feats
+}
+
+#[inline]
+fn sigmoid(x: f32) -> f32 {
+    1.0 / (1.0 + (-x).exp())
+}
+
+#[inline]
+fn splitmix(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = x;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+fn fnv1a_64(data: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in data {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nnue_startpos_is_near_even() {
+        let nnue = KijuNnue::builtin_default();
+        let b = Board::startpos();
+        let score = nnue.evaluate(&b);
+        assert!(score.abs() < 150, "startpos nnue score={} should be near 0", score);
+    }
+
+    #[test]
+    fn nnue_binary_roundtrip_and_checksum() {
+        let nnue = KijuNnue::builtin_default();
+        let mut bytes = nnue.to_bytes();
+        let loaded = KijuNnue::from_bytes(&bytes).expect("valid .kiju-nnue bytes");
+        let b = Board::startpos();
+        assert_eq!(nnue.evaluate(&b), loaded.evaluate(&b));
+
+        // Corrupt one byte -> checksum must reject
+        bytes[42] ^= 0xFF;
+        assert!(KijuNnue::from_bytes(&bytes).is_err());
+    }
+
+    #[test]
+    fn see_distinguishes_winning_and_losing_captures() {
+        // Black Rook on 5e, White Pawn on 5c defended by White Gold on 4b
+        let b = Board::from_sfen("4k4/5g3/4p4/9/4R4/9/9/9/4K4 b - 1").unwrap();
+        let rook_takes_pawn = b.parse_usi_move("5e5c").unwrap();
+        assert!(!b.see_ge(rook_takes_pawn, 0), "Rook taking defended Pawn must be negative SEE");
+
+        // Black Pawn on 5d, White Rook on 5c undefended
+        let b2 = Board::from_sfen("4k4/9/4r4/4P4/9/9/9/9/4K4 b - 1").unwrap();
+        let pawn_takes_rook = b2.parse_usi_move("5d5c").unwrap();
+        assert!(b2.see(pawn_takes_rook) > 800);
+    }
+}

@@ -21,6 +21,7 @@ import {
   formatGoCommand,
   formatPositionCommand,
   parseEngineBestMoveLine,
+  parseEngineBreakdownLine,
   parseEngineInfoLine,
 } from './engineProtocolParser';
 import { LocalUsiSessionHandle, startLocalUsiSession } from './localUsiRuntime';
@@ -393,6 +394,28 @@ export class ShogiEngineBridge {
       if (this.extStopping || this.searchResolve === null) {
         return;
       }
+      if (clean.startsWith('info string breakdown ')) {
+        const bd = parseEngineBreakdownLine(clean, this.extSideToMove);
+        if (bd) {
+          if (this.extLastEvaluation) {
+            this.extLastEvaluation.breakdown = bd;
+          }
+          const bdInfo: EngineSearchInfo = {
+            depth: this.extLastEvaluation?.depth ?? 0,
+            scoreCp: this.extLastEvaluation?.scoreCp,
+            isMate: this.extLastEvaluation?.isMate,
+            matePly: this.extLastEvaluation?.matePly,
+            pv: this.extLastEvaluation?.pv,
+            bestMove: this.extLastEvaluation?.bestMove,
+            breakdown: bd,
+            rawLine: clean,
+          };
+          for (const listener of this.infoListeners) {
+            listener(bdInfo);
+          }
+        }
+        return;
+      }
       const info = parseEngineInfoLine(clean, this.extSideToMove);
       if (info) {
         if (info.scoreCp !== undefined) {
@@ -679,6 +702,13 @@ export class ShogiEngineBridge {
    */
   public loadBookData(bookData: string): void {
     this.sendCommandToWorker({ type: 'LOAD_BOOK_DATA', bookData });
+  }
+
+  /**
+   * Loads custom .kiju-nnue binary weights into DennoKiju-Type0 Wasm.
+   */
+  public loadNnueWeights(nnueBuffer: ArrayBuffer): void {
+    this.sendCommandToWorker({ type: 'LOAD_NNUE_WEIGHTS', nnueBuffer });
   }
 
   /**
