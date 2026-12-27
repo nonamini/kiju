@@ -11,6 +11,7 @@ import { SettingsTabId, useSettings } from '../../contexts/SettingsContext';
 import { SettingsGeneralTab } from './tabs/SettingsGeneralTab';
 import { SettingsAppearanceTab } from './tabs/SettingsAppearanceTab';
 import { SettingsAiTab } from './tabs/SettingsAiTab';
+import { KijuTrainingPanel } from './KijuTrainingPanel';
 import { SettingsDataTab } from './tabs/SettingsDataTab';
 import { SettingsAccountTab } from './tabs/SettingsAccountTab';
 import { SettingsAboutTab } from './tabs/SettingsAboutTab';
@@ -103,7 +104,10 @@ export const SettingsModal: React.FC = () => {
           ) : activeTab === 'appearance' ? (
             <SettingsAppearanceTab />
           ) : activeTab === 'ai' ? (
-            <SettingsAiTab />
+            <div className="space-y-4">
+              <SettingsAiTab />
+              <KijuTrainingPanel />
+            </div>
           ) : activeTab === 'data' ? (
             <SettingsDataTab />
           ) : activeTab === 'account' ? (

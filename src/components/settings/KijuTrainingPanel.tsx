@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   KijuTrainingMeta,
@@ -19,6 +19,10 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
   const { t } = useTranslation();
   const [meta, setMeta] = useState<KijuTrainingMeta>(() => loadKijuTrainingMeta());
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setMeta(loadKijuTrainingMeta());
+  }, []);
 
   const handleToggleEnabled = () => {
     const next: KijuTrainingMeta = { ...meta, enabled: !meta.enabled };
@@ -83,6 +87,57 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
           <div className="text-[10px] text-slate-400">{t('kiju_training.positions_learned')}</div>
           <div className="text-xs font-bold text-slate-100">{meta.positionsLearned}</div>
         </div>
+      </div>
+
+      {meta.lastTrainedAt && (
+        <div className="text-[11px] text-slate-400">
+          {t('kiju_training.last_trained')}:{' '}
+          <span className="text-slate-300">
+            {new Date(meta.lastTrainedAt).toLocaleString()}
+          </span>
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <div className="text-[11px] font-medium text-slate-300">
+          {t('kiju_training.recent_history')}
+        </div>
+        {meta.history.length === 0 ? (
+          <div className="text-[11px] text-slate-500">{t('kiju_training.no_history')}</div>
+        ) : (
+          <div className="space-y-1 max-h-28 overflow-y-auto">
+            {meta.history
+              .slice(-5)
+              .reverse()
+              .map((entry) => (
+                <div
+                  key={`${entry.generation}-${entry.trainedAt}`}
+                  className="flex items-center justify-between rounded bg-slate-800/60 px-2 py-1 text-[11px]"
+                >
+                  <span className="font-mono text-amber-300">Gen {entry.generation}</span>
+                  <span
+                    className={
+                      entry.outcome === 'win'
+                        ? 'text-emerald-400 font-semibold'
+                        : entry.outcome === 'loss'
+                          ? 'text-rose-400 font-semibold'
+                          : 'text-slate-400'
+                    }
+                  >
+                    {entry.outcome === 'win'
+                      ? t('kiju_training.outcome_win')
+                      : entry.outcome === 'loss'
+                        ? t('kiju_training.outcome_loss')
+                        : t('kiju_training.outcome_draw')}
+                  </span>
+                  <span className="text-slate-300">+{entry.positionsLearned}</span>
+                  <span className="text-slate-500 text-[10px]">
+                    {new Date(entry.trainedAt).toLocaleDateString()}
+                  </span>
+                </div>
+              ))}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">

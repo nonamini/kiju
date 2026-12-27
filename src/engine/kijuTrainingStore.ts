@@ -4,12 +4,20 @@
  * - Trained `.kiju-nnue` binary stored in IndexedDB (`kiju-training-db`).
  */
 
+export interface KijuTrainingHistoryEntry {
+  generation: number;
+  positionsLearned: number;
+  outcome: 'win' | 'loss' | 'draw';
+  trainedAt: string;
+}
+
 export interface KijuTrainingMeta {
   enabled: boolean;
   gamesLearned: number;
   positionsLearned: number;
   generation: number;
   lastTrainedAt: string | null;
+  history: KijuTrainingHistoryEntry[];
 }
 
 const META_STORAGE_KEY = 'kiju_training_meta_v1';
@@ -23,6 +31,7 @@ export const DEFAULT_KIJU_TRAINING_META: KijuTrainingMeta = {
   positionsLearned: 0,
   generation: 0,
   lastTrainedAt: null,
+  history: [],
 };
 
 export function loadKijuTrainingMeta(): KijuTrainingMeta {
@@ -36,6 +45,7 @@ export function loadKijuTrainingMeta(): KijuTrainingMeta {
       positionsLearned: typeof parsed.positionsLearned === 'number' ? parsed.positionsLearned : 0,
       generation: typeof parsed.generation === 'number' ? parsed.generation : 0,
       lastTrainedAt: typeof parsed.lastTrainedAt === 'string' ? parsed.lastTrainedAt : null,
+      history: Array.isArray(parsed.history) ? parsed.history.slice(-30) : [],
     };
   } catch {
     return { ...DEFAULT_KIJU_TRAINING_META };

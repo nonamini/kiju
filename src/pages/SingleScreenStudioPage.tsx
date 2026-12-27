@@ -1217,12 +1217,30 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       if (!res || res.positionsLearned <= 0) return;
       await saveTrainedNnueBytes(res.nnueBuffer);
       const latest = loadKijuTrainingMeta();
+      const nextGen = latest.generation + 1;
+      const nowIso = new Date().toISOString();
+      const kijuIsSente = matchSentePlayer === DENNO_KIJU_ENGINE_ID;
+      const kijuOutcome: 'win' | 'loss' | 'draw' =
+        outcomeBlack === 0.5
+          ? 'draw'
+          : (outcomeBlack === 1.0) === kijuIsSente
+            ? 'win'
+            : 'loss';
       saveKijuTrainingMeta({
         ...latest,
         gamesLearned: latest.gamesLearned + 1,
         positionsLearned: latest.positionsLearned + res.positionsLearned,
-        generation: latest.generation + 1,
-        lastTrainedAt: new Date().toISOString(),
+        generation: nextGen,
+        lastTrainedAt: nowIso,
+        history: [
+          ...latest.history.slice(-29),
+          {
+            generation: nextGen,
+            positionsLearned: res.positionsLearned,
+            outcome: kijuOutcome,
+            trainedAt: nowIso,
+          },
+        ],
       });
     });
   }, [matchResult, matchSentePlayer, matchGotePlayer, matchPlayerSide, player, engine]);
