@@ -90,7 +90,7 @@ impl UsiEngine {
             slow_mover_pct: 100,
             depth_limit: 0,
             node_limit: 0,
-            resign_threshold: -3000,
+            resign_threshold: -8000,
             should_quit: false,
         }
     }
@@ -180,7 +180,7 @@ impl UsiEngine {
                 self.output.push("option name SlowMover type spin default 100 min 10 max 300".to_string());
                 self.output.push("option name DepthLimit type spin default 0 min 0 max 30".to_string());
                 self.output.push("option name NodeLimit type spin default 0 min 0 max 10000000".to_string());
-                self.output.push("option name ResignThreshold type spin default -3000 min -10000 max 0".to_string());
+                self.output.push("option name ResignThreshold type spin default -8000 min -30000 max 0".to_string());
                 let mut style_vars = vec![
                     "var ModernAI".to_string(),
                     "var ProOrthodox".to_string(),
@@ -333,7 +333,7 @@ impl UsiEngine {
             }
             "ResignThreshold" => {
                 if let Ok(r) = value.parse::<i32>() {
-                    self.resign_threshold = r.clamp(-10000, 0);
+                    self.resign_threshold = r.clamp(-30000, 0);
                 }
             }
             "StyleArchetype" => {
@@ -1034,5 +1034,30 @@ mod tests {
             "exposed king under heavy attack should evaluate strongly negative despite extra Rook, got {}",
             score
         );
+    }
+
+    #[test]
+    fn does_not_resign_in_material_deficit_mating_position() {
+        // Black is down > 3500 cp in material (White has R+B+2G+2S in hand)
+        // yet Black has an immediate 1-ply mate with G*5b.
+        // At depth 1 and depth 2, DennoKiju-Type0 must NEVER resign.
+        for depth in [1, 2] {
+            let mut engine = UsiEngine::new();
+            engine.handle_command("setoption name UseBook value false", 0);
+            engine.handle_command(
+                "position sfen 4k4/9/4P4/9/9/9/9/9/4K4 b G2r2b2g2s 1",
+                0,
+            );
+            engine.handle_command(&format!("go depth {}", depth), 10);
+            while engine.step(10_000, 20) {}
+            let out = engine.drain_output();
+            let best = out.iter().find(|l| l.starts_with("bestmove ")).cloned().unwrap_or_default();
+            assert_ne!(
+                best, "bestmove resign",
+                "must not resign in mating position at depth {}",
+                depth
+            );
+            assert_eq!(best, "bestmove G*5b");
+        }
     }
 }
