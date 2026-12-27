@@ -564,9 +564,10 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotionMove | null>(null);
 
   // Mobile active tab ('board' | 'tree' | 'action' | 'practice' | 'fulltree')
-  const [mobileActiveTab, setMobileActiveTab] = useState<'board' | 'tree' | 'action' | 'practice' | 'fulltree'>(() =>
-    searchParams.get('mode') === 'trace' ? 'practice' : 'board'
-  );
+  const [mobileActiveTab, setMobileActiveTab] = useState<'board' | 'tree' | 'action' | 'practice' | 'fulltree'>(() => {
+    const mode = searchParams.get('mode')?.toLowerCase();
+    return mode === 'trace' || mode === 'match' ? 'practice' : 'board';
+  });
   const [isTrainingMenuOpen, setIsTrainingMenuOpen] = useState<boolean>(false);
 
   // Trace Drill State
@@ -6158,6 +6159,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         setMobileActiveTab('practice');
       } else if (modeParam === 'match') {
         setActiveMode('AI_MATCH');
+        setMobileActiveTab('practice');
       } else {
         setActiveMode('STUDY');
       }
@@ -6201,6 +6203,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           }
         }
         setActiveMode('AI_MATCH');
+        setMobileActiveTab('practice');
       } else if (modeParam === 'trace') {
         setActiveMode('SHOGI_TRACE');
         setMobileActiveTab('practice');
