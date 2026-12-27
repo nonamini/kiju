@@ -4,7 +4,7 @@
 
 use crate::board::{piece_material_cp, Board};
 use crate::eval::{evaluate_breakdown, evaluate_with_params};
-use crate::nnue::{EvalMode, KijuNnue};
+use crate::nnue::{EvalMode, KijuNnue, NnueAccumulator};
 use crate::profile::{CompiledProfileParams, PlayMode};
 use crate::time::{TimeManager, TimeScale};
 use crate::tt::{Bound, TranspositionTable, SCORE_INF, SCORE_MATE};
@@ -75,6 +75,8 @@ pub struct Searcher {
     multi_pv: usize,
     nnue: Arc<KijuNnue>,
     eval_mode: EvalMode,
+    acc_stack: Vec<NnueAccumulator>,
+    acc_ply: usize,
     // 2-stage root candidate state (used when multi_pv > 1 or play_mode != Normal)
     root_candidates: Vec<RootCandidate>,
     active_root_indices: Vec<usize>,
@@ -112,7 +114,7 @@ impl Searcher {
             };
             time_mgr.max_depth = time_mgr.max_depth.min(skill_cap);
         }
-        Self {
+        let mut s = Self {
             stack: Vec::with_capacity(MAX_PLY),
             current_depth: 1,
             best_move: KijuMove::NONE,
@@ -133,6 +135,8 @@ impl Searcher {
             multi_pv: multi_pv.clamp(1, 10),
             nnue,
             eval_mode,
+            acc_stack: vec![NnueAccumulator::default(); MAX_PLY + 4],
+            acc_ply: 0,
             root_candidates: Vec::new(),
             active_root_indices: Vec::new(),
             root_cursor: 0,
@@ -142,7 +146,9 @@ impl Searcher {
             finished: false,
             stop_requested: false,
             output_lines: Vec::new(),
-        }
+        };
+        s.nnue.refresh_accumulator(board, &mut s.acc_stack[0]);
+        s
     }
 
     pub fn request_stop(&mut self) {
@@ -668,6 +674,7 @@ impl Searcher {
         let frame = self.stack.pop().expect("stack must not be empty");
         if frame.ply > 0 {
             board.unmake_move();
+            self.acc_ply = self.acc_ply.saturating_sub(1);
         }
 
         if let Some(parent) = self.stack.last_mut() {
@@ -842,6 +849,12 @@ impl Searcher {
                     return;
                 }
 
+                // Fast 1-ply mate check
+                if let Some(mate_mv) = board.find_mate_1ply() {
+                    self.return_from_frame(board, SCORE_MATE - (ply as i32 + 1), vec![mate_mv], now_ms);
+                    return;
+                }
+
                 let key = board.zobrist();
                 let mut tt_move = KijuMove::NONE;
                 if let Some((tm, tscore, tdepth, tbound)) = tt.probe(key, ply) {
@@ -862,11 +875,25 @@ impl Searcher {
                 }
                 self.stack[top_idx].tt_move = tt_move;
 
+                // Reverse Futility Pruning (RFP)
+                if !pv_node && !in_check && depth <= 3 {
+                    let static_eval = self.eval_leaf(board);
+                    let rfp_margin = 120 * (depth as i32);
+                    if static_eval - rfp_margin >= beta {
+                        self.return_from_frame(board, static_eval, Vec::new(), now_ms);
+                        return;
+                    }
+                }
+
                 // Null move pruning
                 if allow_null && !pv_node && !in_check && depth >= 3 {
                     let static_eval = self.eval_leaf(board);
                     if static_eval >= beta {
                         board.make_null_move();
+                        if self.acc_ply + 1 < self.acc_stack.len() {
+                            self.acc_stack[self.acc_ply + 1] = self.acc_stack[self.acc_ply];
+                        }
+                        self.acc_ply += 1;
                         self.stack[top_idx].phase = FramePhase::NullMoveWait;
                         let r = 2 + if depth >= 6 { 1 } else { 0 };
                         self.push_frame(
@@ -942,15 +969,45 @@ impl Searcher {
                 frame.move_idx += 1;
 
                 let is_quiet = mv.is_drop() || board.piece_at(mv.to_sq()).is_none();
+
+                // Futility Pruning for quiet moves at shallow depth
+                if !pv_node && !in_check && depth <= 2 && is_quiet && idx >= 1 {
+                    let _ = frame;
+                    let static_eval = self.eval_leaf(board);
+                    let futility_margin = 150 * (depth as i32);
+                    if static_eval + futility_margin <= alpha {
+                        return;
+                    }
+                }
+                let frame = &mut self.stack[top_idx];
+
+                let cap = if !mv.is_drop() { board.piece_at(mv.to_sq()) } else { None };
                 if !board.make_move(mv) {
                     return;
                 }
+                if self.acc_ply + 1 < self.acc_stack.len() {
+                    let (prev_slice, next_slice) = self.acc_stack.split_at_mut(self.acc_ply + 1);
+                    self.nnue.update_accumulator_for_move(
+                        &prev_slice[self.acc_ply],
+                        &mut next_slice[0],
+                        board,
+                        mv,
+                        cap,
+                    );
+                }
+                self.acc_ply += 1;
 
                 let next_in_check = board.in_check();
                 let ext = if next_in_check { 1 } else { 0 };
                 let mut reduction = 0i8;
                 if depth >= 3 && idx >= 3 && is_quiet && !in_check && !next_in_check {
                     reduction = 1;
+                    if depth >= 6 && idx >= 8 {
+                        reduction = 2;
+                    }
+                    if pv_node {
+                        reduction = (reduction - 1).max(0);
+                    }
                 }
 
                 let next_depth = (depth - 1 + ext - reduction).max(0);
@@ -1026,7 +1083,11 @@ impl Searcher {
                 evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp)
             }
             EvalMode::Nnue => {
-                let mut raw = self.nnue.evaluate(board);
+                let mut raw = if self.acc_ply < self.acc_stack.len() {
+                    self.nnue.evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
+                } else {
+                    self.nnue.evaluate(board)
+                };
                 if self.params.handicap_mode {
                     let sign = if board.side_to_move() == crate::types::KijuColor::Black {
                         1
@@ -1040,7 +1101,11 @@ impl Searcher {
             EvalMode::Hybrid => {
                 let classical =
                     evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
-                let mut nnue_cp = self.nnue.evaluate(board);
+                let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
+                    self.nnue.evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
+                } else {
+                    self.nnue.evaluate(board)
+                };
                 if self.params.handicap_mode {
                     let sign = if board.side_to_move() == crate::types::KijuColor::Black {
                         1
@@ -1070,6 +1135,11 @@ impl Searcher {
             return stand_pat;
         }
         let in_check = board.in_check();
+        if qply == 0 && !in_check {
+            if board.find_mate_1ply().is_some() {
+                return SCORE_MATE - (qply as i32 + 1);
+            }
+        }
         if !in_check {
             if stand_pat >= beta {
                 return beta;
@@ -1110,11 +1180,24 @@ impl Searcher {
             if !in_check && !mv.is_promote() && !board.see_ge(mv, -30) {
                 continue;
             }
+            let cap = if !mv.is_drop() { board.piece_at(mv.to_sq()) } else { None };
             if !board.make_move(mv) {
                 continue;
             }
+            if self.acc_ply + 1 < self.acc_stack.len() {
+                let (prev_slice, next_slice) = self.acc_stack.split_at_mut(self.acc_ply + 1);
+                self.nnue.update_accumulator_for_move(
+                    &prev_slice[self.acc_ply],
+                    &mut next_slice[0],
+                    board,
+                    mv,
+                    cap,
+                );
+            }
+            self.acc_ply += 1;
             let score = -self.qsearch(board, -beta, -alpha, qply + 1);
             board.unmake_move();
+            self.acc_ply = self.acc_ply.saturating_sub(1);
             if score >= beta {
                 return beta;
             }

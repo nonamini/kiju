@@ -6,7 +6,7 @@ use crate::board::{piece_material_cp, Board};
 use crate::search::Searcher;
 use crate::time::{GoLimits, TimeManager};
 use crate::tt::TranspositionTable;
-use crate::types::{KijuColor, KijuMove, KijuPieceKind};
+use crate::types::{KijuColor, KijuMove, KijuPiece, KijuPieceKind};
 use crate::profile::{CompiledProfileParams, HumanTimePacing, PlayMode};
 use std::sync::Arc;
 
@@ -52,6 +52,20 @@ impl EvalMode {
             Self::Hybrid => "Hybrid",
             Self::Classical => "Classical",
             Self::Nnue => "Nnue",
+        }
+    }
+}
+
+/// Incremental NNUE accumulator storing hidden-layer activations for both perspectives.
+#[derive(Clone, Copy, Debug)]
+pub struct NnueAccumulator {
+    pub acc: [[i16; NNUE_HIDDEN_DIM]; 2],
+}
+
+impl Default for NnueAccumulator {
+    fn default() -> Self {
+        Self {
+            acc: [[0; NNUE_HIDDEN_DIM]; 2],
         }
     }
 }
@@ -262,6 +276,132 @@ impl KijuNnue {
         }
     }
 
+    #[inline]
+    fn sub_feature(&self, feat_idx: usize, acc: &mut [i16; NNUE_HIDDEN_DIM]) {
+        let base = feat_idx * NNUE_HIDDEN_DIM;
+        let slice = &self.w1[base..base + NNUE_HIDDEN_DIM];
+        for i in 0..NNUE_HIDDEN_DIM {
+            acc[i] = acc[i].saturating_sub(slice[i]);
+        }
+    }
+
+    /// Refreshes both perspectives of an accumulator from scratch.
+    pub fn refresh_accumulator(&self, board: &Board, out: &mut NnueAccumulator) {
+        out.acc[0] = self.b1;
+        out.acc[1] = self.b1;
+        self.accumulate_perspective(board, KijuColor::Black, &mut out.acc[0]);
+        self.accumulate_perspective(board, KijuColor::White, &mut out.acc[1]);
+    }
+
+    /// Evaluates a pre-computed accumulator from `stm`'s perspective in centipawns.
+    #[inline]
+    pub fn evaluate_accumulator(&self, acc: &NnueAccumulator, stm: KijuColor) -> i32 {
+        let own_idx = stm.index();
+        let opp_idx = stm.flip().index();
+        let acc_own = &acc.acc[own_idx];
+        let acc_opp = &acc.acc[opp_idx];
+
+        let mut sum: i32 = self.b2;
+        for i in 0..NNUE_HIDDEN_DIM {
+            let a_own = (acc_own[i] as i32).clamp(0, 127);
+            let a_opp = (acc_opp[i] as i32).clamp(0, 127);
+            sum += a_own * (self.w2[i] as i32);
+            sum += a_opp * (self.w2[NNUE_HIDDEN_DIM + i] as i32);
+        }
+        (sum * 16) / (QA * QB)
+    }
+
+    /// Incrementally updates `next` from `prev` after `mv` was played on `board_after`.
+    pub fn update_accumulator_for_move(
+        &self,
+        prev: &NnueAccumulator,
+        next: &mut NnueAccumulator,
+        board_after: &Board,
+        mv: KijuMove,
+        captured: Option<KijuPiece>,
+    ) {
+        let Some(moved_after) = board_after.piece_at(mv.to_sq()) else {
+            self.refresh_accumulator(board_after, next);
+            return;
+        };
+        if moved_after.kind == KijuPieceKind::King {
+            self.refresh_accumulator(board_after, next);
+            return;
+        }
+
+        *next = *prev;
+        let mover = moved_after.color;
+
+        for persp in [KijuColor::Black, KijuColor::White] {
+            let p_idx = persp.index();
+            let own_king_sector = board_after
+                .king_square(persp)
+                .map(|sq| king_sector(orient_sq(sq, persp)))
+                .unwrap_or(4);
+            let enemy_king_sector = board_after
+                .king_square(persp.flip())
+                .map(|sq| king_sector(orient_sq(sq, persp)))
+                .unwrap_or(4);
+
+            let rel_mover = if mover == persp { 0usize } else { 1usize };
+
+            if mv.is_drop() {
+                // Hand count decreased by 1
+                let new_cnt = board_after.hand_count(mover, moved_after.kind) as usize;
+                if new_cnt < 6 {
+                    if let Some(hi) = KijuPieceKind::HAND_KINDS.iter().position(|&k| k == moved_after.kind) {
+                        let f = HAND_OFFSET + (rel_mover * 7 + hi) * 6 + new_cnt;
+                        self.sub_feature(f, &mut next.acc[p_idx]);
+                    }
+                }
+            } else {
+                // Remove piece at `from`
+                let kind_before = if mv.is_promote() {
+                    moved_after.kind.unpromote()
+                } else {
+                    moved_after.kind
+                };
+                let rel_from = orient_sq(mv.from_sq(), persp) as usize;
+                let psq_from = PSQ_OFFSET + (rel_mover * 14 + kind_before.index()) * 81 + rel_from;
+                let ok_from = OWN_KING_OFFSET + (own_king_sector * 2 + rel_mover) * 81 + rel_from;
+                let ek_from = ENEMY_KING_OFFSET + (enemy_king_sector * 2 + rel_mover) * 81 + rel_from;
+                self.sub_feature(psq_from, &mut next.acc[p_idx]);
+                self.sub_feature(ok_from, &mut next.acc[p_idx]);
+                self.sub_feature(ek_from, &mut next.acc[p_idx]);
+
+                // Remove captured piece at `to` and add to hand
+                if let Some(cap) = captured {
+                    let rel_cap = if cap.color == persp { 0usize } else { 1usize };
+                    let rel_to = orient_sq(mv.to_sq(), persp) as usize;
+                    let psq_cap = PSQ_OFFSET + (rel_cap * 14 + cap.kind.index()) * 81 + rel_to;
+                    let ok_cap = OWN_KING_OFFSET + (own_king_sector * 2 + rel_cap) * 81 + rel_to;
+                    let ek_cap = ENEMY_KING_OFFSET + (enemy_king_sector * 2 + rel_cap) * 81 + rel_to;
+                    self.sub_feature(psq_cap, &mut next.acc[p_idx]);
+                    self.sub_feature(ok_cap, &mut next.acc[p_idx]);
+                    self.sub_feature(ek_cap, &mut next.acc[p_idx]);
+
+                    let hand_kind = cap.kind.unpromote();
+                    let new_cnt = board_after.hand_count(mover, hand_kind) as usize;
+                    if new_cnt > 0 && new_cnt <= 6 {
+                        if let Some(hi) = KijuPieceKind::HAND_KINDS.iter().position(|&k| k == hand_kind) {
+                            let f = HAND_OFFSET + (rel_mover * 7 + hi) * 6 + (new_cnt - 1);
+                            self.add_feature(f, &mut next.acc[p_idx]);
+                        }
+                    }
+                }
+            }
+
+            // Add moved piece at `to`
+            let rel_to = orient_sq(mv.to_sq(), persp) as usize;
+            let psq_to = PSQ_OFFSET + (rel_mover * 14 + moved_after.kind.index()) * 81 + rel_to;
+            let ok_to = OWN_KING_OFFSET + (own_king_sector * 2 + rel_mover) * 81 + rel_to;
+            let ek_to = ENEMY_KING_OFFSET + (enemy_king_sector * 2 + rel_mover) * 81 + rel_to;
+            self.add_feature(psq_to, &mut next.acc[p_idx]);
+            self.add_feature(ok_to, &mut next.acc[p_idx]);
+            self.add_feature(ek_to, &mut next.acc[p_idx]);
+        }
+    }
+
     /// Serializes weights into `.kiju-nnue` binary format with FNV-1a checksum.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut buf = Vec::with_capacity(24 + NNUE_INPUT_DIM * NNUE_HIDDEN_DIM * 2 + 256);
@@ -378,11 +518,9 @@ impl KijuNnue {
                 }
 
                 let chosen_mv: KijuMove;
-                let search_score: i32;
                 if ply < 4 {
                     rng = splitmix(rng ^ (g as u64) ^ (ply as u64));
                     chosen_mv = legal[(rng as usize) % legal.len()];
-                    search_score = 0;
                 } else {
                     let limits = GoLimits {
                         depth: Some(search_depth.max(1)),
@@ -418,7 +556,7 @@ impl KijuNnue {
                     );
                     while !searcher.step(&mut board, &mut tt, 50_000, 10) {}
                     chosen_mv = searcher.best_move_result();
-                    search_score = searcher.best_score_result();
+                    let search_score = searcher.best_score_result();
                     if chosen_mv.is_none() {
                         outcome_black = if board.side_to_move() == KijuColor::Black { 0.0 } else { 1.0 };
                         break;
@@ -638,5 +776,35 @@ mod tests {
         let b2 = Board::from_sfen("4k4/9/4r4/4P4/9/9/9/9/4K4 b - 1").unwrap();
         let pawn_takes_rook = b2.parse_usi_move("5d5c").unwrap();
         assert!(b2.see(pawn_takes_rook) > 800);
+    }
+
+    #[test]
+    fn incremental_accumulator_matches_full_evaluate() {
+        let nnue = KijuNnue::builtin_default();
+        let mut board = Board::startpos();
+        let mut acc = NnueAccumulator::default();
+        nnue.refresh_accumulator(&board, &mut acc);
+        assert_eq!(nnue.evaluate(&board), nnue.evaluate_accumulator(&acc, board.side_to_move()));
+
+        // Play a few moves (quiet, capture, promotion, drop)
+        let mut moves = Vec::new();
+        for _ in 0..8 {
+            board.generate_legal_moves(&mut moves);
+            if moves.is_empty() {
+                break;
+            }
+            let mv = moves[moves.len() / 2];
+            let cap = if !mv.is_drop() { board.piece_at(mv.to_sq()) } else { None };
+            let _undo = board.make_move(mv);
+            let mut next_acc = NnueAccumulator::default();
+            nnue.update_accumulator_for_move(&acc, &mut next_acc, &board, mv, cap);
+            assert_eq!(
+                nnue.evaluate(&board),
+                nnue.evaluate_accumulator(&next_acc, board.side_to_move()),
+                "mismatch after move {}",
+                mv.to_usi()
+            );
+            acc = next_acc;
+        }
     }
 }

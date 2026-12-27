@@ -1292,6 +1292,46 @@ impl Board {
     pub fn see_ge(&self, mv: KijuMove, threshold: i32) -> bool {
         self.see(mv) >= threshold
     }
+
+    /// Returns true if the side to move has at least one legal move.
+    pub fn has_any_legal_move(&self) -> bool {
+        let mut moves = Vec::with_capacity(32);
+        self.generate_legal_moves(&mut moves);
+        !moves.is_empty()
+    }
+
+    /// Generates all legal moves that give check to the opponent's king.
+    pub fn generate_checking_moves(&mut self, out: &mut Vec<KijuMove>) {
+        out.clear();
+        if self.king_sq[self.stm.flip().index()].is_none() {
+            return;
+        }
+        let mut all_moves = Vec::with_capacity(64);
+        self.generate_legal_moves(&mut all_moves);
+        for mv in all_moves {
+            self.make_move(mv);
+            let gives_check = self.in_check();
+            self.unmake_move();
+            if gives_check {
+                out.push(mv);
+            }
+        }
+    }
+
+    /// Returns a 1-ply mate move if one exists for the side to move.
+    pub fn find_mate_1ply(&mut self) -> Option<KijuMove> {
+        let mut checks = Vec::with_capacity(16);
+        self.generate_checking_moves(&mut checks);
+        for mv in checks {
+            self.make_move(mv);
+            let is_mate = !self.has_any_legal_move();
+            self.unmake_move();
+            if is_mate {
+                return Some(mv);
+            }
+        }
+        None
+    }
 }
 
 #[inline]
@@ -1302,4 +1342,23 @@ fn parse_sq(file_b: u8, rank_b: u8) -> Option<u8> {
     let file = file_b - b'1';
     let rank = rank_b - b'a';
     Some(file * 9 + rank)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_find_mate_1ply_atama_kin() {
+        // Sente has Gold in hand, Gote King on 5a, Sente Pawn on 5c -> G*5b is 1-ply mate
+        let mut board = Board::from_sfen("4k4/9/4P4/9/9/9/9/9/4K4 b G 1").unwrap();
+        let mate = board.find_mate_1ply();
+        assert_eq!(mate.map(|m| m.to_usi()), Some("G*5b".to_string()));
+    }
+
+    #[test]
+    fn test_find_mate_1ply_startpos_none() {
+        let mut board = Board::startpos();
+        assert!(board.find_mate_1ply().is_none());
+    }
 }
