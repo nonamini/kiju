@@ -812,6 +812,125 @@ fn fnv1a_64(data: &[u8]) -> u64 {
     h
 }
 
+/// Summary of a head-to-head match between a candidate and baseline NNUE.
+#[derive(Debug, Clone, Copy)]
+pub struct MatchEvalSummary {
+    pub wins: usize,
+    pub losses: usize,
+    pub draws: usize,
+    pub win_rate: f32,
+}
+
+/// Evaluates `candidate` against `baseline` over `games` alternating-color games.
+pub fn evaluate_match(
+    candidate: &KijuNnue,
+    baseline: &KijuNnue,
+    games: usize,
+    search_depth: u8,
+    max_plies: usize,
+    seed: u64,
+) -> MatchEvalSummary {
+    let cand_arc = std::sync::Arc::new(candidate.clone());
+    let base_arc = std::sync::Arc::new(baseline.clone());
+    let mut wins = 0usize;
+    let mut losses = 0usize;
+    let mut draws = 0usize;
+    let mut rng = seed ^ 0xA5A5_5A5A_1234_5678;
+
+    for g in 0..games {
+        let cand_is_black = g % 2 == 0;
+        let mut board = Board::startpos();
+        let mut tt_cand = TranspositionTable::new(1);
+        let mut tt_base = TranspositionTable::new(1);
+        let params = CompiledProfileParams::default();
+        let mut result_cand: Option<f32> = None;
+
+        for ply in 0..max_plies {
+            let mut legal = Vec::with_capacity(64);
+            board.generate_legal_moves(&mut legal);
+            if legal.is_empty() {
+                let black_won = board.side_to_move() == KijuColor::White;
+                result_cand = Some(if black_won == cand_is_black { 1.0 } else { 0.0 });
+                break;
+            }
+
+            let chosen_mv = if ply < 4 {
+                rng = splitmix(rng ^ (g as u64) ^ (ply as u64));
+                legal[(rng as usize) % legal.len()]
+            } else {
+                let is_cand_turn = (board.side_to_move() == KijuColor::Black) == cand_is_black;
+                let limits = GoLimits {
+                    depth: Some(search_depth.max(1)),
+                    ..GoLimits::default()
+                };
+                let time_mgr = TimeManager::new(
+                    &limits,
+                    board.side_to_move(),
+                    0,
+                    0,
+                    false,
+                    100,
+                    search_depth.max(1),
+                    0,
+                    None,
+                    ply,
+                    PlayMode::Normal,
+                    params.human_time_pacing,
+                    false,
+                    rng ^ (ply as u64),
+                );
+                let mut searcher = Searcher::new(
+                    &mut board,
+                    time_mgr,
+                    -2000,
+                    params.clone(),
+                    0,
+                    rng ^ (ply as u64),
+                    1,
+                    if is_cand_turn {
+                        cand_arc.clone()
+                    } else {
+                        base_arc.clone()
+                    },
+                    EvalMode::Nnue,
+                );
+                let tt = if is_cand_turn { &mut tt_cand } else { &mut tt_base };
+                let mut steps = 0usize;
+                while searcher.step(&mut board, tt, 2048, (ply as u64) * 10 + (steps as u64) * 5)
+                    && steps < 64
+                {
+                    steps += 1;
+                }
+                let mv = searcher.best_move_result();
+                if mv.is_none() {
+                    legal[0]
+                } else {
+                    mv
+                }
+            };
+
+            if !board.make_move(chosen_mv) {
+                break;
+            }
+        }
+
+        match result_cand {
+            Some(r) if r > 0.75 => wins += 1,
+            Some(r) if r < 0.25 => losses += 1,
+            _ => draws += 1,
+        }
+    }
+
+    let total = games.max(1) as f32;
+    let win_rate = (wins as f32 + 0.5 * draws as f32) / total;
+    MatchEvalSummary {
+        wins,
+        losses,
+        draws,
+        win_rate,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -890,5 +1009,14 @@ mod tests {
         let reloaded = KijuNnue::from_bytes(&bytes).expect("valid .kiju-nnue after training");
         let b = Board::startpos();
         assert_eq!(nnue.evaluate(&b), reloaded.evaluate(&b));
+    }
+
+    #[test]
+    fn evaluate_match_runs_cleanly() {
+        let a = KijuNnue::builtin_default();
+        let b = KijuNnue::builtin_default();
+        let summary = evaluate_match(&a, &b, 2, 1, 20, 42);
+        assert_eq!(summary.wins + summary.losses + summary.draws, 2);
+        assert!((0.0..=1.0).contains(&summary.win_rate));
     }
 }

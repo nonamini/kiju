@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "tauri:dev": "npx --yes @tauri-apps/cli@^2 dev",
-    "tauri:build": "npx --yes @tauri-apps/cli@^2 build"
+    "tauri:build": "npx --yes @tauri-apps/cli@^2 build",
+    "kiju:selfplay": "cargo run --release --manifest-path engines/kiju-engine/Cargo.toml -p kiju-usi -- --selfplay-loop"
   },
   "dependencies": {
     "@multi-game-engines/adapter-fairy-stockfish-shogi": "^1.0.5",

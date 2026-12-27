@@ -1,6 +1,6 @@
 //! Native USI binary for DennoKiju-Type0 (ShogiGUI / ShogiDokoro / Local .exe).
 
-use kiju_core::nnue::KijuNnue;
+use kiju_core::nnue::{evaluate_match, KijuNnue};
 use kiju_core::UsiEngine;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -97,6 +97,94 @@ fn main() {
             out_path,
             bytes.len()
         );
+        return;
+    }
+
+    if args.get(1).map(|s| s.as_str()) == Some("--selfplay-loop") {
+        let mut generations: usize = 3;
+        let mut games: usize = 12;
+        let mut eval_games: usize = 8;
+        let mut depth: u8 = 2;
+        let mut threshold: f32 = 0.52;
+        let mut out_path = String::from("kiju.nnue");
+
+        let mut i = 2;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--generations" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        generations = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--games" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        games = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--eval-games" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        eval_games = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--depth" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u8>().ok()) {
+                        depth = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--threshold" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<f32>().ok()) {
+                        threshold = v.clamp(0.0, 1.0);
+                        i += 1;
+                    }
+                }
+                "--out" => {
+                    if let Some(v) = args.get(i + 1) {
+                        out_path = v.clone();
+                        i += 1;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+
+        let mut best = if let Ok(bytes) = std::fs::read(&out_path) {
+            KijuNnue::from_bytes(&bytes).unwrap_or_else(|_| KijuNnue::builtin_default())
+        } else {
+            KijuNnue::builtin_default()
+        };
+
+        for gen_idx in 1..=generations {
+            let seed = 20261227u64 ^ ((gen_idx as u64) * 0x9E37_79B9_7F4A_7C15);
+            let mut candidate = best.clone();
+            let stats = candidate.train_selfplay(games, depth, 0.25, seed);
+            let summary = evaluate_match(&candidate, &best, eval_games, depth, 120, seed ^ 0x5555);
+            let promoted = summary.win_rate >= threshold;
+            println!(
+                "[selfplay-loop] gen={}/{} train_games={} pos={} mse={:.6} wins={} losses={} draws={} win_rate={:.2} -> {}",
+                gen_idx,
+                generations,
+                stats.games,
+                stats.positions,
+                stats.final_mse,
+                summary.wins,
+                summary.losses,
+                summary.draws,
+                summary.win_rate,
+                if promoted { "PROMOTED" } else { "REJECTED" }
+            );
+            if promoted {
+                best = candidate;
+                if let Err(err) = std::fs::write(&out_path, best.to_bytes()) {
+                    eprintln!("Failed to write {}: {}", out_path, err);
+                    std::process::exit(1);
+                }
+            }
+        }
         return;
     }
 
