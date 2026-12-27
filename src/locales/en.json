@@ -3343,7 +3343,13 @@
     "import_btn": "Import",
     "reset_btn": "Reset",
     "reset_confirm": "Reset trained NNUE weights to default?",
-    "learned_toast": "DennoKiju-Type0 learned {{count}} positions (Gen {{gen}})"
+    "learned_toast": "DennoKiju-Type0 learned {{count}} positions (Gen {{gen}})",
+    "last_trained": "Last Trained",
+    "recent_history": "Recent Training History",
+    "no_history": "No training history yet",
+    "outcome_win": "W",
+    "outcome_loss": "L",
+    "outcome_draw": "D"
   },
   "guide": {
     "title": "User Guide",
