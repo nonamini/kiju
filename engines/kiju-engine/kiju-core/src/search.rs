@@ -614,7 +614,10 @@ impl Searcher {
         );
         if self.best_move.is_none() {
             self.output_lines.push("bestmove resign".to_string());
-        } else if !disable_resign && self.best_score <= self.resign_threshold {
+        } else if !disable_resign
+            && self.completed_depth >= 3
+            && self.best_score <= self.resign_threshold
+        {
             self.output_lines.push("bestmove resign".to_string());
         } else {
             self.output_lines
