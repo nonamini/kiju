@@ -5,16 +5,31 @@
  * Follows Rule 2: strict TypeScript, zero any.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SettingsTabId, useSettings } from '../../contexts/SettingsContext';
-import { SettingsGeneralTab } from './tabs/SettingsGeneralTab';
-import { SettingsAppearanceTab } from './tabs/SettingsAppearanceTab';
-import { SettingsAiTab } from './tabs/SettingsAiTab';
-import { KijuTrainingPanel } from './KijuTrainingPanel';
-import { SettingsDataTab } from './tabs/SettingsDataTab';
-import { SettingsAccountTab } from './tabs/SettingsAccountTab';
-import { SettingsAboutTab } from './tabs/SettingsAboutTab';
+
+const SettingsGeneralTab = lazy(() =>
+  import('./tabs/SettingsGeneralTab').then((m) => ({ default: m.SettingsGeneralTab }))
+);
+const SettingsAppearanceTab = lazy(() =>
+  import('./tabs/SettingsAppearanceTab').then((m) => ({ default: m.SettingsAppearanceTab }))
+);
+const SettingsAiTab = lazy(() =>
+  import('./tabs/SettingsAiTab').then((m) => ({ default: m.SettingsAiTab }))
+);
+const KijuTrainingPanel = lazy(() =>
+  import('./KijuTrainingPanel').then((m) => ({ default: m.KijuTrainingPanel }))
+);
+const SettingsDataTab = lazy(() =>
+  import('./tabs/SettingsDataTab').then((m) => ({ default: m.SettingsDataTab }))
+);
+const SettingsAccountTab = lazy(() =>
+  import('./tabs/SettingsAccountTab').then((m) => ({ default: m.SettingsAccountTab }))
+);
+const SettingsAboutTab = lazy(() =>
+  import('./tabs/SettingsAboutTab').then((m) => ({ default: m.SettingsAboutTab }))
+);
 
 type SettingsTab = SettingsTabId;
 
@@ -99,22 +114,30 @@ export const SettingsModal: React.FC = () => {
 
         {/* Tab content */}
         <div className="flex-1 overflow-y-auto p-5">
-          {activeTab === 'general' ? (
-            <SettingsGeneralTab />
-          ) : activeTab === 'appearance' ? (
-            <SettingsAppearanceTab />
-          ) : activeTab === 'ai' ? (
-            <div className="space-y-4">
-              <SettingsAiTab />
-              <KijuTrainingPanel />
-            </div>
-          ) : activeTab === 'data' ? (
-            <SettingsDataTab />
-          ) : activeTab === 'account' ? (
-            <SettingsAccountTab />
-          ) : activeTab === 'about' ? (
-            <SettingsAboutTab />
-          ) : null}
+          <Suspense
+            fallback={
+              <div className="py-12 flex justify-center">
+                <div className="w-6 h-6 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
+              </div>
+            }
+          >
+            {activeTab === 'general' ? (
+              <SettingsGeneralTab />
+            ) : activeTab === 'appearance' ? (
+              <SettingsAppearanceTab />
+            ) : activeTab === 'ai' ? (
+              <div className="space-y-4">
+                <SettingsAiTab />
+                <KijuTrainingPanel />
+              </div>
+            ) : activeTab === 'data' ? (
+              <SettingsDataTab />
+            ) : activeTab === 'account' ? (
+              <SettingsAccountTab />
+            ) : activeTab === 'about' ? (
+              <SettingsAboutTab />
+            ) : null}
+          </Suspense>
         </div>
       </div>
     </div>
