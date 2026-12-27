@@ -47,6 +47,12 @@ export interface UseShogiEngineReturn {
   loadProfileJson: (profileJson: string) => void;
   loadBookData: (bookData: string) => void;
   loadNnueWeights: (nnueBuffer: ArrayBuffer) => void;
+  trainOnGame: (
+    startSfen: string,
+    moves: string[],
+    outcomeBlack: number,
+    lr?: number
+  ) => Promise<{ positionsLearned: number; nnueBuffer: ArrayBuffer } | null>;
   searchPosition: (
     sfen?: string,
     moves?: string[],
@@ -276,6 +282,13 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     bridgeRef.current.loadNnueWeights(nnueBuffer);
   }, []);
 
+  const trainOnGame = useCallback(
+    (startSfen: string, moves: string[], outcomeBlack: number, lr?: number) => {
+      return bridgeRef.current.trainOnGame(startSfen, moves, outcomeBlack, lr);
+    },
+    []
+  );
+
   const activeEngineProfile =
     getEngineProfile(activeEngineId) ??
     availableEngines[0] ??
@@ -300,6 +313,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     loadProfileJson,
     loadBookData,
     loadNnueWeights,
+    trainOnGame,
     searchPosition,
     stop,
     error,

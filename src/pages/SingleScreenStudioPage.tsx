@@ -124,6 +124,11 @@ import {
   useMatchSession,
 } from '../hooks/useMatchSession';
 import { DENNO_KIJU_ENGINE_ID } from '../engine/engineConfig';
+import {
+  loadKijuTrainingMeta,
+  saveKijuTrainingMeta,
+  saveTrainedNnueBytes,
+} from '../engine/kijuTrainingStore';
 import { resolveProfileScaledThinkTimeMs } from '../utils/aiSparringPersonality';
 import {
   buildDennoKijuStudyResetOptions,
@@ -1160,6 +1165,67 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       }
     });
   }, [engine.isReady, engine.activeEngineId, customNnueFileName, engine]);
+
+  const trainedMatchKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      matchResult === null ||
+      (matchSentePlayer !== DENNO_KIJU_ENGINE_ID &&
+        matchGotePlayer !== DENNO_KIJU_ENGINE_ID)
+    ) {
+      return;
+    }
+    const meta = loadKijuTrainingMeta();
+    if (!meta.enabled) return;
+
+    const usiMoves = player.kifu.moves
+      .slice(1)
+      .map((entry) => {
+        const mv = entry.move;
+        if (!mv) return '';
+        const to = `${mv.to.x}${String.fromCharCode(96 + mv.to.y)}`;
+        if (!mv.from) return `${mv.piece}*${to}`;
+        const from = `${mv.from.x}${String.fromCharCode(96 + mv.from.y)}`;
+        return `${from}${to}${mv.promote ? '+' : ''}`;
+      })
+      .filter(Boolean);
+    if (usiMoves.length < 6) return;
+    const matchKey = `${matchResult}:${usiMoves.length}:${usiMoves[usiMoves.length - 1]}`;
+    if (trainedMatchKeyRef.current === matchKey) return;
+    trainedMatchKeyRef.current = matchKey;
+
+    let outcomeBlack = 0.5;
+    if (
+      matchResult === 'win' ||
+      matchResult === 'resign_win' ||
+      matchResult === 'mate_win' ||
+      matchResult === 'timeout_win' ||
+      matchResult === 'impasse_win'
+    ) {
+      outcomeBlack = matchPlayerSide === 0 ? 1.0 : 0.0;
+    } else if (
+      matchResult === 'loss' ||
+      matchResult === 'resign_lose' ||
+      matchResult === 'mate_lose' ||
+      matchResult === 'timeout_loss' ||
+      matchResult === 'impasse_lose'
+    ) {
+      outcomeBlack = matchPlayerSide === 0 ? 0.0 : 1.0;
+    }
+
+    void engine.trainOnGame('startpos', usiMoves, outcomeBlack).then(async (res) => {
+      if (!res || res.positionsLearned <= 0) return;
+      await saveTrainedNnueBytes(res.nnueBuffer);
+      const latest = loadKijuTrainingMeta();
+      saveKijuTrainingMeta({
+        ...latest,
+        gamesLearned: latest.gamesLearned + 1,
+        positionsLearned: latest.positionsLearned + res.positionsLearned,
+        generation: latest.generation + 1,
+        lastTrainedAt: new Date().toISOString(),
+      });
+    });
+  }, [matchResult, matchSentePlayer, matchGotePlayer, matchPlayerSide, player, engine]);
 
   useEffect(() => {
     if (!isRouteActive || !isMatchActive || matchResult || p2pSession !== null || !engine.isReady) return;
@@ -10102,6 +10168,11 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       />
 
       {/* Match Result / Game Over Modal */}
+      {matchResult !== null &&
+        (matchSentePlayer === DENNO_KIJU_ENGINE_ID ||
+          matchGotePlayer === DENNO_KIJU_ENGINE_ID) && (
+          <div className="hidden" aria-hidden="true" />
+        )}
       <StudioMatchResultModal
         isOpen={isResultModalOpen}
         outcome={matchResult}

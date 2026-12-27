@@ -155,6 +155,45 @@ pub extern "C" fn kiju_load_nnue_bytes(
     }
 }
 
+#[no_mangle]
+pub extern "C" fn kiju_train_on_game(
+    handle: *mut WasmEngineHandle,
+    sfen_ptr: *const u8,
+    sfen_len: usize,
+    moves_ptr: *const u8,
+    moves_len: usize,
+    outcome_black: f32,
+    lr: f32,
+) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    let sfen = if sfen_ptr.is_null() || sfen_len == 0 {
+        "startpos"
+    } else {
+        let bytes = unsafe { slice::from_raw_parts(sfen_ptr, sfen_len) };
+        std::str::from_utf8(bytes).unwrap_or("startpos")
+    };
+    let moves = if moves_ptr.is_null() || moves_len == 0 {
+        ""
+    } else {
+        let bytes = unsafe { slice::from_raw_parts(moves_ptr, moves_len) };
+        std::str::from_utf8(bytes).unwrap_or("")
+    };
+    h.engine.train_on_game(sfen, moves, outcome_black, lr) as u32
+}
+
+#[no_mangle]
+pub extern "C" fn kiju_export_nnue(handle: *mut WasmEngineHandle) -> usize {
+    if handle.is_null() {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    h.output_buf = h.engine.export_nnue_bytes();
+    h.output_buf.len()
+}
+
 fn flush_output(h: &mut WasmEngineHandle) {
     h.output_buf.clear();
     let lines = h.engine.drain_output();

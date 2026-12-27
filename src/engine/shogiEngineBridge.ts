@@ -8,6 +8,10 @@
 
 import { Color, MoveEvaluation, MultiPvCandidate } from '../types/shogi';
 import { loadCustomEngineModelBinary } from './customEngineModelStore';
+import {
+  loadKijuTrainingMeta,
+  loadTrainedNnueBytes,
+} from './kijuTrainingStore';
 import { getInMemoryYaneuraBook, serializeYaneuraBookDb } from '../utils/yaneuraBookDb';
 import {
   DEFAULT_ENGINE_ID,
@@ -199,6 +203,13 @@ export class ShogiEngineBridge {
         } else {
           this.hasAppliedInitialConfig = true;
         }
+        if (this.activeEngineId === DENNO_KIJU_ENGINE_ID && loadKijuTrainingMeta().enabled) {
+          void loadTrainedNnueBytes().then((buf) => {
+            if (buf) {
+              this.loadNnueWeights(buf);
+            }
+          });
+        }
         if (this.readyResolve) {
           this.readyResolve();
           this.readyResolve = null;
@@ -247,6 +258,22 @@ export class ShogiEngineBridge {
         this.updateStatus('ready');
         this.emitEngineSwitched(msg.engineId, msg.engineName);
         break;
+
+      case 'TRAIN_ON_GAME_RESULT': {
+        const resolver = this.pendingTrainResolvers.get(msg.requestId);
+        if (resolver) {
+          this.pendingTrainResolvers.delete(msg.requestId);
+          if (msg.nnueBuffer && msg.positionsLearned > 0) {
+            resolver({
+              positionsLearned: msg.positionsLearned,
+              nnueBuffer: msg.nnueBuffer,
+            });
+          } else {
+            resolver(null);
+          }
+        }
+        break;
+      }
 
       case 'ERROR':
         console.error('Engine Worker reported error:', msg.error);
@@ -709,6 +736,44 @@ export class ShogiEngineBridge {
    */
   public loadNnueWeights(nnueBuffer: ArrayBuffer): void {
     this.sendCommandToWorker({ type: 'LOAD_NNUE_WEIGHTS', nnueBuffer });
+  }
+
+  private pendingTrainResolvers = new Map<
+    string,
+    (res: { positionsLearned: number; nnueBuffer: ArrayBuffer } | null) => void
+  >();
+
+  /**
+   * Runs post-game online NNUE fine-tuning in DennoKiju-Type0 Wasm.
+   */
+  public trainOnGame(
+    startSfen: string,
+    moves: string[],
+    outcomeBlack: number,
+    lr = 0.008,
+  ): Promise<{ positionsLearned: number; nnueBuffer: ArrayBuffer } | null> {
+    if (this.activeEngineId !== DENNO_KIJU_ENGINE_ID) {
+      return Promise.resolve(null);
+    }
+    const requestId = `train_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingTrainResolvers.delete(requestId);
+        resolve(null);
+      }, 10000);
+      this.pendingTrainResolvers.set(requestId, (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      });
+      this.sendCommandToWorker({
+        type: 'TRAIN_ON_GAME',
+        requestId,
+        startSfen,
+        moves,
+        outcomeBlack,
+        lr,
+      });
+    });
   }
 
   /**

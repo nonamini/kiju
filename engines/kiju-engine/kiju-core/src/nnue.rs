@@ -402,6 +402,78 @@ impl KijuNnue {
         }
     }
 
+    /// Applies gentle post-game online SGD fine-tuning from a replayed game.
+    /// Returns the number of positions learned.
+    pub fn train_on_game(
+        &mut self,
+        start_sfen: &str,
+        usi_moves: &[&str],
+        outcome_black: f32,
+        lr: f32,
+    ) -> usize {
+        let mut board = if start_sfen.trim().is_empty() || start_sfen.trim() == "startpos" {
+            Board::startpos()
+        } else {
+            match Board::from_sfen(start_sfen) {
+                Ok(b) => b,
+                Err(_) => return 0,
+            }
+        };
+
+        let lr = lr.clamp(0.0001, 0.05);
+        let mut learned = 0usize;
+
+        for (ply, mv_str) in usi_moves.iter().enumerate() {
+            let Some(mv) = board.parse_usi_move(mv_str.trim()) else {
+                break;
+            };
+            if !board.make_move(mv) {
+                break;
+            }
+            if ply < 5 {
+                continue;
+            }
+
+            let stm = board.side_to_move();
+            let eval_cp = self.evaluate(&board) as f32;
+            let p = 1.0f32 / (1.0f32 + (-eval_cp / 400.0f32).exp());
+            let target = if stm == KijuColor::Black {
+                outcome_black.clamp(0.0, 1.0)
+            } else {
+                1.0 - outcome_black.clamp(0.0, 1.0)
+            };
+            let grad = (target - p).clamp(-0.5, 0.5);
+
+            // Update output bias gently
+            let db2 = (grad * lr * 64.0).round() as i32;
+            self.b2 = (self.b2 + db2).clamp(-100_000, 100_000);
+
+            // Update output weights & active first-layer weights for both perspectives
+            let mut acc_own = self.b1;
+            let mut acc_opp = self.b1;
+            self.accumulate_perspective(&board, stm, &mut acc_own);
+            self.accumulate_perspective(&board, stm.flip(), &mut acc_opp);
+
+            for i in 0..NNUE_HIDDEN_DIM {
+                let a_own = (acc_own[i] as i32).clamp(0, 127) as f32;
+                let a_opp = (acc_opp[i] as i32).clamp(0, 127) as f32;
+                if a_own > 0.0 {
+                    let dw = (grad * lr * (a_own / 127.0) * 12.0).round() as i32;
+                    self.w2[i] = (self.w2[i] as i32 + dw).clamp(-2000, 2000) as i16;
+                }
+                if a_opp > 0.0 {
+                    let dw = (grad * lr * (a_opp / 127.0) * 12.0).round() as i32;
+                    self.w2[NNUE_HIDDEN_DIM + i] =
+                        (self.w2[NNUE_HIDDEN_DIM + i] as i32 + dw).clamp(-2000, 2000) as i16;
+                }
+            }
+
+            learned += 1;
+        }
+
+        learned
+    }
+
     /// Serializes weights into `.kiju-nnue` binary format with FNV-1a checksum.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut buf = Vec::with_capacity(24 + NNUE_INPUT_DIM * NNUE_HIDDEN_DIM * 2 + 256);
@@ -806,5 +878,17 @@ mod tests {
             );
             acc = next_acc;
         }
+    }
+
+    #[test]
+    fn train_on_game_updates_weights_safely() {
+        let mut nnue = KijuNnue::builtin_default();
+        let moves = ["7g7f", "3c3d", "2g2f", "8c8d", "2f2e", "8d8e", "6i7h", "4a3b"];
+        let learned = nnue.train_on_game("startpos", &moves, 1.0, 0.01);
+        assert_eq!(learned, 3);
+        let bytes = nnue.to_bytes();
+        let reloaded = KijuNnue::from_bytes(&bytes).expect("valid .kiju-nnue after training");
+        let b = Board::startpos();
+        assert_eq!(nnue.evaluate(&b), reloaded.evaluate(&b));
     }
 }

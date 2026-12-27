@@ -1,0 +1,121 @@
+import React, { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  KijuTrainingMeta,
+  loadKijuTrainingMeta,
+  loadTrainedNnueBytes,
+  resetTrainedNnue,
+  saveKijuTrainingMeta,
+  saveTrainedNnueBytes,
+} from '../../engine/kijuTrainingStore';
+
+export interface KijuTrainingPanelProps {
+  onApplyNnueWeights?: (buffer: ArrayBuffer) => void;
+}
+
+export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
+  onApplyNnueWeights,
+}) => {
+  const { t } = useTranslation();
+  const [meta, setMeta] = useState<KijuTrainingMeta>(() => loadKijuTrainingMeta());
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleToggleEnabled = () => {
+    const next: KijuTrainingMeta = { ...meta, enabled: !meta.enabled };
+    setMeta(next);
+    saveKijuTrainingMeta(next);
+  };
+
+  const handleExport = async () => {
+    const bytes = await loadTrainedNnueBytes();
+    if (!bytes) return;
+    const blob = new Blob([bytes], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `denno-kiju-gen${meta.generation}.kiju-nnue`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const buffer = await file.arrayBuffer();
+    await saveTrainedNnueBytes(buffer);
+    onApplyNnueWeights?.(buffer);
+    e.target.value = '';
+  };
+
+  const handleReset = async () => {
+    if (!window.confirm(t('kiju_training.reset_confirm'))) return;
+    await resetTrainedNnue();
+    setMeta(loadKijuTrainingMeta());
+  };
+
+  return (
+    <div className="rounded-lg border border-slate-700/70 bg-slate-900/60 p-3 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-amber-300">
+          {t('kiju_training.title')}
+        </span>
+        <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={meta.enabled}
+            onChange={handleToggleEnabled}
+            className="rounded border-slate-600 bg-slate-800 text-amber-500"
+          />
+          <span>{t('kiju_training.auto_learn_label')}</span>
+        </label>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded bg-slate-800/80 px-2 py-1">
+          <div className="text-[10px] text-slate-400">{t('kiju_training.generation')}</div>
+          <div className="text-xs font-bold text-slate-100">Gen {meta.generation}</div>
+        </div>
+        <div className="rounded bg-slate-800/80 px-2 py-1">
+          <div className="text-[10px] text-slate-400">{t('kiju_training.games_learned')}</div>
+          <div className="text-xs font-bold text-slate-100">{meta.gamesLearned}</div>
+        </div>
+        <div className="rounded bg-slate-800/80 px-2 py-1">
+          <div className="text-[10px] text-slate-400">{t('kiju_training.positions_learned')}</div>
+          <div className="text-xs font-bold text-slate-100">{meta.positionsLearned}</div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => void handleExport()}
+          disabled={meta.generation === 0}
+          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-700 disabled:opacity-40"
+        >
+          <span>{t('kiju_training.export_btn')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-700"
+        >
+          <span>{t('kiju_training.import_btn')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleReset()}
+          className="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-1 text-[11px] text-rose-300 hover:bg-slate-700"
+        >
+          <span>{t('kiju_training.reset_btn')}</span>
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".kiju-nnue"
+          onChange={(e) => void handleImportFile(e)}
+          className="hidden"
+        />
+      </div>
+    </div>
+  );
+};
