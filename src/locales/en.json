@@ -3349,7 +3349,12 @@
     "no_history": "No training history yet",
     "outcome_win": "W",
     "outcome_loss": "L",
-    "outcome_draw": "D"
+    "outcome_draw": "D",
+    "sync_btn": "Cloud Sync",
+    "syncing": "Syncing...",
+    "sync_pulled": "Pulled latest generation from cloud",
+    "sync_pushed": "Pushed trained model to cloud",
+    "sync_up_to_date": "Already up to date with cloud"
   },
   "guide": {
     "title": "User Guide",

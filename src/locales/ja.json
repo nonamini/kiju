@@ -3349,7 +3349,12 @@
     "no_history": "まだ対局からの学習履歴がありません",
     "outcome_win": "勝",
     "outcome_loss": "敗",
-    "outcome_draw": "分"
+    "outcome_draw": "分",
+    "sync_btn": "クラウド同期",
+    "syncing": "同期中...",
+    "sync_pulled": "クラウドから最新世代を取得しました",
+    "sync_pushed": "現在の育成モデルをクラウドに保存しました",
+    "sync_up_to_date": "クラウドと同期済みです"
   },
   "guide": {
     "title": "棋樹 使い方ガイド",

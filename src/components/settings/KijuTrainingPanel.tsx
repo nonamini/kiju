@@ -8,6 +8,8 @@ import {
   saveKijuTrainingMeta,
   saveTrainedNnueBytes,
 } from '../../engine/kijuTrainingStore';
+import { auth } from '../../services/firebase';
+import { syncKijuTrainingWithCloud } from '../../services/firestoreKijuTrainingSync';
 
 export interface KijuTrainingPanelProps {
   onApplyNnueWeights?: (buffer: ArrayBuffer) => void;
@@ -18,11 +20,38 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
 }) => {
   const { t } = useTranslation();
   const [meta, setMeta] = useState<KijuTrainingMeta>(() => loadKijuTrainingMeta());
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uid = auth?.currentUser?.uid ?? null;
+
+  const handleCloudSync = async (silent = false) => {
+    if (!uid) return;
+    setIsSyncing(true);
+    if (!silent) setSyncMessage(null);
+    try {
+      const res = await syncKijuTrainingWithCloud(uid);
+      setMeta(loadKijuTrainingMeta());
+      if (res.status === 'pulled' && res.nnueBuffer) {
+        onApplyNnueWeights?.(res.nnueBuffer);
+        setSyncMessage(t('kiju_training.sync_pulled'));
+      } else if (res.status === 'pushed') {
+        if (!silent) setSyncMessage(t('kiju_training.sync_pushed'));
+      } else if (!silent) {
+        setSyncMessage(t('kiju_training.sync_up_to_date'));
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   useEffect(() => {
     setMeta(loadKijuTrainingMeta());
-  }, []);
+    if (uid) {
+      void handleCloudSync(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
 
   const handleToggleEnabled = () => {
     const next: KijuTrainingMeta = { ...meta, enabled: !meta.enabled };
@@ -163,6 +192,16 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
         >
           <span>{t('kiju_training.reset_btn')}</span>
         </button>
+        {uid && (
+          <button
+            type="button"
+            onClick={() => void handleCloudSync(false)}
+            disabled={isSyncing}
+            className="inline-flex items-center gap-1 rounded bg-sky-900/60 border border-sky-700/60 px-2 py-1 text-[11px] text-sky-200 hover:bg-sky-800/70 disabled:opacity-40"
+          >
+            <span>{isSyncing ? t('kiju_training.syncing') : t('kiju_training.sync_btn')}</span>
+          </button>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -171,6 +210,9 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
           className="hidden"
         />
       </div>
+      {syncMessage && (
+        <div className="text-[11px] text-sky-300">{syncMessage}</div>
+      )}
     </div>
   );
 };
