@@ -17,11 +17,11 @@ import { OnboardingWizardModal } from './components/onboarding/OnboardingWizardM
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { KifuShareImportModal } from './components/kifu/KifuShareImportModal';
 
-const SingleScreenStudioPage = lazy(() =>
+const loadSingleScreenStudioPage = () =>
   import('./pages/SingleScreenStudioPage').then((m) => ({
     default: m.SingleScreenStudioPage,
-  }))
-);
+  }));
+const SingleScreenStudioPage = lazy(loadSingleScreenStudioPage);
 const KifuLibraryPage = lazy(() =>
   import('./pages/KifuLibraryPage').then((m) => ({
     default: m.KifuLibraryPage,
@@ -67,11 +67,11 @@ const StatsPage = lazy(() =>
     default: m.StatsPage,
   }))
 );
-const SettingsModal = lazy(() =>
+const loadSettingsModal = () =>
   import('./components/settings/SettingsModal').then((m) => ({
     default: m.SettingsModal,
-  }))
-);
+  }));
+const SettingsModal = lazy(loadSettingsModal);
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -79,11 +79,33 @@ const RouteFallback: React.FC = () => (
   </div>
 );
 
+const SettingsFallback: React.FC = () => (
+  <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center">
+    <div className="w-7 h-7 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
+  </div>
+);
+
 const LazySettingsHost: React.FC = () => {
   const { isSettingsOpen } = useSettings();
+  useEffect(() => {
+    const prefetch = () => {
+      void loadSingleScreenStudioPage();
+      void loadSettingsModal();
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(prefetch, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   if (!isSettingsOpen) return null;
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<SettingsFallback />}>
       <SettingsModal />
     </Suspense>
   );
