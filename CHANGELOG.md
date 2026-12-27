@@ -2,6 +2,24 @@
 
 All notable changes to **棋樹 (joseki-tree / Kiju)** are documented in this file.
 
+## [2.8.0] - 2026-12-27
+
+### 新機能・強化
+- **電脳棋樹・零式 Phase 4-1 基礎棋力強化 (#326, #327)**:
+  - 高速 1 手詰関数 (`find_mate_1ply`)、NNUE 差分更新 (`NnueAccumulator`)、RFP / Futility Pruning / 段階的 LMR を導入。
+- **電脳棋樹・零式 Phase 4-2 対局後オンライン学習・育成UI (#328, #329)**:
+  - 対局終了時に勝敗・棋譜から NNUE 重みを微調整し、IndexedDB に永続化するオンライン学習と育成パネルを実装。
+- **電脳棋樹・零式 Phase 4-3 自己対局ループ CLI (#330, #331)**:
+  - `npm run kiju:selfplay` (`kiju-usi --selfplay-loop`) と勝率ゲートによる自動世代更新を追加。
+- **電脳棋樹・零式 成長・学習履歴の可視化 (#332, #333)**:
+  - 設定画面 AI タブに育成パネルを統合し、世代・学習済み対局数・局面の履歴を表示。
+- **育成モデルの複数端末間クラウド同期 (#336, #337)**:
+  - Firestore (`users/{uid}/kijuTraining/denno-kiju-type0`) 経由で `.kiju-nnue` と世代情報を自動同期。
+
+### パフォーマンス改善
+- **起動・画面遷移・設定モーダル表示の高速化 (#334, #335)**:
+  - アイドル時のバックグラウンド先読み (`requestIdleCallback`)、設定モーダルのスピナー表示、設定タブ単位の遅延読込を導入。
+
 ## [2.7.1] - 2026-12-27
 
 ### バグ修正
