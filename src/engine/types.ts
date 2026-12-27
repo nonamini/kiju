@@ -61,6 +61,14 @@ export type EngineCommand =
   | { type: 'LOAD_BOOK_DATA'; bookData: string }
   | { type: 'LOAD_NNUE_WEIGHTS'; nnueBuffer: ArrayBuffer }
   | {
+      type: 'TRAIN_ON_GAME';
+      requestId: string;
+      startSfen: string;
+      moves: string[];
+      outcomeBlack: number;
+      lr?: number;
+    }
+  | {
       type: 'SWITCH_ENGINE';
       engineId: EngineId;
       engineName?: string;
@@ -79,5 +87,11 @@ export type EngineMessage =
   | { type: 'INFO'; info: EngineSearchInfo }
   | { type: 'BESTMOVE'; result: EngineSearchResult }
   | { type: 'RAW_OUTPUT'; line: string }
+  | {
+      type: 'TRAIN_ON_GAME_RESULT';
+      requestId: string;
+      positionsLearned: number;
+      nnueBuffer: ArrayBuffer | null;
+    }
   | { type: 'ERROR'; error: string };
 

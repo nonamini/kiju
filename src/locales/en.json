@@ -3333,6 +3333,18 @@
     "bookmark_name_placeholder": "Node name (e.g. Kakugawari key branch)",
     "bookmark_memo_placeholder": "Memo (optional)"
   },
+  "kiju_training": {
+    "title": "DennoKiju-Type0 Training",
+    "auto_learn_label": "Auto-learn after match",
+    "generation": "Generation",
+    "games_learned": "Games Learned",
+    "positions_learned": "Positions",
+    "export_btn": "Export (.kiju-nnue)",
+    "import_btn": "Import",
+    "reset_btn": "Reset",
+    "reset_confirm": "Reset trained NNUE weights to default?",
+    "learned_toast": "DennoKiju-Type0 learned {{count}} positions (Gen {{gen}})"
+  },
   "guide": {
     "title": "User Guide",
     "subtitle": "Pick a screen or topic to read detailed instructions",

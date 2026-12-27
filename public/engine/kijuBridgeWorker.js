@@ -521,6 +521,61 @@ self.onmessage = function (event) {
       }
       break;
 
+    case 'TRAIN_ON_GAME': {
+      if (!wasmExports || !engineHandle || !wasmExports.kiju_train_on_game || !wasmExports.kiju_export_nnue) {
+        self.postMessage({
+          type: 'TRAIN_ON_GAME_RESULT',
+          requestId: cmd.requestId,
+          positionsLearned: 0,
+          nnueBuffer: null,
+        });
+        break;
+      }
+      const enc = new TextEncoder();
+      const sfenBytes = enc.encode(cmd.startSfen || 'startpos');
+      const movesBytes = enc.encode((cmd.moves || []).join(' '));
+      const sfenPtr = sfenBytes.length > 0 ? wasmExports.kiju_alloc(sfenBytes.length) : 0;
+      const movesPtr = movesBytes.length > 0 ? wasmExports.kiju_alloc(movesBytes.length) : 0;
+      try {
+        if (sfenPtr) {
+          new Uint8Array(wasmExports.memory.buffer, sfenPtr, sfenBytes.length).set(sfenBytes);
+        }
+        if (movesPtr) {
+          new Uint8Array(wasmExports.memory.buffer, movesPtr, movesBytes.length).set(movesBytes);
+        }
+        const positionsLearned = wasmExports.kiju_train_on_game(
+          engineHandle,
+          sfenPtr,
+          sfenBytes.length,
+          movesPtr,
+          movesBytes.length,
+          typeof cmd.outcomeBlack === 'number' ? cmd.outcomeBlack : 0.5,
+          typeof cmd.lr === 'number' ? cmd.lr : 0.008,
+        );
+        const outLen = wasmExports.kiju_export_nnue(engineHandle);
+        let nnueBuffer = null;
+        if (outLen > 0) {
+          const outPtr = wasmExports.kiju_output_ptr(engineHandle);
+          const copy = new Uint8Array(outLen);
+          copy.set(new Uint8Array(wasmExports.memory.buffer, outPtr, outLen));
+          nnueBuffer = copy.buffer;
+        }
+        self.postMessage(
+          {
+            type: 'TRAIN_ON_GAME_RESULT',
+            requestId: cmd.requestId,
+            positionsLearned,
+            nnueBuffer,
+          },
+          nnueBuffer ? [nnueBuffer] : [],
+        );
+      } finally {
+        if (sfenPtr) wasmExports.kiju_dealloc(sfenPtr, sfenBytes.length);
+        if (movesPtr) wasmExports.kiju_dealloc(movesPtr, movesBytes.length);
+      }
+      break;
+    }
+
     case 'QUIT':
       if (stepTimerId !== null) {
         clearTimeout(stepTimerId);

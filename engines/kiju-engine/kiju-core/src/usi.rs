@@ -115,6 +115,22 @@ impl UsiEngine {
         Ok(())
     }
 
+    pub fn train_on_game(
+        &mut self,
+        start_sfen: &str,
+        moves_str: &str,
+        outcome_black: f32,
+        lr: f32,
+    ) -> usize {
+        let moves: Vec<&str> = moves_str.split_whitespace().collect();
+        let net = Arc::make_mut(&mut self.nnue);
+        net.train_on_game(start_sfen, &moves, outcome_black, lr)
+    }
+
+    pub fn export_nnue_bytes(&self) -> Vec<u8> {
+        self.nnue.to_bytes()
+    }
+
     pub fn register_external_profile(&mut self, json_str: &str) -> Result<String, String> {
         let schema = ProfileSchema::from_json_str(json_str)?;
         let name = if schema.name.trim().is_empty() {

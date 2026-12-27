@@ -3333,6 +3333,18 @@
     "bookmark_name_placeholder": "局面名（例: 角換わり腰掛け銀の分岐）",
     "bookmark_memo_placeholder": "メモ（任意）"
   },
+  "kiju_training": {
+    "title": "電脳棋樹・零式 育成・学習",
+    "auto_learn_label": "対局後に自動学習する",
+    "generation": "世代",
+    "games_learned": "学習済み対局",
+    "positions_learned": "学習済み局面",
+    "export_btn": "育成モデル出力 (.kiju-nnue)",
+    "import_btn": "読込",
+    "reset_btn": "初期化",
+    "reset_confirm": "育成済みモデルを初期状態に戻しますか？",
+    "learned_toast": "電脳棋樹・零式が対局から {{count}} 局面を学習しました（第{{gen}}世代）"
+  },
   "guide": {
     "title": "棋樹 使い方ガイド",
     "subtitle": "画面や目的に合わせて詳しい使い方を確認できます",
