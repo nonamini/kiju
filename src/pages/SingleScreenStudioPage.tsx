@@ -129,6 +129,7 @@ import {
   saveKijuTrainingMeta,
   saveTrainedNnueBytes,
 } from '../engine/kijuTrainingStore';
+import { pushKijuTrainingToCloud } from '../services/firestoreKijuTrainingSync';
 import { resolveProfileScaledThinkTimeMs } from '../utils/aiSparringPersonality';
 import {
   buildDennoKijuStudyResetOptions,
@@ -1226,7 +1227,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           : (outcomeBlack === 1.0) === kijuIsSente
             ? 'win'
             : 'loss';
-      saveKijuTrainingMeta({
+      const nextMeta = {
         ...latest,
         gamesLearned: latest.gamesLearned + 1,
         positionsLearned: latest.positionsLearned + res.positionsLearned,
@@ -1241,7 +1242,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             trainedAt: nowIso,
           },
         ],
-      });
+      };
+      saveKijuTrainingMeta(nextMeta);
+      const uid = auth?.currentUser?.uid;
+      if (uid) {
+        void pushKijuTrainingToCloud(uid, nextMeta, res.nnueBuffer);
+      }
     });
   }, [matchResult, matchSentePlayer, matchGotePlayer, matchPlayerSide, player, engine]);
 
