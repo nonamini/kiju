@@ -3,6 +3,7 @@
 //! and capture-promotion move ordering.
 
 use crate::board::{piece_material_cp, Board};
+use crate::conformal::ConformalTable;
 use crate::eval::{evaluate_breakdown, evaluate_with_params};
 use crate::nnue::{EvalMode, KijuNnue, NnueAccumulator};
 use crate::profile::{CompiledProfileParams, PlayMode};
@@ -114,6 +115,10 @@ pub struct Searcher {
     active_root_indices: Vec<usize>,
     root_cursor: usize,
     uncertainty_cp: i32,
+    ci_lo: i32,
+    ci_hi: i32,
+    difficulty: i32,
+    conformal: ConformalTable,
     pv_changed: bool,
     best_move_flips: u32,
     tt_probes: u64,
@@ -205,6 +210,10 @@ impl Searcher {
             active_root_indices: Vec::new(),
             root_cursor: 0,
             uncertainty_cp: 0,
+            ci_lo: -80,
+            ci_hi: 80,
+            difficulty: 20,
+            conformal: ConformalTable::default(),
             pv_changed: false,
             best_move_flips: 0,
             tt_probes: 0,
@@ -549,7 +558,17 @@ impl Searcher {
             0
         };
         let pv_spread = (true_best_score - second_score).abs().min(400);
-        self.uncertainty_cp = depth_swing.max(pv_spread / 2);
+        let bd = evaluate_breakdown(board, &self.params, self.handicap_baseline_black_cp);
+        let iv = self.conformal.interval(
+            true_best_score,
+            board.ply(),
+            bd.attack.abs() + bd.king_safety.abs(),
+            pv_spread,
+        );
+        self.uncertainty_cp = depth_swing.max(pv_spread / 2).max(iv.half_width);
+        self.ci_lo = iv.ci_lo;
+        self.ci_hi = iv.ci_hi;
+        self.difficulty = iv.difficulty;
 
         let chosen_idx = self.select_mode_candidate(&ranked, true_best_score);
         let chosen = &self.root_candidates[chosen_idx];
@@ -607,9 +626,9 @@ impl Searcher {
         }
 
         let bd = evaluate_breakdown(board, &self.params, self.handicap_baseline_black_cp);
-        let ease = (100 - (self.uncertainty_cp / 4)).clamp(0, 100);
+        let ease = (100 - self.difficulty).clamp(0, 100);
         self.output_lines.push(format!(
-            "info string breakdown material={} positional={} king_safety={} attack={} mobility={} connectivity={} uncertainty={} ease={}",
+            "info string breakdown material={} positional={} king_safety={} attack={} mobility={} connectivity={} uncertainty={} ease={} ci_lo={} ci_hi={} difficulty={}",
             bd.material,
             bd.positional,
             bd.king_safety,
@@ -617,7 +636,10 @@ impl Searcher {
             bd.mobility,
             bd.connectivity,
             self.uncertainty_cp,
-            ease
+            ease,
+            self.ci_lo,
+            self.ci_hi,
+            self.difficulty
         ));
 
         self.current_depth = self.current_depth.saturating_add(1);
@@ -920,11 +942,22 @@ impl Searcher {
                 if self.pv_changed {
                     self.best_move_flips += 1;
                 }
-                self.uncertainty_cp = if self.completed_depth > 0 {
+                let depth_swing = if self.completed_depth > 0 {
                     (score - self.prev_depth_score).abs()
                 } else {
                     0
                 };
+                let bd = evaluate_breakdown(board, &self.params, self.handicap_baseline_black_cp);
+                let iv = self.conformal.interval(
+                    score,
+                    board.ply(),
+                    bd.attack.abs() + bd.king_safety.abs(),
+                    depth_swing,
+                );
+                self.uncertainty_cp = depth_swing.max(iv.half_width);
+                self.ci_lo = iv.ci_lo;
+                self.ci_hi = iv.ci_hi;
+                self.difficulty = iv.difficulty;
                 self.prev_depth_score = score;
 
                 self.completed_depth = self.current_depth;
@@ -968,9 +1001,9 @@ impl Searcher {
             pv_str
         ));
         let bd = evaluate_breakdown(board, &self.params, self.handicap_baseline_black_cp);
-        let ease = (100 - (self.uncertainty_cp / 4)).clamp(0, 100);
+        let ease = (100 - self.difficulty).clamp(0, 100);
         self.output_lines.push(format!(
-            "info string breakdown material={} positional={} king_safety={} attack={} mobility={} connectivity={} uncertainty={} ease={}",
+            "info string breakdown material={} positional={} king_safety={} attack={} mobility={} connectivity={} uncertainty={} ease={} ci_lo={} ci_hi={} difficulty={}",
             bd.material,
             bd.positional,
             bd.king_safety,
@@ -978,7 +1011,10 @@ impl Searcher {
             bd.mobility,
             bd.connectivity,
             self.uncertainty_cp,
-            ease
+            ease,
+            self.ci_lo,
+            self.ci_hi,
+            self.difficulty
         ));
     }
 
@@ -1070,9 +1106,10 @@ impl Searcher {
                 }
                 let depth = self.stack[top_idx].depth;
 
-                // Reverse Futility Pruning (RFP)
+                // Reverse Futility Pruning (RFP) - suppressed in high-uncertainty nodes
                 let sp = self.params.search_params;
-                if !pv_node && !in_check && depth <= sp.rfp_max_depth {
+                let high_uncertainty = self.uncertainty_cp >= 180 && depth <= 3;
+                if !pv_node && !in_check && !high_uncertainty && depth <= sp.rfp_max_depth {
                     let static_eval = self.eval_leaf(board);
                     let rfp_margin = sp.rfp_margin_per_depth * (depth as i32);
                     if static_eval - rfp_margin >= beta {
@@ -1081,8 +1118,8 @@ impl Searcher {
                     }
                 }
 
-                // Null move pruning
-                if allow_null && !pv_node && !in_check && depth >= sp.null_move_min_depth {
+                // Null move pruning - suppressed in high-uncertainty nodes
+                if allow_null && !pv_node && !in_check && !high_uncertainty && depth >= sp.null_move_min_depth {
                     let static_eval = self.eval_leaf(board);
                     if static_eval >= beta {
                         board.make_null_move();

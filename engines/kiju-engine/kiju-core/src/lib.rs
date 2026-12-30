@@ -3,6 +3,7 @@
 pub mod bitboard;
 pub mod board;
 pub mod book;
+pub mod conformal;
 pub mod eval;
 pub mod nnue;
 pub mod profile;
