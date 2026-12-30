@@ -8,6 +8,7 @@ pub mod nnue;
 pub mod profile;
 pub mod search;
 pub mod sprt;
+pub mod testset;
 pub mod time;
 pub mod tt;
 pub mod types;

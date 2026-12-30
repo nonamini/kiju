@@ -54,6 +54,26 @@ struct RootCandidate {
     tactical_sharpness: i32,
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct SearchTelemetry {
+    pub sfen: String,
+    pub completed_depth: u8,
+    pub best_move: String,
+    pub score_cp: i32,
+    pub uncertainty_cp: i32,
+    pub best_move_flips: u32,
+    pub nodes: u64,
+    pub tt_hit_rate: f32,
+    pub lmr_research_rate: f32,
+    pub depth_trace: Vec<(u8, i32, String, usize)>,
+}
+
+impl SearchTelemetry {
+    pub fn to_json_line(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+}
+
 pub struct Searcher {
     stack: Vec<SearchFrame>,
     current_depth: u8,
@@ -83,6 +103,12 @@ pub struct Searcher {
     root_cursor: usize,
     uncertainty_cp: i32,
     pv_changed: bool,
+    best_move_flips: u32,
+    tt_probes: u64,
+    tt_hits: u64,
+    lmr_searches: u64,
+    lmr_researches: u64,
+    depth_trace: Vec<(u8, i32, String, usize)>,
     mate_confirmed_waiting_delay: bool,
     finished: bool,
     stop_requested: bool,
@@ -142,6 +168,12 @@ impl Searcher {
             root_cursor: 0,
             uncertainty_cp: 0,
             pv_changed: false,
+            best_move_flips: 0,
+            tt_probes: 0,
+            tt_hits: 0,
+            lmr_searches: 0,
+            lmr_researches: 0,
+            depth_trace: Vec::new(),
             mate_confirmed_waiting_delay: false,
             finished: false,
             stop_requested: false,
@@ -169,6 +201,35 @@ impl Searcher {
 
     pub fn completed_depth_result(&self) -> u8 {
         self.completed_depth
+    }
+
+    pub fn nodes_searched(&self) -> u64 {
+        self.nodes
+    }
+
+    pub fn telemetry_snapshot(&self, sfen: &str) -> SearchTelemetry {
+        let tt_hit_rate = if self.tt_probes > 0 {
+            self.tt_hits as f32 / self.tt_probes as f32
+        } else {
+            0.0
+        };
+        let lmr_research_rate = if self.lmr_searches > 0 {
+            self.lmr_researches as f32 / self.lmr_searches as f32
+        } else {
+            0.0
+        };
+        SearchTelemetry {
+            sfen: sfen.to_string(),
+            completed_depth: self.completed_depth,
+            best_move: self.best_move.to_usi(),
+            score_cp: self.best_score,
+            uncertainty_cp: self.uncertainty_cp,
+            best_move_flips: self.best_move_flips,
+            nodes: self.nodes,
+            tt_hit_rate,
+            lmr_research_rate,
+            depth_trace: self.depth_trace.clone(),
+        }
     }
 
     #[inline]
@@ -442,6 +503,9 @@ impl Searcher {
         let chosen = &self.root_candidates[chosen_idx];
 
         self.pv_changed = self.completed_depth > 0 && self.prev_best_move != chosen.mv;
+        if self.pv_changed {
+            self.best_move_flips += 1;
+        }
         self.prev_best_move = chosen.mv;
         self.prev_depth_score = true_best_score;
 
@@ -449,6 +513,12 @@ impl Searcher {
         self.best_move = chosen.mv;
         self.best_score = chosen.score;
         self.best_pv = chosen.pv.clone();
+        self.depth_trace.push((
+            self.completed_depth,
+            self.best_score,
+            self.best_move.to_usi(),
+            self.best_pv.len(),
+        ));
 
         // Emit MultiPV info lines
         let emit_count = self.multi_pv.min(ranked.len());
@@ -695,6 +765,7 @@ impl Searcher {
                 FramePhase::AfterChild => {
                     let child_score = -score;
                     if parent.child_is_reduced && child_score > parent.alpha {
+                        self.lmr_researches += 1;
                         parent.child_is_reduced = false;
                         parent.child_is_pv = true;
                         if board.make_move(parent.child_move) {
@@ -751,6 +822,9 @@ impl Searcher {
                 self.pv_changed = self.completed_depth > 0
                     && !child_pv.is_empty()
                     && self.prev_best_move != child_pv[0];
+                if self.pv_changed {
+                    self.best_move_flips += 1;
+                }
                 self.uncertainty_cp = if self.completed_depth > 0 {
                     (score - self.prev_depth_score).abs()
                 } else {
@@ -765,6 +839,12 @@ impl Searcher {
                     self.prev_best_move = child_pv[0];
                     self.best_pv = child_pv;
                 }
+                self.depth_trace.push((
+                    self.completed_depth,
+                    self.best_score,
+                    self.best_move.to_usi(),
+                    self.best_pv.len(),
+                ));
                 self.emit_info(board, now_ms);
                 self.current_depth = self.current_depth.saturating_add(1);
             }
@@ -861,7 +941,9 @@ impl Searcher {
 
                 let key = board.zobrist();
                 let mut tt_move = KijuMove::NONE;
+                self.tt_probes += 1;
                 if let Some((tm, tscore, tdepth, tbound)) = tt.probe(key, ply) {
+                    self.tt_hits += 1;
                     tt_move = tm;
                     if !pv_node && tdepth >= depth {
                         let cutoff = match tbound {
@@ -1012,6 +1094,10 @@ impl Searcher {
                     if pv_node {
                         reduction = (reduction - 1).max(0);
                     }
+                }
+
+                if reduction > 0 {
+                    self.lmr_searches += 1;
                 }
 
                 let next_depth = (depth - 1 + ext - reduction).max(0);
