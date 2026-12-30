@@ -576,6 +576,56 @@ self.onmessage = function (event) {
       break;
     }
 
+    case 'TRAIN_ON_KIFU_BATCH': {
+      if (!wasmExports || !engineHandle || !wasmExports.kiju_train_on_kifu_batch || !wasmExports.kiju_export_nnue) {
+        self.postMessage({
+          type: 'TRAIN_ON_KIFU_BATCH_RESULT',
+          requestId: cmd.requestId,
+          positionsLearned: 0,
+          nnueBuffer: null,
+        });
+        break;
+      }
+      const enc = new TextEncoder();
+      const tsvBytes = enc.encode(cmd.batchTsv || '');
+      const tsvPtr = tsvBytes.length > 0 ? wasmExports.kiju_alloc(tsvBytes.length) : 0;
+      try {
+        if (tsvPtr) {
+          new Uint8Array(wasmExports.memory.buffer, tsvPtr, tsvBytes.length).set(tsvBytes);
+        }
+        const positionsLearned = tsvPtr
+          ? wasmExports.kiju_train_on_kifu_batch(
+              engineHandle,
+              tsvPtr,
+              tsvBytes.length,
+              typeof cmd.baseLr === 'number' ? cmd.baseLr : 0.008,
+              typeof cmd.endgameBoost === 'number' ? cmd.endgameBoost : 2.0,
+              cmd.resetToDefault ? 1 : 0,
+            )
+          : 0;
+        const outLen = wasmExports.kiju_export_nnue(engineHandle);
+        let nnueBuffer = null;
+        if (outLen > 0) {
+          const outPtr = wasmExports.kiju_output_ptr(engineHandle);
+          const copy = new Uint8Array(outLen);
+          copy.set(new Uint8Array(wasmExports.memory.buffer, outPtr, outLen));
+          nnueBuffer = copy.buffer;
+        }
+        self.postMessage(
+          {
+            type: 'TRAIN_ON_KIFU_BATCH_RESULT',
+            requestId: cmd.requestId,
+            positionsLearned,
+            nnueBuffer,
+          },
+          nnueBuffer ? [nnueBuffer] : [],
+        );
+      } finally {
+        if (tsvPtr) wasmExports.kiju_dealloc(tsvPtr, tsvBytes.length);
+      }
+      break;
+    }
+
     case 'QUIT':
       if (stepTimerId !== null) {
         clearTimeout(stepTimerId);

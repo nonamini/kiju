@@ -69,6 +69,14 @@ export type EngineCommand =
       lr?: number;
     }
   | {
+      type: 'TRAIN_ON_KIFU_BATCH';
+      requestId: string;
+      batchTsv: string;
+      baseLr?: number;
+      endgameBoost?: number;
+      resetToDefault?: boolean;
+    }
+  | {
       type: 'SWITCH_ENGINE';
       engineId: EngineId;
       engineName?: string;
@@ -89,6 +97,12 @@ export type EngineMessage =
   | { type: 'RAW_OUTPUT'; line: string }
   | {
       type: 'TRAIN_ON_GAME_RESULT';
+      requestId: string;
+      positionsLearned: number;
+      nnueBuffer: ArrayBuffer | null;
+    }
+  | {
+      type: 'TRAIN_ON_KIFU_BATCH_RESULT';
       requestId: string;
       positionsLearned: number;
       nnueBuffer: ArrayBuffer | null;

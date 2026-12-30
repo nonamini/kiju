@@ -727,6 +727,185 @@ impl KijuNnue {
             },
         }
     }
+
+    /// Batch-trains on a TSV of games (`<start_sfen>\t<outcome_black>\t<move1[@eval_cp] ...>`).
+    /// Applies endgame weighting (`endgame_boost` in the last 28 plies) and optional eval targets.
+    pub fn train_on_kifu_batch(
+        &mut self,
+        batch_tsv: &str,
+        base_lr: f32,
+        endgame_boost: f32,
+        reset_to_default: bool,
+    ) -> SelfPlayStats {
+        if reset_to_default {
+            *self = Self::builtin_default();
+        }
+
+        let mut f_b1 = [0.0f32; NNUE_HIDDEN_DIM];
+        for i in 0..NNUE_HIDDEN_DIM {
+            f_b1[i] = self.b1[i] as f32;
+        }
+        let mut f_w1: Vec<f32> = self.w1.iter().map(|&v| v as f32).collect();
+        let mut f_b2 = self.b2 as f32;
+        let mut f_w2 = [0.0f32; NNUE_HIDDEN_DIM * 2];
+        for i in 0..(NNUE_HIDDEN_DIM * 2) {
+            f_w2[i] = self.w2[i] as f32;
+        }
+
+        let base_lr = base_lr.clamp(0.0005, 0.05);
+        let boost = endgame_boost.max(1.0);
+        let mut games_learned = 0usize;
+        let mut total_positions = 0usize;
+        let mut total_sq_err = 0.0f32;
+
+        for raw_line in batch_tsv.lines() {
+            let line = raw_line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let mut cols = line.splitn(3, '\t');
+            let start_sfen = cols.next().unwrap_or("").trim();
+            let outcome_str = cols.next().unwrap_or("0.5").trim();
+            let moves_col = cols.next().unwrap_or("").trim();
+            if moves_col.is_empty() {
+                continue;
+            }
+
+            let mut board = if start_sfen.is_empty() || start_sfen == "startpos" {
+                Board::startpos()
+            } else {
+                match Board::from_sfen(start_sfen) {
+                    Ok(b) => b,
+                    Err(_) => continue,
+                }
+            };
+            let outcome_black = outcome_str.parse::<f32>().unwrap_or(0.5).clamp(0.0, 1.0);
+            let tokens: Vec<&str> = moves_col.split_whitespace().collect();
+            let total_plies = tokens.len();
+            let mut game_pos = 0usize;
+
+            for (ply, tok) in tokens.iter().enumerate() {
+                let mut parts = tok.splitn(2, '@');
+                let mv_str = parts.next().unwrap_or("").trim();
+                let opt_eval_black_cp = parts
+                    .next()
+                    .and_then(|s| s.trim().parse::<i32>().ok());
+
+                let Some(mv) = board.parse_usi_move(mv_str) else {
+                    break;
+                };
+                if !board.make_move(mv) {
+                    break;
+                }
+
+                let (own_f, opp_f) = extract_feature_lists(&board);
+                let stm = board.side_to_move();
+
+                let opening_factor = if ply < 4 { 0.5f32 } else { 1.0f32 };
+                let remaining = total_plies.saturating_sub(ply + 1);
+                let endgame_factor = if remaining <= 28 {
+                    1.0 + (boost - 1.0) * ((28 - remaining) as f32 / 28.0)
+                } else {
+                    1.0
+                };
+                let lr = base_lr * opening_factor * endgame_factor;
+
+                let target_outcome = if stm == KijuColor::Black {
+                    outcome_black
+                } else {
+                    1.0 - outcome_black
+                };
+                let target = if let Some(black_cp) = opt_eval_black_cp {
+                    let stm_cp = if stm == KijuColor::Black {
+                        black_cp
+                    } else {
+                        -black_cp
+                    };
+                    0.70 * sigmoid(stm_cp as f32 / 600.0) + 0.30 * target_outcome
+                } else {
+                    target_outcome
+                };
+
+                let mut acc_own = f_b1;
+                let mut acc_opp = f_b1;
+                for &f in &own_f {
+                    let base = f * NNUE_HIDDEN_DIM;
+                    for i in 0..NNUE_HIDDEN_DIM {
+                        acc_own[i] += f_w1[base + i];
+                    }
+                }
+                for &f in &opp_f {
+                    let base = f * NNUE_HIDDEN_DIM;
+                    for i in 0..NNUE_HIDDEN_DIM {
+                        acc_opp[i] += f_w1[base + i];
+                    }
+                }
+
+                let mut sum = f_b2;
+                for i in 0..NNUE_HIDDEN_DIM {
+                    sum += acc_own[i].clamp(0.0, 127.0) * f_w2[i];
+                    sum += acc_opp[i].clamp(0.0, 127.0) * f_w2[NNUE_HIDDEN_DIM + i];
+                }
+                let pred_cp = (sum * 16.0) / ((QA * QB) as f32);
+                let pred = sigmoid(pred_cp / 600.0);
+                let err = pred - target;
+                total_sq_err += err * err;
+                total_positions += 1;
+                game_pos += 1;
+
+                let d_sum = err * pred * (1.0 - pred) * 0.25;
+                f_b2 -= lr * d_sum;
+                for i in 0..NNUE_HIDDEN_DIM {
+                    let a_own = acc_own[i].clamp(0.0, 127.0);
+                    let a_opp = acc_opp[i].clamp(0.0, 127.0);
+                    let g_own = if acc_own[i] > 0.0 && acc_own[i] < 127.0 {
+                        d_sum * f_w2[i]
+                    } else {
+                        0.0
+                    };
+                    let g_opp = if acc_opp[i] > 0.0 && acc_opp[i] < 127.0 {
+                        d_sum * f_w2[NNUE_HIDDEN_DIM + i]
+                    } else {
+                        0.0
+                    };
+                    f_w2[i] -= lr * d_sum * a_own;
+                    f_w2[NNUE_HIDDEN_DIM + i] -= lr * d_sum * a_opp;
+                    f_b1[i] -= lr * (g_own + g_opp);
+                    for &f in &own_f {
+                        f_w1[f * NNUE_HIDDEN_DIM + i] -= lr * g_own;
+                    }
+                    for &f in &opp_f {
+                        f_w1[f * NNUE_HIDDEN_DIM + i] -= lr * g_opp;
+                    }
+                }
+            }
+
+            if game_pos > 0 {
+                games_learned += 1;
+            }
+        }
+
+        for i in 0..NNUE_HIDDEN_DIM {
+            self.b1[i] = f_b1[i].round().clamp(-32000.0, 32000.0) as i16;
+        }
+        for (dst, &src) in self.w1.iter_mut().zip(f_w1.iter()) {
+            *dst = src.round().clamp(-32000.0, 32000.0) as i16;
+        }
+        self.b2 = f_b2.round() as i32;
+        for i in 0..(NNUE_HIDDEN_DIM * 2) {
+            self.w2[i] = f_w2[i].round().clamp(-32000.0, 32000.0) as i16;
+        }
+
+        SelfPlayStats {
+            games: games_learned,
+            positions: total_positions,
+            final_mse: if total_positions > 0 {
+                total_sq_err / (total_positions as f32)
+            } else {
+                0.0
+            },
+        }
+    }
 }
 
 #[inline]
@@ -1018,5 +1197,20 @@ mod tests {
         let summary = evaluate_match(&a, &b, 2, 1, 20, 42);
         assert_eq!(summary.wins + summary.losses + summary.draws, 2);
         assert!((0.0..=1.0).contains(&summary.win_rate));
+    }
+
+    #[test]
+    fn train_on_kifu_batch_learns_with_eval_and_endgame_boost() {
+        let mut nnue = KijuNnue::builtin_default();
+        let tsv = "\
+startpos\t1.0\t7g7f@20 3c3d@10 2g2f@40 8c8d@30 2f2e@60 8d8e@50
+startpos\t0.0\t7g7f@-10 3c3d@-30 2g2f@-50 8c8d@-80 2f2e@-120 8d8e@-150";
+        let stats = nnue.train_on_kifu_batch(tsv, 0.01, 2.5, true);
+        assert_eq!(stats.games, 2);
+        assert_eq!(stats.positions, 12);
+        let bytes = nnue.to_bytes();
+        let reloaded = KijuNnue::from_bytes(&bytes).expect("valid .kiju-nnue after batch training");
+        let b = Board::startpos();
+        assert_eq!(nnue.evaluate(&b), reloaded.evaluate(&b));
     }
 }
