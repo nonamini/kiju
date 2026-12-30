@@ -60,6 +60,7 @@ export type EngineCommand =
   | { type: 'LOAD_PROFILE_JSON'; profileJson: string }
   | { type: 'LOAD_BOOK_DATA'; bookData: string }
   | { type: 'LOAD_NNUE_WEIGHTS'; nnueBuffer: ArrayBuffer }
+  | { type: 'RESET_NNUE_DEFAULT' }
   | {
       type: 'TRAIN_ON_GAME';
       requestId: string;

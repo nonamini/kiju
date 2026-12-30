@@ -44,6 +44,7 @@ export interface DennoKijuSideConfig {
   evalMode: DennoKijuEvalMode;
   bookSource: DennoKijuBookSource;
   adaptiveDifficulty: boolean;
+  trainedModelId?: string;
   customProfileName?: string;
   customProfileJson?: string;
 }
@@ -135,6 +136,10 @@ function sanitizeDennoKijuSideConfig(raw: unknown): DennoKijuSideConfig {
     typeof obj.adaptiveDifficulty === 'boolean'
       ? obj.adaptiveDifficulty
       : DEFAULT_DENNO_KIJU_SIDE_CONFIG.adaptiveDifficulty;
+  const trainedModelId =
+    typeof obj.trainedModelId === 'string' && obj.trainedModelId.trim()
+      ? obj.trainedModelId.trim()
+      : undefined;
   const customProfileName =
     typeof obj.customProfileName === 'string' && obj.customProfileName.trim()
       ? obj.customProfileName.trim()
@@ -153,6 +158,7 @@ function sanitizeDennoKijuSideConfig(raw: unknown): DennoKijuSideConfig {
     evalMode,
     bookSource,
     adaptiveDifficulty,
+    trainedModelId,
     customProfileName,
     customProfileJson,
   };

@@ -115,6 +115,10 @@ impl UsiEngine {
         Ok(())
     }
 
+    pub fn reset_nnue_default(&mut self) {
+        self.nnue = Arc::new(KijuNnue::builtin_default());
+    }
+
     pub fn train_on_game(
         &mut self,
         start_sfen: &str,
