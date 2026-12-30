@@ -136,6 +136,46 @@ impl Default for PieceValuesConfig {
     }
 }
 
+#[derive(Copy, Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SearchParamsConfig {
+    pub rfp_margin_per_depth: i32,
+    pub rfp_max_depth: i8,
+    pub futility_margin_per_depth: i32,
+    pub futility_max_depth: i8,
+    pub null_move_min_depth: i8,
+    pub null_move_base_r: i8,
+    pub null_move_deep_threshold: i8,
+    pub lmr_min_depth: i8,
+    pub lmr_min_move_idx: usize,
+    pub lmr_deep_depth: i8,
+    pub lmr_deep_move_idx: usize,
+    pub qsearch_see_margin: i32,
+    pub aspiration_init_delta: i32,
+    pub soft_time_extend_pct: u64,
+}
+
+impl Default for SearchParamsConfig {
+    fn default() -> Self {
+        Self {
+            rfp_margin_per_depth: 120,
+            rfp_max_depth: 3,
+            futility_margin_per_depth: 150,
+            futility_max_depth: 2,
+            null_move_min_depth: 3,
+            null_move_base_r: 2,
+            null_move_deep_threshold: 6,
+            lmr_min_depth: 3,
+            lmr_min_move_idx: 3,
+            lmr_deep_depth: 6,
+            lmr_deep_move_idx: 8,
+            qsearch_see_margin: -30,
+            aspiration_init_delta: 35,
+            soft_time_extend_pct: 175,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProfileSchema {
@@ -173,6 +213,7 @@ pub struct ProfileSchema {
     pub mate_think_delay: bool,
     pub human_time_pacing: String,
     pub book_db: String,
+    pub search_params: SearchParamsConfig,
 }
 
 impl Default for ProfileSchema {
@@ -208,6 +249,7 @@ impl Default for ProfileSchema {
             mate_think_delay: false,
             human_time_pacing: "Off".to_string(),
             book_db: String::new(),
+            search_params: SearchParamsConfig::default(),
         }
     }
 }
@@ -277,6 +319,52 @@ impl ProfileSchema {
     pub fn from_json_str(json_str: &str) -> Result<Self, String> {
         serde_json::from_str::<ProfileSchema>(json_str)
             .map_err(|e| format!("Invalid profile JSON: {}", e))
+    }
+
+    /// Validates profile fields and search parameter ranges.
+    pub fn validate(&self) -> Result<(), Vec<String>> {
+        let mut errs = Vec::new();
+        if PlayMode::from_str_name(&self.play_mode).is_none() {
+            errs.push(format!("Invalid play_mode: '{}'", self.play_mode));
+        }
+        if HumanTimePacing::from_str_name(&self.human_time_pacing).is_none() {
+            errs.push(format!(
+                "Invalid human_time_pacing: '{}'",
+                self.human_time_pacing
+            ));
+        }
+        if !(50..=150).contains(&self.material_weight) {
+            errs.push(format!(
+                "material_weight {} out of range 50..=150",
+                self.material_weight
+            ));
+        }
+        if self.skill_level > 20 {
+            errs.push(format!("skill_level {} out of range 0..=20", self.skill_level));
+        }
+        for (k, v) in &self.pst_overrides {
+            if v.len() != 81 {
+                errs.push(format!(
+                    "pst_overrides['{}'] length {} != 81",
+                    k,
+                    v.len()
+                ));
+            }
+        }
+        if self.search_params.rfp_margin_per_depth < 0 {
+            errs.push("search_params.rfp_margin_per_depth must be >= 0".to_string());
+        }
+        if self.search_params.futility_margin_per_depth < 0 {
+            errs.push("search_params.futility_margin_per_depth must be >= 0".to_string());
+        }
+        if self.search_params.null_move_base_r < 1 {
+            errs.push("search_params.null_move_base_r must be >= 1".to_string());
+        }
+        if errs.is_empty() {
+            Ok(())
+        } else {
+            Err(errs)
+        }
     }
 
     /// Compiles declarative profile settings into flat arrays for zero-overhead search.
@@ -452,6 +540,25 @@ impl ProfileSchema {
             mate_think_delay: self.mate_think_delay,
             human_time_pacing: HumanTimePacing::from_str_name(&self.human_time_pacing)
                 .unwrap_or(HumanTimePacing::Off),
+            search_params: SearchParamsConfig {
+                rfp_margin_per_depth: self.search_params.rfp_margin_per_depth.clamp(20, 400),
+                rfp_max_depth: self.search_params.rfp_max_depth.clamp(0, 8),
+                futility_margin_per_depth: self
+                    .search_params
+                    .futility_margin_per_depth
+                    .clamp(20, 400),
+                futility_max_depth: self.search_params.futility_max_depth.clamp(0, 6),
+                null_move_min_depth: self.search_params.null_move_min_depth.clamp(1, 8),
+                null_move_base_r: self.search_params.null_move_base_r.clamp(1, 4),
+                null_move_deep_threshold: self.search_params.null_move_deep_threshold.clamp(2, 12),
+                lmr_min_depth: self.search_params.lmr_min_depth.clamp(1, 8),
+                lmr_min_move_idx: self.search_params.lmr_min_move_idx.clamp(1, 20),
+                lmr_deep_depth: self.search_params.lmr_deep_depth.clamp(2, 12),
+                lmr_deep_move_idx: self.search_params.lmr_deep_move_idx.clamp(2, 32),
+                qsearch_see_margin: self.search_params.qsearch_see_margin.clamp(-300, 100),
+                aspiration_init_delta: self.search_params.aspiration_init_delta.clamp(10, 200),
+                soft_time_extend_pct: self.search_params.soft_time_extend_pct.clamp(100, 300),
+            },
         }
     }
 }
@@ -499,10 +606,35 @@ pub struct CompiledProfileParams {
     pub avoid_immediate_mate: bool,
     pub mate_think_delay: bool,
     pub human_time_pacing: HumanTimePacing,
+    pub search_params: SearchParamsConfig,
 }
 
 impl Default for CompiledProfileParams {
     fn default() -> Self {
         ProfileSchema::default().compile()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_profile_json_loads_with_default_search_params() {
+        let legacy = r#"{"id":"legacy","name":"Legacy","material_weight":110}"#;
+        let schema = ProfileSchema::from_json_str(legacy).expect("legacy json must parse");
+        assert_eq!(schema.material_weight, 110);
+        assert_eq!(schema.search_params.rfp_margin_per_depth, 120);
+        assert!(schema.validate().is_ok());
+    }
+
+    #[test]
+    fn validate_detects_invalid_profile_fields() {
+        let mut schema = ProfileSchema::default();
+        schema.play_mode = "UnknownMode".to_string();
+        schema.material_weight = 999;
+        schema.skill_level = 99;
+        let err = schema.validate().expect_err("invalid profile must fail");
+        assert!(err.len() >= 3);
     }
 }

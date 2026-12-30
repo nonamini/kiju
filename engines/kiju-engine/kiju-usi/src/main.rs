@@ -2,7 +2,7 @@
 
 use kiju_core::board::Board;
 use kiju_core::nnue::{evaluate_match_parallel, EvalMode, KijuNnue};
-use kiju_core::profile::{CompiledProfileParams, PlayMode};
+use kiju_core::profile::{CompiledProfileParams, PlayMode, ProfileSchema};
 use kiju_core::search::Searcher;
 use kiju_core::sprt::{
     compute_sprt, play_paired_eval_game, SprtConfig, SprtStatus, DIVERSIFIED_OPENING_MOVES,
@@ -501,6 +501,38 @@ fn run_testset_cli(args: &[String]) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(|s| s.as_str()) == Some("--validate-profile") {
+        let Some(path) = args.get(2) else {
+            eprintln!("Usage: DennoKiju-Type0 --validate-profile <path.json>");
+            std::process::exit(1);
+        };
+        let content = match std::fs::read_to_string(path) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("Failed to read {}: {}", path, e);
+                std::process::exit(1);
+            }
+        };
+        let schema = match ProfileSchema::from_json_str(&content) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("{}", e);
+                std::process::exit(1);
+            }
+        };
+        match schema.validate() {
+            Ok(()) => {
+                println!("OK: {} ({})", schema.name, schema.id);
+                return;
+            }
+            Err(errs) => {
+                for err in errs {
+                    eprintln!("Validation error: {}", err);
+                }
+                std::process::exit(1);
+            }
+        }
+    }
     if args.get(1).map(|s| s.as_str()) == Some("--testset") {
         run_testset_cli(&args);
         return;
