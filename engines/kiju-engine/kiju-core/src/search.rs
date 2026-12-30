@@ -316,6 +316,32 @@ impl Searcher {
                 return true;
             }
             self.best_move = root_moves[0];
+            let skip_mate_probe = (self.params.play_mode == PlayMode::Entertain
+                && self.params.miss_mate_in_entertain)
+                || self.params.play_mode == PlayMode::WorstMove;
+            if !skip_mate_probe {
+                if let Some(mate_pv) = crate::mate::find_mate_n_ply(board, 3, 2000) {
+                    if let Some(&first_mv) = mate_pv.first() {
+                        let pv_str = mate_pv
+                            .iter()
+                            .map(|m| m.to_usi())
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        self.best_move = first_mv;
+                        self.best_score = SCORE_MATE - (mate_pv.len() as i32);
+                        self.output_lines.push(format!(
+                            "info depth {} score mate {} pv {}",
+                            mate_pv.len(),
+                            mate_pv.len(),
+                            pv_str
+                        ));
+                        self.output_lines
+                            .push(format!("bestmove {}", first_mv.to_usi()));
+                        self.finished = true;
+                        return true;
+                    }
+                }
+            }
             if self.use_root_candidates() {
                 self.init_root_candidates(board, &root_moves);
             }
