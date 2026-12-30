@@ -58,10 +58,12 @@ fn auto_load_default_nnue(engine: &mut UsiEngine) {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
+            candidates.push(parent.join("kiju.kiju-nnue"));
             candidates.push(parent.join("kiju.nnue"));
             candidates.push(parent.join("default.kiju-nnue"));
         }
     }
+    candidates.push(PathBuf::from("kiju.kiju-nnue"));
     candidates.push(PathBuf::from("kiju.nnue"));
     candidates.push(PathBuf::from("default.kiju-nnue"));
 
@@ -106,7 +108,7 @@ fn main() {
         let mut eval_games: usize = 8;
         let mut depth: u8 = 2;
         let mut threshold: f32 = 0.52;
-        let mut out_path = String::from("kiju.nnue");
+        let mut out_path = String::from("kiju.kiju-nnue");
 
         let mut i = 2;
         while i < args.len() {
