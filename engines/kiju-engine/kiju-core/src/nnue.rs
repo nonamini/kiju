@@ -1000,6 +1000,98 @@ pub struct MatchEvalSummary {
     pub win_rate: f32,
 }
 
+/// Plays a single evaluation game between `cand_arc` and `base_arc`.
+/// Returns 1.0 for candidate win, 0.0 for candidate loss, 0.5 for draw.
+fn play_single_eval_game(
+    cand_arc: Arc<KijuNnue>,
+    base_arc: Arc<KijuNnue>,
+    game_idx: usize,
+    search_depth: u8,
+    max_plies: usize,
+    seed: u64,
+) -> f32 {
+    let cand_is_black = game_idx % 2 == 0;
+    let mut board = Board::startpos();
+    let mut tt_cand = TranspositionTable::new(1);
+    let mut tt_base = TranspositionTable::new(1);
+    let params = CompiledProfileParams::default();
+    let mut result_cand: Option<f32> = None;
+    let mut rng = splitmix(
+        seed ^ 0xA5A5_5A5A_1234_5678
+            ^ (game_idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
+    );
+
+    for ply in 0..max_plies {
+        let mut legal = Vec::with_capacity(64);
+        board.generate_legal_moves(&mut legal);
+        if legal.is_empty() {
+            let black_won = board.side_to_move() == KijuColor::White;
+            result_cand = Some(if black_won == cand_is_black { 1.0 } else { 0.0 });
+            break;
+        }
+
+        let chosen_mv = if ply < 4 {
+            rng = splitmix(rng ^ (game_idx as u64) ^ (ply as u64));
+            legal[(rng as usize) % legal.len()]
+        } else {
+            let is_cand_turn = (board.side_to_move() == KijuColor::Black) == cand_is_black;
+            let limits = GoLimits {
+                depth: Some(search_depth.max(1)),
+                ..GoLimits::default()
+            };
+            let time_mgr = TimeManager::new(
+                &limits,
+                board.side_to_move(),
+                0,
+                0,
+                false,
+                100,
+                search_depth.max(1),
+                0,
+                None,
+                ply,
+                PlayMode::Normal,
+                params.human_time_pacing,
+                false,
+                rng ^ (ply as u64),
+            );
+            let mut searcher = Searcher::new(
+                &mut board,
+                time_mgr,
+                -2000,
+                params.clone(),
+                0,
+                rng ^ (ply as u64),
+                1,
+                if is_cand_turn {
+                    cand_arc.clone()
+                } else {
+                    base_arc.clone()
+                },
+                EvalMode::Nnue,
+            );
+            let tt = if is_cand_turn { &mut tt_cand } else { &mut tt_base };
+            let mut steps = 0usize;
+            let max_steps = 4096usize;
+            while !searcher.step(&mut board, tt, 4096, (steps as u64) * 5) && steps < max_steps {
+                steps += 1;
+            }
+            let mv = searcher.best_move_result();
+            if mv.is_none() {
+                legal[0]
+            } else {
+                mv
+            }
+        };
+
+        if !board.make_move(chosen_mv) {
+            break;
+        }
+    }
+
+    result_cand.unwrap_or(0.5)
+}
+
 /// Evaluates `candidate` against `baseline` over `games` alternating-color games.
 pub fn evaluate_match(
     candidate: &KijuNnue,
@@ -1009,94 +1101,27 @@ pub fn evaluate_match(
     max_plies: usize,
     seed: u64,
 ) -> MatchEvalSummary {
-    let cand_arc = std::sync::Arc::new(candidate.clone());
-    let base_arc = std::sync::Arc::new(baseline.clone());
+    let cand_arc = Arc::new(candidate.clone());
+    let base_arc = Arc::new(baseline.clone());
     let mut wins = 0usize;
     let mut losses = 0usize;
     let mut draws = 0usize;
-    let mut rng = seed ^ 0xA5A5_5A5A_1234_5678;
 
     for g in 0..games {
-        let cand_is_black = g % 2 == 0;
-        let mut board = Board::startpos();
-        let mut tt_cand = TranspositionTable::new(1);
-        let mut tt_base = TranspositionTable::new(1);
-        let params = CompiledProfileParams::default();
-        let mut result_cand: Option<f32> = None;
-
-        for ply in 0..max_plies {
-            let mut legal = Vec::with_capacity(64);
-            board.generate_legal_moves(&mut legal);
-            if legal.is_empty() {
-                let black_won = board.side_to_move() == KijuColor::White;
-                result_cand = Some(if black_won == cand_is_black { 1.0 } else { 0.0 });
-                break;
-            }
-
-            let chosen_mv = if ply < 4 {
-                rng = splitmix(rng ^ (g as u64) ^ (ply as u64));
-                legal[(rng as usize) % legal.len()]
-            } else {
-                let is_cand_turn = (board.side_to_move() == KijuColor::Black) == cand_is_black;
-                let limits = GoLimits {
-                    depth: Some(search_depth.max(1)),
-                    ..GoLimits::default()
-                };
-                let time_mgr = TimeManager::new(
-                    &limits,
-                    board.side_to_move(),
-                    0,
-                    0,
-                    false,
-                    100,
-                    search_depth.max(1),
-                    0,
-                    None,
-                    ply,
-                    PlayMode::Normal,
-                    params.human_time_pacing,
-                    false,
-                    rng ^ (ply as u64),
-                );
-                let mut searcher = Searcher::new(
-                    &mut board,
-                    time_mgr,
-                    -2000,
-                    params.clone(),
-                    0,
-                    rng ^ (ply as u64),
-                    1,
-                    if is_cand_turn {
-                        cand_arc.clone()
-                    } else {
-                        base_arc.clone()
-                    },
-                    EvalMode::Nnue,
-                );
-                let tt = if is_cand_turn { &mut tt_cand } else { &mut tt_base };
-                let mut steps = 0usize;
-                while searcher.step(&mut board, tt, 2048, (ply as u64) * 10 + (steps as u64) * 5)
-                    && steps < 64
-                {
-                    steps += 1;
-                }
-                let mv = searcher.best_move_result();
-                if mv.is_none() {
-                    legal[0]
-                } else {
-                    mv
-                }
-            };
-
-            if !board.make_move(chosen_mv) {
-                break;
-            }
-        }
-
-        match result_cand {
-            Some(r) if r > 0.75 => wins += 1,
-            Some(r) if r < 0.25 => losses += 1,
-            _ => draws += 1,
+        let r = play_single_eval_game(
+            cand_arc.clone(),
+            base_arc.clone(),
+            g,
+            search_depth,
+            max_plies,
+            seed,
+        );
+        if r > 0.75 {
+            wins += 1;
+        } else if r < 0.25 {
+            losses += 1;
+        } else {
+            draws += 1;
         }
     }
 
@@ -1106,6 +1131,83 @@ pub fn evaluate_match(
         wins,
         losses,
         draws,
+        win_rate,
+    }
+}
+
+/// Evaluates `candidate` against `baseline` in parallel across native OS threads.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn evaluate_match_parallel(
+    candidate: &KijuNnue,
+    baseline: &KijuNnue,
+    games: usize,
+    search_depth: u8,
+    max_plies: usize,
+    seed: u64,
+    threads: usize,
+) -> MatchEvalSummary {
+    let worker_count = if threads == 0 {
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+    } else {
+        threads
+    }
+    .clamp(1, games.max(1));
+
+    if worker_count <= 1 || games <= 1 {
+        return evaluate_match(candidate, baseline, games, search_depth, max_plies, seed);
+    }
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let cand_arc = Arc::new(candidate.clone());
+    let base_arc = Arc::new(baseline.clone());
+    let next_game = AtomicUsize::new(0);
+    let wins = AtomicUsize::new(0);
+    let losses = AtomicUsize::new(0);
+    let draws = AtomicUsize::new(0);
+
+    std::thread::scope(|s| {
+        for _ in 0..worker_count {
+            let cand_ref = &cand_arc;
+            let base_ref = &base_arc;
+            let next_ref = &next_game;
+            let w_ref = &wins;
+            let l_ref = &losses;
+            let d_ref = &draws;
+            s.spawn(move || loop {
+                let g = next_ref.fetch_add(1, Ordering::Relaxed);
+                if g >= games {
+                    break;
+                }
+                let r = play_single_eval_game(
+                    cand_ref.clone(),
+                    base_ref.clone(),
+                    g,
+                    search_depth,
+                    max_plies,
+                    seed,
+                );
+                if r > 0.75 {
+                    w_ref.fetch_add(1, Ordering::Relaxed);
+                } else if r < 0.25 {
+                    l_ref.fetch_add(1, Ordering::Relaxed);
+                } else {
+                    d_ref.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+        }
+    });
+
+    let w = wins.load(Ordering::Relaxed);
+    let l = losses.load(Ordering::Relaxed);
+    let d = draws.load(Ordering::Relaxed);
+    let total = games.max(1) as f32;
+    let win_rate = (w as f32 + 0.5 * d as f32) / total;
+    MatchEvalSummary {
+        wins: w,
+        losses: l,
+        draws: d,
         win_rate,
     }
 }
@@ -1197,6 +1299,67 @@ mod tests {
         let summary = evaluate_match(&a, &b, 2, 1, 20, 42);
         assert_eq!(summary.wins + summary.losses + summary.draws, 2);
         assert!((0.0..=1.0).contains(&summary.win_rate));
+    }
+
+    #[test]
+    fn searcher_step_loop_reaches_target_depth_2() {
+        let nnue = Arc::new(KijuNnue::builtin_default());
+        let mut board = Board::startpos();
+        let mut tt = TranspositionTable::new(1);
+        let params = CompiledProfileParams::default();
+        let limits = GoLimits {
+            depth: Some(2),
+            ..GoLimits::default()
+        };
+        let time_mgr = TimeManager::new(
+            &limits,
+            board.side_to_move(),
+            0,
+            0,
+            false,
+            100,
+            2,
+            0,
+            None,
+            0,
+            PlayMode::Normal,
+            params.human_time_pacing,
+            false,
+            42,
+        );
+        let mut searcher = Searcher::new(
+            &mut board,
+            time_mgr,
+            -2000,
+            params,
+            0,
+            42,
+            1,
+            nnue,
+            EvalMode::Nnue,
+        );
+        let mut steps = 0usize;
+        while !searcher.step(&mut board, &mut tt, 2048, (steps as u64) * 5) && steps < 4096 {
+            steps += 1;
+        }
+        assert!(searcher.is_finished());
+        assert!(
+            searcher.completed_depth_result() >= 2,
+            "expected completed_depth >= 2, got {}",
+            searcher.completed_depth_result()
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn evaluate_match_parallel_matches_serial() {
+        let a = KijuNnue::builtin_default();
+        let b = KijuNnue::builtin_default();
+        let serial = evaluate_match(&a, &b, 4, 2, 24, 12345);
+        let parallel = evaluate_match_parallel(&a, &b, 4, 2, 24, 12345, 2);
+        assert_eq!(serial.wins, parallel.wins);
+        assert_eq!(serial.losses, parallel.losses);
+        assert_eq!(serial.draws, parallel.draws);
     }
 
     #[test]

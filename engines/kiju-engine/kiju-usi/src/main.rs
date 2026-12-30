@@ -1,6 +1,6 @@
 //! Native USI binary for DennoKiju-Type0 (ShogiGUI / ShogiDokoro / Local .exe).
 
-use kiju_core::nnue::{evaluate_match, KijuNnue};
+use kiju_core::nnue::{evaluate_match_parallel, KijuNnue};
 use kiju_core::UsiEngine;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -107,6 +107,7 @@ fn main() {
         let mut games: usize = 12;
         let mut eval_games: usize = 8;
         let mut depth: u8 = 2;
+        let mut threads: usize = 0;
         let mut threshold: f32 = 0.52;
         let mut out_path = String::from("kiju.kiju-nnue");
 
@@ -137,6 +138,12 @@ fn main() {
                         i += 1;
                     }
                 }
+                "--threads" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        threads = v;
+                        i += 1;
+                    }
+                }
                 "--threshold" => {
                     if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<f32>().ok()) {
                         threshold = v.clamp(0.0, 1.0);
@@ -164,7 +171,15 @@ fn main() {
             let seed = 20261227u64 ^ ((gen_idx as u64) * 0x9E37_79B9_7F4A_7C15);
             let mut candidate = best.clone();
             let stats = candidate.train_selfplay(games, depth, 0.25, seed);
-            let summary = evaluate_match(&candidate, &best, eval_games, depth, 120, seed ^ 0x5555);
+            let summary = evaluate_match_parallel(
+                &candidate,
+                &best,
+                eval_games,
+                depth,
+                120,
+                seed ^ 0x5555,
+                threads,
+            );
             let promoted = summary.win_rate >= threshold;
             println!(
                 "[selfplay-loop] gen={}/{} train_games={} pos={} mse={:.6} wins={} losses={} draws={} win_rate={:.2} -> {}",
