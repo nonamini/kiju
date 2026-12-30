@@ -59,6 +59,26 @@ function appendLog(line) {
     history.push(entry);
     broadcast('gen', entry);
   }
+
+  const sm = line.match(
+    /\[sprt\]\s+games=(\d+)\s+W=(\d+)\s+L=(\d+)\s+D=(\d+)\s+win_rate=([0-9.]+)\s+elo=([0-9.-]+)\s+\(\+\/-([0-9.]+)\)\s+los=([0-9.]+)\s+llr=([0-9.-]+)\s+bounds=\[([0-9.-]+),([0-9.-]+)\]\s+status=(\S+)/
+  );
+  if (sm) {
+    broadcast('sprt', {
+      games: Number(sm[1]),
+      wins: Number(sm[2]),
+      losses: Number(sm[3]),
+      draws: Number(sm[4]),
+      winRate: Number(sm[5]),
+      elo: Number(sm[6]),
+      eloError: Number(sm[7]),
+      los: Number(sm[8]),
+      llr: Number(sm[9]),
+      lowerBound: Number(sm[10]),
+      upperBound: Number(sm[11]),
+      status: sm[12],
+    });
+  }
 }
 
 function sanitizeModelName(raw) {
@@ -213,6 +233,72 @@ const server = http.createServer(async (req, res) => {
       });
 
       sendJson(res, 200, { ok: true, config: currentConfig });
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/sprt/start') {
+    if (activeChild) {
+      sendJson(res, 409, { error: 'Another process is already running' });
+      return;
+    }
+    if (!fs.existsSync(EXE_PATH)) {
+      sendJson(res, 400, { error: `Native binary not found: ${EXE_PATH}` });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const games = Math.max(4, Math.min(1000, Number(body.games) || 40));
+      const depth = Math.max(1, Math.min(6, Number(body.depth) || 2));
+      const elo0 = Number.isFinite(Number(body.elo0)) ? Number(body.elo0) : 0;
+      const elo1 = Number.isFinite(Number(body.elo1)) ? Number(body.elo1) : 10;
+      const args = [
+        '--match-sprt',
+        '--games',
+        String(games),
+        '--depth',
+        String(depth),
+        '--elo0',
+        String(elo0),
+        '--elo1',
+        String(elo1),
+      ];
+      if (body.candidate) {
+        args.push('--candidate', path.join(MODELS_DIR, sanitizeModelName(body.candidate)));
+      }
+      if (body.baseline) {
+        args.push('--baseline', path.join(MODELS_DIR, sanitizeModelName(body.baseline)));
+      }
+
+      logs = [];
+      activeChild = spawn(EXE_PATH, args, { cwd: ROOT_DIR });
+      broadcast('status', { running: true });
+      appendLog(`[sprt] Started: ${EXE_NAME} ${args.join(' ')}`);
+
+      let stdoutBuf = '';
+      activeChild.stdout.on('data', (chunk) => {
+        stdoutBuf += chunk.toString('utf-8');
+        const parts = stdoutBuf.split(/\r?\n/);
+        stdoutBuf = parts.pop() || '';
+        for (const line of parts) {
+          if (line.trim()) appendLog(line);
+        }
+      });
+      activeChild.stderr.on('data', (chunk) => {
+        const text = chunk.toString('utf-8').trim();
+        if (text) appendLog(`[stderr] ${text}`);
+      });
+      activeChild.on('close', (code) => {
+        if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
+        appendLog(`[sprt] Process exited with code ${code}`);
+        activeChild = null;
+        broadcast('done', { code, running: false });
+        broadcast('status', { running: false });
+      });
+
+      sendJson(res, 200, { ok: true });
     } catch (err) {
       sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
