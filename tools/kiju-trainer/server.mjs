@@ -1,0 +1,257 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..', '..');
+const MODELS_DIR = path.join(__dirname, 'models');
+const INDEX_HTML_PATH = path.join(__dirname, 'index.html');
+
+const PORT = Number(process.env.PORT || 5180);
+const EXE_NAME = process.platform === 'win32' ? 'DennoKiju-Type0.exe' : 'DennoKiju-Type0';
+const EXE_PATH = path.join(ROOT_DIR, 'engines', 'kiju-engine', 'target', 'release', EXE_NAME);
+
+fs.mkdirSync(MODELS_DIR, { recursive: true });
+
+let activeChild = null;
+let currentConfig = null;
+let history = [];
+let logs = [];
+const sseClients = new Set();
+
+function broadcast(event, data) {
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of sseClients) {
+    try {
+      res.write(payload);
+    } catch {
+      sseClients.delete(res);
+    }
+  }
+}
+
+function appendLog(line) {
+  logs.push(line);
+  if (logs.length > 300) {
+    logs = logs.slice(-300);
+  }
+  broadcast('log', { line });
+
+  const m = line.match(
+    /\[selfplay-loop\]\s+gen=(\d+)\/(\d+)\s+train_games=(\d+)\s+pos=(\d+)\s+mse=([0-9.]+)\s+wins=(\d+)\s+losses=(\d+)\s+draws=(\d+)\s+win_rate=([0-9.]+)\s+->\s+(PROMOTED|REJECTED)/
+  );
+  if (m) {
+    const entry = {
+      gen: Number(m[1]),
+      totalGens: Number(m[2]),
+      trainGames: Number(m[3]),
+      pos: Number(m[4]),
+      mse: Number(m[5]),
+      wins: Number(m[6]),
+      losses: Number(m[7]),
+      draws: Number(m[8]),
+      winRate: Number(m[9]),
+      promoted: m[10] === 'PROMOTED',
+    };
+    history.push(entry);
+    broadcast('gen', entry);
+  }
+}
+
+function sanitizeModelName(raw) {
+  const base = path.basename(String(raw || 'kiju.kiju-nnue')).replace(/[^a-zA-Z0-9._-]/g, '_');
+  if (!base) return 'kiju.kiju-nnue';
+  return base.endsWith('.kiju-nnue') || base.endsWith('.nnue') ? base : `${base}.kiju-nnue`;
+}
+
+function listModels() {
+  try {
+    return fs
+      .readdirSync(MODELS_DIR)
+      .filter((f) => f.endsWith('.kiju-nnue') || f.endsWith('.nnue'))
+      .map((name) => {
+        const st = fs.statSync(path.join(MODELS_DIR, name));
+        return {
+          name,
+          sizeBytes: st.size,
+          updatedAt: st.mtime.toISOString(),
+        };
+      })
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  } catch {
+    return [];
+  }
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 1024 * 64) {
+        reject(new Error('Payload too large'));
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(obj));
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+  const pathname = url.pathname;
+
+  if (req.method === 'GET' && pathname === '/') {
+    const html = fs.readFileSync(INDEX_HTML_PATH, 'utf-8');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/status') {
+    sendJson(res, 200, {
+      running: Boolean(activeChild),
+      exeExists: fs.existsSync(EXE_PATH),
+      exePath: EXE_PATH,
+      config: currentConfig,
+      history,
+      logs,
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    });
+    res.write(`event: status\ndata: ${JSON.stringify({ running: Boolean(activeChild) })}\n\n`);
+    sseClients.add(res);
+    req.on('close', () => sseClients.delete(res));
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/start') {
+    if (activeChild) {
+      sendJson(res, 409, { error: 'Training is already running' });
+      return;
+    }
+    if (!fs.existsSync(EXE_PATH)) {
+      sendJson(res, 400, { error: `Native binary not found: ${EXE_PATH}` });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const generations = Math.max(1, Math.min(200, Number(body.generations) || 10));
+      const games = Math.max(2, Math.min(200, Number(body.games) || 20));
+      const evalGames = Math.max(2, Math.min(100, Number(body.evalGames) || 10));
+      const depth = Math.max(1, Math.min(6, Number(body.depth) || 2));
+      const threshold = Math.max(0.5, Math.min(0.9, Number(body.threshold) || 0.52));
+      const outName = sanitizeModelName(body.outName || 'kiju.kiju-nnue');
+      const outPath = path.join(MODELS_DIR, outName);
+
+      currentConfig = { generations, games, evalGames, depth, threshold, outName };
+      history = [];
+      logs = [];
+
+      const args = [
+        '--selfplay-loop',
+        '--generations',
+        String(generations),
+        '--games',
+        String(games),
+        '--eval-games',
+        String(evalGames),
+        '--depth',
+        String(depth),
+        '--threshold',
+        String(threshold),
+        '--out',
+        outPath,
+      ];
+
+      activeChild = spawn(EXE_PATH, args, { cwd: ROOT_DIR });
+      broadcast('status', { running: true, config: currentConfig });
+      appendLog(`[trainer] Started: ${EXE_NAME} ${args.join(' ')}`);
+
+      let stdoutBuf = '';
+      activeChild.stdout.on('data', (chunk) => {
+        stdoutBuf += chunk.toString('utf-8');
+        const parts = stdoutBuf.split(/\r?\n/);
+        stdoutBuf = parts.pop() || '';
+        for (const line of parts) {
+          if (line.trim()) appendLog(line);
+        }
+      });
+
+      activeChild.stderr.on('data', (chunk) => {
+        const text = chunk.toString('utf-8').trim();
+        if (text) appendLog(`[stderr] ${text}`);
+      });
+
+      activeChild.on('close', (code) => {
+        if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
+        appendLog(`[trainer] Process exited with code ${code}`);
+        activeChild = null;
+        broadcast('done', { code, running: false });
+        broadcast('status', { running: false });
+      });
+
+      sendJson(res, 200, { ok: true, config: currentConfig });
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/stop') {
+    if (activeChild) {
+      activeChild.kill();
+      appendLog('[trainer] Stop requested by user.');
+    }
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/models') {
+    sendJson(res, 200, { models: listModels() });
+    return;
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/api/models/')) {
+    const rawName = decodeURIComponent(pathname.slice('/api/models/'.length));
+    const safeName = sanitizeModelName(rawName);
+    const fullPath = path.join(MODELS_DIR, safeName);
+    if (!fs.existsSync(fullPath)) {
+      sendJson(res, 404, { error: 'Model not found' });
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': `attachment; filename="${safeName}"`,
+    });
+    fs.createReadStream(fullPath).pipe(res);
+    return;
+  }
+
+  sendJson(res, 404, { error: 'Not found' });
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`DennoKiju-Type0 Training GUI running at http://127.0.0.1:${PORT}`);
+});

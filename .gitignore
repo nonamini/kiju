@@ -54,3 +54,6 @@ Thumbs.db
 
 playwright-report/
 test-results/
+
+# DennoKiju-Type0 Local Trainer generated models
+tools/kiju-trainer/models/
