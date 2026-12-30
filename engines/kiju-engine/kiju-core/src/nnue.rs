@@ -11,7 +11,10 @@ use crate::profile::{CompiledProfileParams, HumanTimePacing, PlayMode};
 use std::sync::Arc;
 
 pub const NNUE_MAGIC: &[u8; 8] = b"KIJUNNUE";
-pub const NNUE_VERSION: u32 = 1;
+pub const NNUE_VERSION_V1: u32 = 1;
+pub const NNUE_HIDDEN_DIM_V1: usize = 32;
+pub const NNUE_VERSION: u32 = 2;
+pub const NNUE_HIDDEN_DIM: usize = 64;
 
 /// Feature layout per perspective:
 /// - Piece-Square: 2 (rel_color) * 14 (kind) * 81 (rel_sq) = 2268
@@ -20,7 +23,6 @@ pub const NNUE_VERSION: u32 = 1;
 /// - Hand counts (rel_color * 7 * 6 thresholds >=1..>=6): 84
 /// Total = 5268
 pub const NNUE_INPUT_DIM: usize = 5268;
-pub const NNUE_HIDDEN_DIM: usize = 32;
 
 const PSQ_OFFSET: usize = 0;
 const OWN_KING_OFFSET: usize = 2268;
@@ -57,6 +59,7 @@ impl EvalMode {
 }
 
 /// Incremental NNUE accumulator storing hidden-layer activations for both perspectives.
+#[repr(C, align(16))]
 #[derive(Clone, Copy, Debug)]
 pub struct NnueAccumulator {
     pub acc: [[i16; NNUE_HIDDEN_DIM]; 2],
@@ -271,6 +274,31 @@ impl KijuNnue {
     fn add_feature(&self, feat_idx: usize, acc: &mut [i16; NNUE_HIDDEN_DIM]) {
         let base = feat_idx * NNUE_HIDDEN_DIM;
         let slice = &self.w1[base..base + NNUE_HIDDEN_DIM];
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        unsafe {
+            use core::arch::wasm32::*;
+            let mut i = 0usize;
+            while i + 8 <= NNUE_HIDDEN_DIM {
+                let a = v128_load(acc.as_ptr().add(i) as *const v128);
+                let b = v128_load(slice.as_ptr().add(i) as *const v128);
+                v128_store(acc.as_mut_ptr().add(i) as *mut v128, i16x8_add_sat(a, b));
+                i += 8;
+            }
+            return;
+        }
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            use std::arch::x86_64::*;
+            let mut i = 0usize;
+            while i + 8 <= NNUE_HIDDEN_DIM {
+                let a = _mm_loadu_si128(acc.as_ptr().add(i) as *const __m128i);
+                let b = _mm_loadu_si128(slice.as_ptr().add(i) as *const __m128i);
+                _mm_storeu_si128(acc.as_mut_ptr().add(i) as *mut __m128i, _mm_adds_epi16(a, b));
+                i += 8;
+            }
+            return;
+        }
+        #[allow(unreachable_code)]
         for i in 0..NNUE_HIDDEN_DIM {
             acc[i] = acc[i].saturating_add(slice[i]);
         }
@@ -280,6 +308,31 @@ impl KijuNnue {
     fn sub_feature(&self, feat_idx: usize, acc: &mut [i16; NNUE_HIDDEN_DIM]) {
         let base = feat_idx * NNUE_HIDDEN_DIM;
         let slice = &self.w1[base..base + NNUE_HIDDEN_DIM];
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        unsafe {
+            use core::arch::wasm32::*;
+            let mut i = 0usize;
+            while i + 8 <= NNUE_HIDDEN_DIM {
+                let a = v128_load(acc.as_ptr().add(i) as *const v128);
+                let b = v128_load(slice.as_ptr().add(i) as *const v128);
+                v128_store(acc.as_mut_ptr().add(i) as *mut v128, i16x8_sub_sat(a, b));
+                i += 8;
+            }
+            return;
+        }
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            use std::arch::x86_64::*;
+            let mut i = 0usize;
+            while i + 8 <= NNUE_HIDDEN_DIM {
+                let a = _mm_loadu_si128(acc.as_ptr().add(i) as *const __m128i);
+                let b = _mm_loadu_si128(slice.as_ptr().add(i) as *const __m128i);
+                _mm_storeu_si128(acc.as_mut_ptr().add(i) as *mut __m128i, _mm_subs_epi16(a, b));
+                i += 8;
+            }
+            return;
+        }
+        #[allow(unreachable_code)]
         for i in 0..NNUE_HIDDEN_DIM {
             acc[i] = acc[i].saturating_sub(slice[i]);
         }
@@ -496,16 +549,10 @@ impl KijuNnue {
         buf
     }
 
-    /// Deserializes `.kiju-nnue` binary bytes and verifies magic, dimensions, and checksum.
+    /// Deserializes `.kiju-nnue` binary bytes (v1 32-dim or v2 64-dim) and verifies checksum.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let expected_len =
-            8 + 4 + 4 + 4 + NNUE_HIDDEN_DIM * 2 + NNUE_INPUT_DIM * NNUE_HIDDEN_DIM * 2 + 4 + NNUE_HIDDEN_DIM * 4 + 8;
-        if bytes.len() != expected_len {
-            return Err(format!(
-                "Invalid .kiju-nnue size: expected {} bytes, got {}",
-                expected_len,
-                bytes.len()
-            ));
+        if bytes.len() < 28 {
+            return Err("Invalid .kiju-nnue size: too short".to_string());
         }
         if &bytes[0..8] != NNUE_MAGIC {
             return Err("Invalid .kiju-nnue magic header".to_string());
@@ -513,8 +560,22 @@ impl KijuNnue {
         let version = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
         let in_dim = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
         let hid_dim = u32::from_le_bytes(bytes[16..20].try_into().unwrap()) as usize;
-        if version != NNUE_VERSION || in_dim != NNUE_INPUT_DIM || hid_dim != NNUE_HIDDEN_DIM {
+        if in_dim != NNUE_INPUT_DIM {
+            return Err("Unsupported .kiju-nnue input dimensions".to_string());
+        }
+        let is_v1 = version == NNUE_VERSION_V1 && hid_dim == NNUE_HIDDEN_DIM_V1;
+        let is_v2 = version == NNUE_VERSION && hid_dim == NNUE_HIDDEN_DIM;
+        if !is_v1 && !is_v2 {
             return Err("Unsupported .kiju-nnue version or dimensions".to_string());
+        }
+        let expected_len =
+            8 + 4 + 4 + 4 + hid_dim * 2 + NNUE_INPUT_DIM * hid_dim * 2 + 4 + hid_dim * 4 + 8;
+        if bytes.len() != expected_len {
+            return Err(format!(
+                "Invalid .kiju-nnue size: expected {} bytes, got {}",
+                expected_len,
+                bytes.len()
+            ));
         }
 
         let payload_end = bytes.len() - 8;
@@ -525,20 +586,27 @@ impl KijuNnue {
 
         let mut cursor = 20usize;
         let mut b1 = [0i16; NNUE_HIDDEN_DIM];
-        for v in &mut b1 {
+        for v in b1.iter_mut().take(hid_dim) {
             *v = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
             cursor += 2;
         }
-        let mut w1 = Vec::with_capacity(NNUE_INPUT_DIM * NNUE_HIDDEN_DIM);
-        for _ in 0..(NNUE_INPUT_DIM * NNUE_HIDDEN_DIM) {
-            w1.push(i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap()));
-            cursor += 2;
+        let mut w1 = vec![0i16; NNUE_INPUT_DIM * NNUE_HIDDEN_DIM];
+        for f in 0..NNUE_INPUT_DIM {
+            let dst_base = f * NNUE_HIDDEN_DIM;
+            for h in 0..hid_dim {
+                w1[dst_base + h] = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+                cursor += 2;
+            }
         }
         let b2 = i32::from_le_bytes(bytes[cursor..cursor + 4].try_into().unwrap());
         cursor += 4;
         let mut w2 = [0i16; NNUE_HIDDEN_DIM * 2];
-        for v in &mut w2 {
-            *v = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+        for h in 0..hid_dim {
+            w2[h] = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+            cursor += 2;
+        }
+        for h in 0..hid_dim {
+            w2[NNUE_HIDDEN_DIM + h] = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
             cursor += 2;
         }
 
@@ -1222,6 +1290,30 @@ mod tests {
         let b = Board::startpos();
         let score = nnue.evaluate(&b);
         assert!(score.abs() < 150, "startpos nnue score={} should be near 0", score);
+    }
+
+    #[test]
+    fn nnue_v1_32dim_auto_upgrades_to_v2_64dim() {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(NNUE_MAGIC);
+        buf.extend_from_slice(&1u32.to_le_bytes());
+        buf.extend_from_slice(&(NNUE_INPUT_DIM as u32).to_le_bytes());
+        buf.extend_from_slice(&32u32.to_le_bytes());
+        for _ in 0..32 {
+            buf.extend_from_slice(&10i16.to_le_bytes());
+        }
+        for _ in 0..(NNUE_INPUT_DIM * 32) {
+            buf.extend_from_slice(&0i16.to_le_bytes());
+        }
+        buf.extend_from_slice(&0i32.to_le_bytes());
+        for _ in 0..64 {
+            buf.extend_from_slice(&1i16.to_le_bytes());
+        }
+        let chk = fnv1a_64(&buf);
+        buf.extend_from_slice(&chk.to_le_bytes());
+        let loaded = KijuNnue::from_bytes(&buf).expect("v1 32-dim must auto-upgrade to v2 64-dim");
+        let b = Board::startpos();
+        let _ = loaded.evaluate(&b);
     }
 
     #[test]
