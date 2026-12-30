@@ -4,6 +4,7 @@
 ネイティブバイナリ (`DennoKiju-Type0.exe --selfplay-loop`) をローカル PC 上で高速に実行しつつ、パラメータ設定・進捗監視・勝率/MSE 推移の可視化・生成モデル (`.kiju-nnue`) のダウンロードをブラウザ上で行える独立ローカル Web GUI。
 
 - **起動コマンド**: `npm run kiju:trainer` (`node tools/kiju-trainer/server.mjs`)
+  - Windows では `tools/kiju-trainer/launch-trainer.bat` をダブルクリックするだけでサーバー起動とブラウザ自動オープンが可能。
 - **URL**: `http://127.0.0.1:5180`（環境変数 `PORT` で変更可能）
 - **依存**: Node.js 標準モジュールのみ（外部 npm パッケージ・CDN 不要）
 - **モデル保存先**: `tools/kiju-trainer/models/*.kiju-nnue`（Git 管理外）
