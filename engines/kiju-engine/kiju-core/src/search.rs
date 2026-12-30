@@ -34,14 +34,14 @@ struct SearchFrame {
     allow_null: bool,
     phase: FramePhase,
     tt_move: KijuMove,
-    moves: Vec<(KijuMove, i32)>,
+    move_start: usize,
+    move_end: usize,
     move_idx: usize,
     best_move: KijuMove,
     best_score: i32,
     child_is_pv: bool,
     child_is_reduced: bool,
     child_move: KijuMove,
-    pv: Vec<KijuMove>,
 }
 
 #[derive(Clone)]
@@ -97,6 +97,11 @@ pub struct Searcher {
     eval_mode: EvalMode,
     acc_stack: Vec<NnueAccumulator>,
     acc_ply: usize,
+    // Pre-allocated zero-alloc search buffers
+    pv_table: Box<[[KijuMove; MAX_PLY]; MAX_PLY]>,
+    pv_len: [usize; MAX_PLY],
+    move_buf: Vec<(KijuMove, i32)>,
+    raw_move_scratch: Vec<KijuMove>,
     // 2-stage root candidate state (used when multi_pv > 1 or play_mode != Normal)
     root_candidates: Vec<RootCandidate>,
     active_root_indices: Vec<usize>,
@@ -163,6 +168,13 @@ impl Searcher {
             eval_mode,
             acc_stack: vec![NnueAccumulator::default(); MAX_PLY + 4],
             acc_ply: 0,
+            pv_table: vec![[KijuMove::NONE; MAX_PLY]; MAX_PLY]
+                .into_boxed_slice()
+                .try_into()
+                .unwrap_or_else(|_| unreachable!()),
+            pv_len: [0; MAX_PLY],
+            move_buf: Vec::with_capacity(MAX_PLY * 128),
+            raw_move_scratch: Vec::with_capacity(128),
             root_candidates: Vec::new(),
             active_root_indices: Vec::new(),
             root_cursor: 0,
@@ -716,6 +728,9 @@ impl Searcher {
         allow_null: bool,
         in_check: bool,
     ) {
+        if ply < MAX_PLY {
+            self.pv_len[ply] = 0;
+        }
         self.stack.push(SearchFrame {
             depth,
             alpha,
@@ -727,14 +742,14 @@ impl Searcher {
             allow_null,
             phase: FramePhase::Init,
             tt_move: KijuMove::NONE,
-            moves: Vec::new(),
+            move_start: self.move_buf.len(),
+            move_end: self.move_buf.len(),
             move_idx: 0,
             best_move: KijuMove::NONE,
             best_score: -SCORE_INF,
             child_is_pv: false,
             child_is_reduced: false,
             child_move: KijuMove::NONE,
-            pv: Vec::new(),
         });
     }
 
@@ -742,10 +757,10 @@ impl Searcher {
         &mut self,
         board: &mut Board,
         score: i32,
-        child_pv: Vec<KijuMove>,
         now_ms: u64,
     ) {
         let frame = self.stack.pop().expect("stack must not be empty");
+        self.move_buf.truncate(frame.move_start);
         if frame.ply > 0 {
             board.unmake_move();
             self.acc_ply = self.acc_ply.saturating_sub(1);
@@ -757,7 +772,7 @@ impl Searcher {
                     let null_score = -score;
                     if null_score >= parent.beta {
                         let beta = parent.beta;
-                        self.return_from_frame(board, beta, Vec::new(), now_ms);
+                        self.return_from_frame(board, beta, now_ms);
                         return;
                     }
                     parent.phase = FramePhase::GenerateMoves;
@@ -793,9 +808,21 @@ impl Searcher {
                     if child_score > parent.best_score {
                         parent.best_score = child_score;
                         parent.best_move = parent.child_move;
-                        parent.pv.clear();
-                        parent.pv.push(parent.child_move);
-                        parent.pv.extend_from_slice(&child_pv);
+                        let p_ply = parent.ply;
+                        let c_move = parent.child_move;
+                        if p_ply < MAX_PLY {
+                            self.pv_table[p_ply][0] = c_move;
+                            let c_ply = p_ply + 1;
+                            let c_len = if c_ply < MAX_PLY {
+                                self.pv_len[c_ply].min(MAX_PLY - 1 - p_ply)
+                            } else {
+                                0
+                            };
+                            for i in 0..c_len {
+                                self.pv_table[p_ply][1 + i] = self.pv_table[c_ply][i];
+                            }
+                            self.pv_len[p_ply] = 1 + c_len;
+                        }
                     }
                     if child_score > parent.alpha {
                         parent.alpha = child_score;
@@ -810,18 +837,25 @@ impl Searcher {
                 let cand_idx = self.active_root_indices[self.root_cursor];
                 let mv = self.root_candidates[cand_idx].mv;
                 self.root_candidates[cand_idx].score = -score;
-                let mut full_pv = Vec::with_capacity(1 + child_pv.len());
+                let c_len = self.pv_len[1];
+                let mut full_pv = Vec::with_capacity(1 + c_len);
                 full_pv.push(mv);
-                full_pv.extend_from_slice(&child_pv);
+                full_pv.extend_from_slice(&self.pv_table[1][..c_len]);
                 self.root_candidates[cand_idx].pv = full_pv;
                 self.root_cursor += 1;
             }
         } else {
             // Single-PV root iteration completed
             if !self.stop_requested && !self.time_mgr.should_stop_hard(now_ms, self.nodes) {
+                let r_len = self.pv_len[0];
+                let first_mv = if r_len > 0 {
+                    self.pv_table[0][0]
+                } else {
+                    KijuMove::NONE
+                };
                 self.pv_changed = self.completed_depth > 0
-                    && !child_pv.is_empty()
-                    && self.prev_best_move != child_pv[0];
+                    && !first_mv.is_none()
+                    && self.prev_best_move != first_mv;
                 if self.pv_changed {
                     self.best_move_flips += 1;
                 }
@@ -834,10 +868,11 @@ impl Searcher {
 
                 self.completed_depth = self.current_depth;
                 self.best_score = score;
-                if !child_pv.is_empty() {
-                    self.best_move = child_pv[0];
-                    self.prev_best_move = child_pv[0];
-                    self.best_pv = child_pv;
+                if !first_mv.is_none() {
+                    self.best_move = first_mv;
+                    self.prev_best_move = first_mv;
+                    self.best_pv.clear();
+                    self.best_pv.extend_from_slice(&self.pv_table[0][..r_len]);
                 }
                 self.depth_trace.push((
                     self.completed_depth,
@@ -912,15 +947,15 @@ impl Searcher {
                             } else {
                                 self.params.contempt_cp
                             };
-                            self.return_from_frame(board, draw_score, Vec::new(), now_ms);
+                            self.return_from_frame(board, draw_score, now_ms);
                             return;
                         }
                         RepetitionStatus::PerpetualCheckWin => {
-                            self.return_from_frame(board, SCORE_MATE - ply as i32, Vec::new(), now_ms);
+                            self.return_from_frame(board, SCORE_MATE - ply as i32, now_ms);
                             return;
                         }
                         RepetitionStatus::PerpetualCheckLoss => {
-                            self.return_from_frame(board, -SCORE_MATE + ply as i32, Vec::new(), now_ms);
+                            self.return_from_frame(board, -SCORE_MATE + ply as i32, now_ms);
                             return;
                         }
                         RepetitionStatus::None => {}
@@ -928,14 +963,18 @@ impl Searcher {
                 }
 
                 if depth <= 0 || ply >= MAX_PLY - 1 {
-                    let q = self.qsearch(board, alpha, beta, 0);
-                    self.return_from_frame(board, q, Vec::new(), now_ms);
+                    let q = self.qsearch(board, tt, alpha, beta, ply, 0);
+                    self.return_from_frame(board, q, now_ms);
                     return;
                 }
 
                 // Fast 1-ply mate check
                 if let Some(mate_mv) = board.find_mate_1ply() {
-                    self.return_from_frame(board, SCORE_MATE - (ply as i32 + 1), vec![mate_mv], now_ms);
+                    if ply < MAX_PLY {
+                        self.pv_table[ply][0] = mate_mv;
+                        self.pv_len[ply] = 1;
+                    }
+                    self.return_from_frame(board, SCORE_MATE - (ply as i32 + 1), now_ms);
                     return;
                 }
 
@@ -953,8 +992,11 @@ impl Searcher {
                             Bound::None => false,
                         };
                         if cutoff {
-                            let pv = if tm.is_none() { Vec::new() } else { vec![tm] };
-                            self.return_from_frame(board, tscore, pv, now_ms);
+                            if !tm.is_none() && ply < MAX_PLY {
+                                self.pv_table[ply][0] = tm;
+                                self.pv_len[ply] = 1;
+                            }
+                            self.return_from_frame(board, tscore, now_ms);
                             return;
                         }
                     }
@@ -967,7 +1009,7 @@ impl Searcher {
                     let static_eval = self.eval_leaf(board);
                     let rfp_margin = sp.rfp_margin_per_depth * (depth as i32);
                     if static_eval - rfp_margin >= beta {
-                        self.return_from_frame(board, static_eval, Vec::new(), now_ms);
+                        self.return_from_frame(board, static_eval, now_ms);
                         return;
                     }
                 }
@@ -1000,32 +1042,38 @@ impl Searcher {
                 self.stack[top_idx].phase = FramePhase::GenerateMoves;
             }
             FramePhase::GenerateMoves => {
-                let mut raw_moves = Vec::with_capacity(96);
-                board.generate_legal_moves(&mut raw_moves);
-                if raw_moves.is_empty() {
+                self.raw_move_scratch.clear();
+                let mut raw = std::mem::take(&mut self.raw_move_scratch);
+                board.generate_legal_moves(&mut raw);
+                if raw.is_empty() {
+                    self.raw_move_scratch = raw;
                     let mate_score = if in_check { -SCORE_MATE + ply as i32 } else { 0 };
-                    self.return_from_frame(board, mate_score, Vec::new(), now_ms);
+                    self.return_from_frame(board, mate_score, now_ms);
                     return;
                 }
 
                 let tt_move = self.stack[top_idx].tt_move;
-                let mut scored: Vec<(KijuMove, i32)> = raw_moves
-                    .into_iter()
-                    .map(|mv| (mv, self.score_move(board, mv, tt_move, ply)))
-                    .collect();
-                scored.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+                let start = self.move_buf.len();
+                for &mv in &raw {
+                    let s = self.score_move(board, mv, tt_move, ply);
+                    self.move_buf.push((mv, s));
+                }
+                self.raw_move_scratch = raw;
+                let end = self.move_buf.len();
 
-                self.stack[top_idx].moves = scored;
+                self.stack[top_idx].move_start = start;
+                self.stack[top_idx].move_end = end;
+                self.stack[top_idx].move_idx = 0;
                 self.stack[top_idx].phase = FramePhase::IterateMoves;
             }
             FramePhase::IterateMoves => {
                 let frame = &mut self.stack[top_idx];
-                if frame.alpha >= frame.beta || frame.move_idx >= frame.moves.len() {
+                let count = frame.move_end.saturating_sub(frame.move_start);
+                if frame.alpha >= frame.beta || frame.move_idx >= count {
                     let best_score = frame.best_score;
                     let best_move = frame.best_move;
                     let orig_alpha = frame.orig_alpha;
                     let beta = frame.beta;
-                    let pv = frame.pv.clone();
 
                     if best_score >= beta && !best_move.is_none() {
                         if !best_move.is_drop() && board.piece_at(best_move.to_sq()).is_none() {
@@ -1048,13 +1096,28 @@ impl Searcher {
                         Bound::Exact
                     };
                     tt.store(board.zobrist(), best_move, best_score, depth, bound, ply);
-                    self.return_from_frame(board, best_score, pv, now_ms);
+                    self.return_from_frame(board, best_score, now_ms);
                     return;
                 }
 
                 let idx = frame.move_idx;
-                let (mv, _) = frame.moves[idx];
+                let abs_pos = frame.move_start + idx;
+                let end_pos = frame.move_end;
                 frame.move_idx += 1;
+
+                // Incremental selection sort: pick highest-scored move into abs_pos
+                let mut best_i = abs_pos;
+                let mut best_s = self.move_buf[abs_pos].1;
+                for j in (abs_pos + 1)..end_pos {
+                    if self.move_buf[j].1 > best_s {
+                        best_s = self.move_buf[j].1;
+                        best_i = j;
+                    }
+                }
+                if best_i != abs_pos {
+                    self.move_buf.swap(abs_pos, best_i);
+                }
+                let (mv, _) = self.move_buf[abs_pos];
 
                 let is_quiet = mv.is_drop() || board.piece_at(mv.to_sq()).is_none();
 
@@ -1226,18 +1289,42 @@ impl Searcher {
         base + offset
     }
 
-    fn qsearch(&mut self, board: &mut Board, mut alpha: i32, beta: i32, qply: usize) -> i32 {
+    fn qsearch(
+        &mut self,
+        board: &mut Board,
+        tt: &mut TranspositionTable,
+        mut alpha: i32,
+        beta: i32,
+        ply: usize,
+        qply: usize,
+    ) -> i32 {
         self.nodes += 1;
+        let in_check = board.in_check();
+        let key = board.zobrist();
+        if !in_check {
+            if let Some((_tm, tscore, _tdepth, tbound)) = tt.probe(key, ply + qply) {
+                let cutoff = match tbound {
+                    Bound::Exact => true,
+                    Bound::Lower => tscore >= beta,
+                    Bound::Upper => tscore <= alpha,
+                    Bound::None => false,
+                };
+                if cutoff {
+                    return tscore;
+                }
+            }
+        }
+
         let stand_pat = self.eval_leaf(board);
         if qply >= MAX_QSEARCH_PLY {
             return stand_pat;
         }
-        let in_check = board.in_check();
         if qply == 0 && !in_check {
             if board.find_mate_1ply().is_some() {
                 return SCORE_MATE - (qply as i32 + 1);
             }
         }
+        let orig_alpha = alpha;
         if !in_check {
             if stand_pat >= beta {
                 return beta;
@@ -1247,34 +1334,48 @@ impl Searcher {
             }
         }
 
-        let mut moves = Vec::with_capacity(64);
+        self.raw_move_scratch.clear();
+        let mut raw = std::mem::take(&mut self.raw_move_scratch);
         if in_check {
-            board.generate_legal_moves(&mut moves);
-            if moves.is_empty() {
+            board.generate_legal_moves(&mut raw);
+            if raw.is_empty() {
+                self.raw_move_scratch = raw;
                 return -SCORE_MATE + qply as i32;
             }
         } else {
-            board.generate_tactical_moves(&mut moves);
+            board.generate_tactical_moves(&mut raw);
         }
 
-        let mut tactical: Vec<(KijuMove, i32)> = moves
-            .into_iter()
-            .map(|mv| {
-                let s = if !mv.is_drop() {
-                    board
-                        .piece_at(mv.to_sq())
-                        .map(|p| piece_material_cp(p.kind) * 10)
-                        .unwrap_or(0)
-                } else {
-                    0
-                } + if mv.is_promote() { 300 } else { 0 };
-                (mv, s)
-            })
-            .collect();
+        let q_start = self.move_buf.len();
+        for &mv in &raw {
+            let s = if !mv.is_drop() {
+                board
+                    .piece_at(mv.to_sq())
+                    .map(|p| piece_material_cp(p.kind) * 10)
+                    .unwrap_or(0)
+            } else {
+                0
+            } + if mv.is_promote() { 300 } else { 0 };
+            self.move_buf.push((mv, s));
+        }
+        self.raw_move_scratch = raw;
+        let q_end = self.move_buf.len();
 
-        tactical.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        let mut best_mv = KijuMove::NONE;
+        for i in q_start..q_end {
+            let mut best_i = i;
+            let mut best_s = self.move_buf[i].1;
+            for j in (i + 1)..q_end {
+                if self.move_buf[j].1 > best_s {
+                    best_s = self.move_buf[j].1;
+                    best_i = j;
+                }
+            }
+            if best_i != i {
+                self.move_buf.swap(i, best_i);
+            }
+            let mv = self.move_buf[i].0;
 
-        for (mv, _) in tactical {
             if !in_check
                 && !mv.is_promote()
                 && !board.see_ge(mv, self.params.search_params.qsearch_see_margin)
@@ -1296,16 +1397,26 @@ impl Searcher {
                 );
             }
             self.acc_ply += 1;
-            let score = -self.qsearch(board, -beta, -alpha, qply + 1);
+            let score = -self.qsearch(board, tt, -beta, -alpha, ply, qply + 1);
             board.unmake_move();
             self.acc_ply = self.acc_ply.saturating_sub(1);
             if score >= beta {
+                self.move_buf.truncate(q_start);
+                tt.store(key, mv, beta, 0, Bound::Lower, ply + qply);
                 return beta;
             }
             if score > alpha {
                 alpha = score;
+                best_mv = mv;
             }
         }
+        self.move_buf.truncate(q_start);
+        let bound = if alpha > orig_alpha {
+            Bound::Exact
+        } else {
+            Bound::Upper
+        };
+        tt.store(key, best_mv, alpha, 0, bound, ply + qply);
         alpha
     }
 }
