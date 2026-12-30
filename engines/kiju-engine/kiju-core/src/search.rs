@@ -1238,6 +1238,20 @@ impl Searcher {
         0
     }
 
+    fn eval_leaf_lazy(&self, board: &Board, alpha: i32, beta: i32) -> i32 {
+        if self.eval_mode == EvalMode::Hybrid
+            && self.params.eval_noise == 0
+            && self.params.skill_level == 20
+        {
+            let classical =
+                evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
+            if classical >= beta + 350 || classical <= alpha - 350 {
+                return classical;
+            }
+        }
+        self.eval_leaf(board)
+    }
+
     fn eval_leaf(&self, board: &Board) -> i32 {
         let base = match self.eval_mode {
             EvalMode::Classical => {
@@ -1315,7 +1329,7 @@ impl Searcher {
             }
         }
 
-        let stand_pat = self.eval_leaf(board);
+        let stand_pat = self.eval_leaf_lazy(board, alpha, beta);
         if qply >= MAX_QSEARCH_PLY {
             return stand_pat;
         }
