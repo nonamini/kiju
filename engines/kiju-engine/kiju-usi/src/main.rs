@@ -1,10 +1,20 @@
 //! Native USI binary for DennoKiju-Type0 (ShogiGUI / ShogiDokoro / Local .exe).
 
-use kiju_core::nnue::{evaluate_match_parallel, KijuNnue};
+use kiju_core::board::Board;
+use kiju_core::nnue::{evaluate_match_parallel, EvalMode, KijuNnue};
+use kiju_core::profile::{CompiledProfileParams, PlayMode};
+use kiju_core::search::Searcher;
+use kiju_core::sprt::{
+    compute_sprt, play_paired_eval_game, SprtConfig, SprtStatus, DIVERSIFIED_OPENING_MOVES,
+};
+use kiju_core::time::{GoLimits, TimeManager};
+use kiju_core::tt::TranspositionTable;
+use kiju_core::types::KijuColor;
 use kiju_core::UsiEngine;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
@@ -78,8 +88,368 @@ fn auto_load_default_nnue(engine: &mut UsiEngine) {
     }
 }
 
+struct ExternalUsiProcess {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+impl ExternalUsiProcess {
+    fn spawn(exe_path: &str) -> Result<Self, String> {
+        let mut child = Command::new(exe_path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Failed to spawn {}: {}", exe_path, e))?;
+        let stdin = child.stdin.take().ok_or("Missing child stdin")?;
+        let stdout = BufReader::new(child.stdout.take().ok_or("Missing child stdout")?);
+        let mut proc = Self {
+            child,
+            stdin,
+            stdout,
+        };
+        proc.send("usi")?;
+        proc.wait_for("usiok")?;
+        proc.send("isready")?;
+        proc.wait_for("readyok")?;
+        Ok(proc)
+    }
+
+    fn send(&mut self, cmd: &str) -> Result<(), String> {
+        writeln!(self.stdin, "{}", cmd).map_err(|e| e.to_string())?;
+        self.stdin.flush().map_err(|e| e.to_string())
+    }
+
+    fn wait_for(&mut self, expected: &str) -> Result<(), String> {
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let n = self.stdout.read_line(&mut line).map_err(|e| e.to_string())?;
+            if n == 0 {
+                return Err(format!("EOF waiting for {}", expected));
+            }
+            if line.trim() == expected {
+                return Ok(());
+            }
+        }
+    }
+
+    fn search_bestmove(&mut self, moves: &[String], movetime_ms: u64) -> Result<String, String> {
+        if moves.is_empty() {
+            self.send("position startpos")?;
+        } else {
+            self.send(&format!("position startpos moves {}", moves.join(" ")))?;
+        }
+        self.send(&format!("go movetime {}", movetime_ms))?;
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let n = self.stdout.read_line(&mut line).map_err(|e| e.to_string())?;
+            if n == 0 {
+                return Err("EOF waiting for bestmove".to_string());
+            }
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("bestmove ") {
+                let mv = rest.split_whitespace().next().unwrap_or("resign");
+                return Ok(mv.to_string());
+            }
+        }
+    }
+}
+
+impl Drop for ExternalUsiProcess {
+    fn drop(&mut self) {
+        let _ = self.send("quit");
+        let _ = self.child.wait();
+    }
+}
+
+fn load_nnue_or_default(opt_path: Option<&str>) -> KijuNnue {
+    if let Some(p) = opt_path {
+        if let Ok(bytes) = std::fs::read(p) {
+            if let Ok(net) = KijuNnue::from_bytes(&bytes) {
+                return net;
+            }
+        }
+    }
+    KijuNnue::builtin_default()
+}
+
+fn run_sprt_cli(args: &[String]) {
+    let mut cand_path: Option<String> = None;
+    let mut base_path: Option<String> = None;
+    let mut anchor_exe: Option<String> = None;
+    let mut max_games: usize = 100;
+    let mut depth: u8 = 2;
+    let mut threads: usize = 0;
+    let mut movetime_ms: u64 = 100;
+    let mut cfg = SprtConfig::default();
+
+    let mut i = 2;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--candidate" => {
+                if let Some(v) = args.get(i + 1) {
+                    cand_path = Some(v.clone());
+                    i += 1;
+                }
+            }
+            "--baseline" => {
+                if let Some(v) = args.get(i + 1) {
+                    base_path = Some(v.clone());
+                    i += 1;
+                }
+            }
+            "--anchor-exe" => {
+                if let Some(v) = args.get(i + 1) {
+                    anchor_exe = Some(v.clone());
+                    i += 1;
+                }
+            }
+            "--games" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                    max_games = v.max(2);
+                    i += 1;
+                }
+            }
+            "--depth" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u8>().ok()) {
+                    depth = v.max(1);
+                    i += 1;
+                }
+            }
+            "--threads" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                    threads = v;
+                    i += 1;
+                }
+            }
+            "--movetime" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u64>().ok()) {
+                    movetime_ms = v.max(20);
+                    i += 1;
+                }
+            }
+            "--elo0" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<f64>().ok()) {
+                    cfg.elo0 = v;
+                    i += 1;
+                }
+            }
+            "--elo1" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<f64>().ok()) {
+                    cfg.elo1 = v;
+                    i += 1;
+                }
+            }
+            "--alpha" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<f64>().ok()) {
+                    cfg.alpha = v;
+                    i += 1;
+                }
+            }
+            "--beta" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<f64>().ok()) {
+                    cfg.beta = v;
+                    i += 1;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+
+    let cand = Arc::new(load_nnue_or_default(cand_path.as_deref()));
+    let mut wins = 0usize;
+    let mut losses = 0usize;
+    let mut draws = 0usize;
+
+    if let Some(exe) = anchor_exe {
+        let mut ext = match ExternalUsiProcess::spawn(&exe) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("{}", e);
+                std::process::exit(1);
+            }
+        };
+        let params = CompiledProfileParams::default();
+        for g in 0..max_games {
+            let pair_idx = g / 2;
+            let cand_is_black = g % 2 == 0;
+            let mut board = Board::startpos();
+            let mut moves_hist: Vec<String> = Vec::new();
+            let line = DIVERSIFIED_OPENING_MOVES[pair_idx % DIVERSIFIED_OPENING_MOVES.len()];
+            for &m in line {
+                if let Some(mv) = board.parse_usi_move(m) {
+                    if board.make_move(mv) {
+                        moves_hist.push(m.to_string());
+                    }
+                }
+            }
+            let mut tt = TranspositionTable::new(1);
+            let mut res: Option<f32> = None;
+            for ply in 0..160usize {
+                let mut legal = Vec::with_capacity(64);
+                board.generate_legal_moves(&mut legal);
+                if legal.is_empty() {
+                    let black_won = board.side_to_move() == KijuColor::White;
+                    res = Some(if black_won == cand_is_black { 1.0 } else { 0.0 });
+                    break;
+                }
+                let is_cand = (board.side_to_move() == KijuColor::Black) == cand_is_black;
+                let mv_str = if is_cand {
+                    let limits = GoLimits {
+                        movetime_ms: Some(movetime_ms),
+                        ..GoLimits::default()
+                    };
+                    let tm = TimeManager::new(
+                        &limits,
+                        board.side_to_move(),
+                        0,
+                        0,
+                        false,
+                        100,
+                        30,
+                        0,
+                        None,
+                        ply + 4,
+                        PlayMode::Normal,
+                        params.human_time_pacing,
+                        false,
+                        g as u64,
+                    );
+                    let mut searcher = Searcher::new(
+                        &mut board,
+                        tm,
+                        -2000,
+                        params.clone(),
+                        0,
+                        g as u64,
+                        1,
+                        cand.clone(),
+                        EvalMode::Nnue,
+                    );
+                    let mut steps = 0usize;
+                    while !searcher.step(&mut board, &mut tt, 4096, (steps as u64) * 5)
+                        && steps < 4096
+                    {
+                        steps += 1;
+                    }
+                    let mv = searcher.best_move_result();
+                    if mv.is_none() {
+                        legal[0].to_usi()
+                    } else {
+                        mv.to_usi()
+                    }
+                } else {
+                    ext.search_bestmove(&moves_hist, movetime_ms)
+                        .unwrap_or_else(|_| "resign".to_string())
+                };
+                if mv_str == "resign" {
+                    res = Some(if is_cand { 0.0 } else { 1.0 });
+                    break;
+                }
+                let Some(mv) = board.parse_usi_move(&mv_str) else {
+                    break;
+                };
+                if !board.make_move(mv) {
+                    break;
+                }
+                moves_hist.push(mv_str);
+            }
+            match res {
+                Some(r) if r > 0.75 => wins += 1,
+                Some(r) if r < 0.25 => losses += 1,
+                _ => draws += 1,
+            }
+            let sprt = compute_sprt(wins, losses, draws, cfg);
+            println!(
+                "[sprt] games={} W={} L={} D={} win_rate={:.3} elo={:.1} (+/-{:.1}) los={:.3} llr={:.3} bounds=[{:.3},{:.3}] status={}",
+                sprt.total, sprt.wins, sprt.losses, sprt.draws, sprt.win_rate, sprt.elo_diff, sprt.elo_error_95, sprt.los, sprt.llr, sprt.lower_bound, sprt.upper_bound, sprt.status.as_str()
+            );
+            if sprt.status != SprtStatus::Running {
+                break;
+            }
+        }
+        return;
+    }
+
+    let base = Arc::new(load_nnue_or_default(base_path.as_deref()));
+    let worker_count = if threads == 0 {
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+    } else {
+        threads
+    }
+    .clamp(1, 32);
+
+    let batch_size = (worker_count * 2).max(4);
+    let mut played = 0usize;
+    while played < max_games {
+        let batch = batch_size.min(max_games - played);
+        let next_idx = AtomicUsize::new(0);
+        let bw = AtomicUsize::new(0);
+        let bl = AtomicUsize::new(0);
+        let bd = AtomicUsize::new(0);
+
+        std::thread::scope(|s| {
+            for _ in 0..worker_count {
+                let c_ref = &cand;
+                let b_ref = &base;
+                let n_ref = &next_idx;
+                let w_ref = &bw;
+                let l_ref = &bl;
+                let d_ref = &bd;
+                s.spawn(move || loop {
+                    let local_i = n_ref.fetch_add(1, Ordering::Relaxed);
+                    if local_i >= batch {
+                        break;
+                    }
+                    let g = played + local_i;
+                    let r = play_paired_eval_game(
+                        c_ref.clone(),
+                        b_ref.clone(),
+                        g / 2,
+                        g % 2 == 0,
+                        depth,
+                        120,
+                        20261231,
+                    );
+                    if r > 0.75 {
+                        w_ref.fetch_add(1, Ordering::Relaxed);
+                    } else if r < 0.25 {
+                        l_ref.fetch_add(1, Ordering::Relaxed);
+                    } else {
+                        d_ref.fetch_add(1, Ordering::Relaxed);
+                    }
+                });
+            }
+        });
+
+        wins += bw.load(Ordering::Relaxed);
+        losses += bl.load(Ordering::Relaxed);
+        draws += bd.load(Ordering::Relaxed);
+        played += batch;
+
+        let sprt = compute_sprt(wins, losses, draws, cfg);
+        println!(
+            "[sprt] games={} W={} L={} D={} win_rate={:.3} elo={:.1} (+/-{:.1}) los={:.3} llr={:.3} bounds=[{:.3},{:.3}] status={}",
+            sprt.total, sprt.wins, sprt.losses, sprt.draws, sprt.win_rate, sprt.elo_diff, sprt.elo_error_95, sprt.los, sprt.llr, sprt.lower_bound, sprt.upper_bound, sprt.status.as_str()
+        );
+        if sprt.status != SprtStatus::Running {
+            break;
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(|s| s.as_str()) == Some("--match-sprt") {
+        run_sprt_cli(&args);
+        return;
+    }
     if args.get(1).map(|s| s.as_str()) == Some("--train-selfplay") {
         let out_path = args.get(2).map(|s| s.as_str()).unwrap_or("default.kiju-nnue");
         let games = args.get(3).and_then(|s| s.parse::<usize>().ok()).unwrap_or(8);
