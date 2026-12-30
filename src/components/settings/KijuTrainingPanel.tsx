@@ -205,7 +205,7 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".kiju-nnue"
+          accept=".kiju-nnue,.nnue"
           onChange={(e) => void handleImportFile(e)}
           className="hidden"
         />
