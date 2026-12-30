@@ -7,6 +7,7 @@ use kiju_core::search::Searcher;
 use kiju_core::sprt::{
     compute_sprt, play_paired_eval_game, SprtConfig, SprtStatus, DIVERSIFIED_OPENING_MOVES,
 };
+use kiju_core::testset::run_testset;
 use kiju_core::time::{GoLimits, TimeManager};
 use kiju_core::tt::TranspositionTable;
 use kiju_core::types::KijuColor;
@@ -444,8 +445,66 @@ fn run_sprt_cli(args: &[String]) {
     }
 }
 
+fn run_testset_cli(args: &[String]) {
+    let mut depth: u8 = 2;
+    let mut telemetry_out: Option<String> = None;
+    let mut i = 2;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--depth" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u8>().ok()) {
+                    depth = v.max(1);
+                    i += 1;
+                }
+            }
+            "--telemetry-out" => {
+                if let Some(v) = args.get(i + 1) {
+                    telemetry_out = Some(v.clone());
+                    i += 1;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+
+    let nnue = KijuNnue::builtin_default();
+    let (summary, telemetries) = run_testset(&nnue, depth);
+    for item in &summary.items {
+        println!(
+            "[testset:item] id={} category={} status={} best_move={} nodes={}",
+            item.id,
+            item.category,
+            if item.passed { "PASS" } else { "FAIL" },
+            item.best_move,
+            item.nodes
+        );
+    }
+    println!(
+        "[testset] solved={}/{} rate={:.1}% total_nodes={} avg_nodes={}",
+        summary.solved,
+        summary.total,
+        summary.solve_rate * 100.0,
+        summary.total_nodes,
+        summary.avg_nodes
+    );
+
+    if let Some(path) = telemetry_out {
+        let lines: Vec<String> = telemetries.iter().map(|t| t.to_json_line()).collect();
+        if let Err(e) = std::fs::write(&path, lines.join("\n") + "\n") {
+            eprintln!("Failed to write telemetry {}: {}", path, e);
+            std::process::exit(1);
+        }
+        println!("[testset] wrote telemetry JSONL to {}", path);
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(|s| s.as_str()) == Some("--testset") {
+        run_testset_cli(&args);
+        return;
+    }
     if args.get(1).map(|s| s.as_str()) == Some("--match-sprt") {
         run_sprt_cli(&args);
         return;
