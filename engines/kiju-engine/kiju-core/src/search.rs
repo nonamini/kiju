@@ -32,6 +32,7 @@ struct SearchFrame {
     pv_node: bool,
     in_check: bool,
     allow_null: bool,
+    prev_to: usize,
     phase: FramePhase,
     tt_move: KijuMove,
     move_start: usize,
@@ -88,6 +89,12 @@ pub struct Searcher {
     time_mgr: TimeManager,
     killers: [[KijuMove; 2]; MAX_PLY],
     history: [[i32; 81]; 14],
+    cmh: Vec<i16>,
+    lmr_table: [[i8; 64]; 32],
+    asp_alpha: i32,
+    asp_beta: i32,
+    asp_delta: i32,
+    asp_active: bool,
     resign_threshold: i32,
     params: CompiledProfileParams,
     handicap_baseline_black_cp: i32,
@@ -159,6 +166,25 @@ impl Searcher {
             time_mgr,
             killers: [[KijuMove::NONE; 2]; MAX_PLY],
             history: [[0; 81]; 14],
+            cmh: vec![0i16; 82 * 14 * 81],
+            lmr_table: {
+                let mut t = [[0i8; 64]; 32];
+                let mut d = 1usize;
+                while d < 32 {
+                    let mut i = 1usize;
+                    while i < 64 {
+                        let r = 0.75 + (d as f32).ln() * (i as f32).ln() / 2.25;
+                        t[d][i] = r.max(0.0) as i8;
+                        i += 1;
+                    }
+                    d += 1;
+                }
+                t
+            },
+            asp_alpha: -SCORE_INF,
+            asp_beta: SCORE_INF,
+            asp_delta: 35,
+            asp_active: false,
             resign_threshold,
             params,
             handicap_baseline_black_cp,
@@ -320,6 +346,7 @@ impl Searcher {
                                 true,
                                 true,
                                 in_chk,
+                                mv.to_sq() as usize,
                             );
                         } else {
                             self.root_cursor += 1;
@@ -372,14 +399,27 @@ impl Searcher {
                     self.root_cursor = 0;
                     continue;
                 } else {
+                    if self.current_depth >= 4 && self.completed_depth > 0 {
+                        if !self.asp_active {
+                            self.asp_delta = self.params.search_params.aspiration_init_delta.max(15);
+                            self.asp_alpha = (self.prev_depth_score - self.asp_delta).max(-SCORE_INF);
+                            self.asp_beta = (self.prev_depth_score + self.asp_delta).min(SCORE_INF);
+                            self.asp_active = true;
+                        }
+                    } else {
+                        self.asp_alpha = -SCORE_INF;
+                        self.asp_beta = SCORE_INF;
+                        self.asp_active = false;
+                    }
                     self.push_frame(
                         self.current_depth as i8,
-                        -SCORE_INF,
-                        SCORE_INF,
+                        self.asp_alpha,
+                        self.asp_beta,
                         0,
                         true,
                         false,
                         board.in_check(),
+                        81,
                     );
                 }
             }
@@ -727,6 +767,7 @@ impl Searcher {
         pv_node: bool,
         allow_null: bool,
         in_check: bool,
+        prev_to: usize,
     ) {
         if ply < MAX_PLY {
             self.pv_len[ply] = 0;
@@ -740,6 +781,7 @@ impl Searcher {
             pv_node,
             in_check,
             allow_null,
+            prev_to: prev_to.min(81),
             phase: FramePhase::Init,
             tt_move: KijuMove::NONE,
             move_start: self.move_buf.len(),
@@ -789,7 +831,8 @@ impl Searcher {
                             let next_beta = -parent.alpha;
                             let next_ply = parent.ply + 1;
                             let in_chk = board.in_check();
-                            self.push_frame(next_depth, next_alpha, next_beta, next_ply, true, true, in_chk);
+                            let c_to = parent.child_move.to_sq() as usize;
+                            self.push_frame(next_depth, next_alpha, next_beta, next_ply, true, true, in_chk, c_to);
                             return;
                         }
                     } else if !parent.child_is_pv && child_score > parent.alpha && child_score < parent.beta {
@@ -800,7 +843,8 @@ impl Searcher {
                             let next_beta = -parent.alpha;
                             let next_ply = parent.ply + 1;
                             let in_chk = board.in_check();
-                            self.push_frame(next_depth, next_alpha, next_beta, next_ply, true, true, in_chk);
+                            let c_to = parent.child_move.to_sq() as usize;
+                            self.push_frame(next_depth, next_alpha, next_beta, next_ply, true, true, in_chk, c_to);
                             return;
                         }
                     }
@@ -847,6 +891,23 @@ impl Searcher {
         } else {
             // Single-PV root iteration completed
             if !self.stop_requested && !self.time_mgr.should_stop_hard(now_ms, self.nodes) {
+                if self.asp_active && (score <= self.asp_alpha || score >= self.asp_beta) {
+                    if self.asp_delta >= 600 {
+                        self.asp_alpha = -SCORE_INF;
+                        self.asp_beta = SCORE_INF;
+                        self.asp_active = false;
+                    } else {
+                        self.asp_delta = (self.asp_delta * 2).min(1200);
+                        if score <= self.asp_alpha {
+                            self.asp_alpha = (score - self.asp_delta).max(-SCORE_INF);
+                        }
+                        if score >= self.asp_beta {
+                            self.asp_beta = (score + self.asp_delta).min(SCORE_INF);
+                        }
+                    }
+                    return;
+                }
+                self.asp_active = false;
                 let r_len = self.pv_len[0];
                 let first_mv = if r_len > 0 {
                     self.pv_table[0][0]
@@ -1003,6 +1064,12 @@ impl Searcher {
                 }
                 self.stack[top_idx].tt_move = tt_move;
 
+                // Internal Iterative Reduction (IIR) when TT move is missing
+                if tt_move.is_none() && depth >= 4 {
+                    self.stack[top_idx].depth = depth - 1;
+                }
+                let depth = self.stack[top_idx].depth;
+
                 // Reverse Futility Pruning (RFP)
                 let sp = self.params.search_params;
                 if !pv_node && !in_check && depth <= sp.rfp_max_depth {
@@ -1034,6 +1101,7 @@ impl Searcher {
                             false,
                             false,
                             false,
+                            81,
                         );
                         return;
                     }
@@ -1053,9 +1121,10 @@ impl Searcher {
                 }
 
                 let tt_move = self.stack[top_idx].tt_move;
+                let prev_to = self.stack[top_idx].prev_to;
                 let start = self.move_buf.len();
                 for &mv in &raw {
-                    let s = self.score_move(board, mv, tt_move, ply);
+                    let s = self.score_move(board, mv, tt_move, ply, prev_to);
                     self.move_buf.push((mv, s));
                 }
                 self.raw_move_scratch = raw;
@@ -1084,6 +1153,10 @@ impl Searcher {
                             if let Some(p) = board.piece_at(best_move.from_sq()) {
                                 let h = &mut self.history[p.kind.index()][best_move.to_sq() as usize];
                                 *h = (*h + (depth as i32) * (depth as i32)).min(100_000);
+                                let cmh_idx =
+                                    (frame.prev_to.min(81) * 14 + p.kind.index()) * 81 + (best_move.to_sq() as usize);
+                                let c = &mut self.cmh[cmh_idx];
+                                *c = (*c as i32 + (depth as i32) * (depth as i32) * 4).clamp(-16_000, 16_000) as i16;
                             }
                         }
                     }
@@ -1121,6 +1194,18 @@ impl Searcher {
 
                 let is_quiet = mv.is_drop() || board.piece_at(mv.to_sq()).is_none();
 
+                // Main-search SEE pruning for losing quiet/non-promote moves at shallow depth
+                if !pv_node
+                    && !in_check
+                    && depth <= 3
+                    && idx >= 1
+                    && !mv.is_drop()
+                    && !mv.is_promote()
+                    && !board.see_ge(mv, -60 * (depth as i32))
+                {
+                    return;
+                }
+
                 // Futility Pruning for quiet moves at shallow depth
                 let sp = self.params.search_params;
                 if !pv_node && !in_check && depth <= sp.futility_max_depth && is_quiet && idx >= 1 {
@@ -1131,6 +1216,18 @@ impl Searcher {
                         return;
                     }
                 }
+                // Main-search SEE pruning for losing quiet/non-promote moves at shallow depth
+                if !pv_node
+                    && !in_check
+                    && depth <= 3
+                    && idx >= 1
+                    && !mv.is_drop()
+                    && !mv.is_promote()
+                    && !board.see_ge(mv, -60 * (depth as i32))
+                {
+                    return;
+                }
+
                 let frame = &mut self.stack[top_idx];
 
                 let cap = if !mv.is_drop() { board.piece_at(mv.to_sq()) } else { None };
@@ -1158,13 +1255,13 @@ impl Searcher {
                     && !in_check
                     && !next_in_check
                 {
-                    reduction = 1;
-                    if depth >= sp.lmr_deep_depth && idx >= sp.lmr_deep_move_idx {
-                        reduction = 2;
-                    }
+                    let d_idx = (depth as usize).clamp(1, 31);
+                    let m_idx = idx.clamp(1, 63);
+                    reduction = self.lmr_table[d_idx][m_idx];
                     if pv_node {
                         reduction = (reduction - 1).max(0);
                     }
+                    reduction = reduction.clamp(0, (depth - 2).max(0));
                 }
 
                 if reduction > 0 {
@@ -1193,13 +1290,14 @@ impl Searcher {
                     is_first && pv_node,
                     true,
                     next_in_check,
+                    mv.to_sq() as usize,
                 );
             }
             _ => {}
         }
     }
 
-    fn score_move(&self, board: &Board, mv: KijuMove, tt_move: KijuMove, ply: usize) -> i32 {
+    fn score_move(&self, board: &Board, mv: KijuMove, tt_move: KijuMove, ply: usize, prev_to: usize) -> i32 {
         if mv == tt_move {
             return 1_000_000;
         }
@@ -1229,7 +1327,9 @@ impl Searcher {
         }
         if !mv.is_drop() {
             if let Some(p) = board.piece_at(mv.from_sq()) {
-                return self.history[p.kind.index()][mv.to_sq() as usize];
+                let hist = self.history[p.kind.index()][mv.to_sq() as usize];
+                let cmh_idx = (prev_to.min(81) * 14 + p.kind.index()) * 81 + (mv.to_sq() as usize);
+                return hist + (self.cmh[cmh_idx] as i32);
             }
         }
         if mv.is_promote() {
@@ -1454,4 +1554,56 @@ fn splitmix64(mut x: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::time::GoLimits;
+
+    #[test]
+    fn aspiration_window_and_cmh_search_depth_4_cleanly() {
+        let nnue = Arc::new(KijuNnue::builtin_default());
+        let mut board = Board::startpos();
+        let mut tt = TranspositionTable::new(4);
+        let params = CompiledProfileParams::default();
+        let limits = GoLimits {
+            depth: Some(4),
+            ..GoLimits::default()
+        };
+        let time_mgr = TimeManager::new(
+            &limits,
+            board.side_to_move(),
+            0,
+            0,
+            false,
+            100,
+            4,
+            0,
+            None,
+            0,
+            PlayMode::Normal,
+            params.human_time_pacing,
+            false,
+            42,
+        );
+        let mut searcher = Searcher::new(
+            &mut board,
+            time_mgr,
+            -8000,
+            params,
+            0,
+            42,
+            1,
+            nnue,
+            EvalMode::Hybrid,
+        );
+        let mut steps = 0usize;
+        while !searcher.step(&mut board, &mut tt, 4096, (steps as u64) * 5) && steps < 4096 {
+            steps += 1;
+        }
+        assert!(searcher.is_finished());
+        assert!(searcher.completed_depth_result() >= 4);
+        assert!(!searcher.best_move_result().is_none());
+    }
 }
