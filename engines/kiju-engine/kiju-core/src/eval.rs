@@ -310,14 +310,14 @@ fn king_safety_and_danger(
         }
     }
 
-    let hand_power = (board.hand_count(enemy_color, KijuPieceKind::Gold) as i32 * 12
-        + board.hand_count(enemy_color, KijuPieceKind::Silver) as i32 * 10
-        + board.hand_count(enemy_color, KijuPieceKind::Rook) as i32 * 16
-        + board.hand_count(enemy_color, KijuPieceKind::Bishop) as i32 * 14
-        + board.hand_count(enemy_color, KijuPieceKind::Knight) as i32 * 7
-        + board.hand_count(enemy_color, KijuPieceKind::Lance) as i32 * 6
+    let hand_power = (board.hand_count(enemy_color, KijuPieceKind::Gold) as i32 * 16
+        + board.hand_count(enemy_color, KijuPieceKind::Silver) as i32 * 12
+        + board.hand_count(enemy_color, KijuPieceKind::Rook) as i32 * 20
+        + board.hand_count(enemy_color, KijuPieceKind::Bishop) as i32 * 16
+        + board.hand_count(enemy_color, KijuPieceKind::Knight) as i32 * 8
+        + board.hand_count(enemy_color, KijuPieceKind::Lance) as i32 * 7
         + board.hand_count(enemy_color, KijuPieceKind::Pawn) as i32 * 2)
-    .min(60);
+    .min(90);
 
     let total_board_danger = board_danger + ray_danger;
     if total_board_danger == 0 && hand_power == 0 {
@@ -330,29 +330,49 @@ fn king_safety_and_danger(
         kr
     };
     let exposure = if rel_rank >= 4 {
-        45
+        50
     } else if rel_rank == 3 {
-        32
+        36
     } else if rel_rank == 2 {
-        14
+        16
     } else {
         0
     };
     let naked_penalty = if shield_units == 0 {
-        18
+        32
     } else if shield_units == 1 {
-        8
+        16
+    } else if shield_units == 2 {
+        6
     } else {
         0
     };
     let hand_threat = if total_board_danger >= 15 || shield_units <= 2 {
-        hand_power * (6 - shield_units.min(5)) / 4
+        hand_power * (7 - shield_units.min(5)) / 4
     } else {
         0
     };
 
-    let danger_units = (total_board_danger + exposure + naked_penalty + hand_threat - shield_units * 5).max(0);
-    let danger_cp = ((danger_units * danger_units) / 18 + danger_units * 3 / 2).min(1800);
+    let danger_units = (total_board_danger + exposure + naked_penalty + hand_threat - shield_units * 4).max(0);
+    let danger_cp = ((danger_units * danger_units) / 14 + danger_units * 2).min(2800);
 
     (safety, danger_cp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn king_in_mating_net_overrides_material_advantage() {
+        // Black is ahead in material (~+800cp) but Black's king on 5i
+        // is surrounded by White's Silver/Dragon/Gold-in-hand mating net.
+        let b = Board::from_sfen("4k4/9/9/9/9/9/9/3s1+r3/4K4 b BGg 1").unwrap();
+        let score = evaluate(&b);
+        assert!(
+            score < 0,
+            "expected negative eval when king is in mating net, got {}",
+            score
+        );
+    }
 }

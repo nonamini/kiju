@@ -1194,14 +1194,13 @@ impl Searcher {
 
                 let is_quiet = mv.is_drop() || board.piece_at(mv.to_sq()).is_none();
 
-                // Main-search SEE pruning for losing quiet/non-promote moves at shallow depth
+                // Main-search SEE pruning for losing non-promote moves and hanging drops at shallow depth
                 if !pv_node
                     && !in_check
                     && depth <= 3
                     && idx >= 1
-                    && !mv.is_drop()
                     && !mv.is_promote()
-                    && !board.see_ge(mv, -60 * (depth as i32))
+                    && !board.see_ge(mv, if mv.is_drop() { -150 } else { -60 * (depth as i32) })
                 {
                     return;
                 }
@@ -1216,14 +1215,13 @@ impl Searcher {
                         return;
                     }
                 }
-                // Main-search SEE pruning for losing quiet/non-promote moves at shallow depth
+                // Main-search SEE pruning for losing non-promote moves and hanging drops at shallow depth
                 if !pv_node
                     && !in_check
                     && depth <= 3
                     && idx >= 1
-                    && !mv.is_drop()
                     && !mv.is_promote()
-                    && !board.see_ge(mv, -60 * (depth as i32))
+                    && !board.see_ge(mv, if mv.is_drop() { -150 } else { -60 * (depth as i32) })
                 {
                     return;
                 }
@@ -1301,6 +1299,13 @@ impl Searcher {
         if mv == tt_move {
             return 1_000_000;
         }
+        if mv.is_drop() {
+            let see_val = board.see(mv);
+            if see_val < 0 {
+                return -50_000 + see_val;
+            }
+            return 0;
+        }
         if !mv.is_drop() {
             if let Some(victim) = board.piece_at(mv.to_sq()) {
                 let attacker_val = board
@@ -1324,6 +1329,13 @@ impl Searcher {
             if self.killers[ply][1] == mv {
                 return 350_000;
             }
+        }
+        if mv.is_drop() {
+            let see_val = board.see(mv);
+            if see_val < 0 {
+                return -50_000 + see_val;
+            }
+            return 0;
         }
         if !mv.is_drop() {
             if let Some(p) = board.piece_at(mv.from_sq()) {
@@ -1605,5 +1617,50 @@ mod tests {
         assert!(searcher.is_finished());
         assert!(searcher.completed_depth_result() >= 4);
         assert!(!searcher.best_move_result().is_none());
+    }
+
+    #[test]
+    fn avoids_meaningless_hanging_knight_drop_into_horse() {
+        // White Horse on 9i attacks 8i; Black has Knight in hand and should not drop N*8i for free.
+        let nnue = Arc::new(KijuNnue::builtin_default());
+        let mut board = Board::from_sfen("4k4/9/9/9/9/9/9/9/+b3K4 b N 1").unwrap();
+        let mut tt = TranspositionTable::new(4);
+        let params = CompiledProfileParams::default();
+        let limits = GoLimits {
+            depth: Some(2),
+            ..GoLimits::default()
+        };
+        let time_mgr = TimeManager::new(
+            &limits,
+            board.side_to_move(),
+            0,
+            0,
+            false,
+            100,
+            2,
+            0,
+            None,
+            0,
+            PlayMode::Normal,
+            params.human_time_pacing,
+            false,
+            42,
+        );
+        let mut searcher = Searcher::new(
+            &mut board,
+            time_mgr,
+            -8000,
+            params,
+            0,
+            42,
+            1,
+            nnue,
+            EvalMode::Hybrid,
+        );
+        let mut steps = 0usize;
+        while !searcher.step(&mut board, &mut tt, 4096, (steps as u64) * 5) && steps < 4096 {
+            steps += 1;
+        }
+        assert_ne!(searcher.best_move_result().to_usi(), "N*8i");
     }
 }
