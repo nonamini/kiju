@@ -499,8 +499,89 @@ fn run_testset_cli(args: &[String]) {
     }
 }
 
+fn run_distill_mine_cli(args: &[String]) {
+    let mut games: usize = 8;
+    let mut shallow_depth: u8 = 2;
+    let mut deep_depth: u8 = 4;
+    let mut max_samples: usize = 256;
+    let mut out_path = String::from("kiju.kiju-nnue");
+    let mut tsv_out: Option<String> = None;
+
+    let mut i = 2;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--games" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                    games = v.max(1);
+                    i += 1;
+                }
+            }
+            "--shallow" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u8>().ok()) {
+                    shallow_depth = v.max(1);
+                    i += 1;
+                }
+            }
+            "--deep" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u8>().ok()) {
+                    deep_depth = v.max(2);
+                    i += 1;
+                }
+            }
+            "--max-samples" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                    max_samples = v.max(16);
+                    i += 1;
+                }
+            }
+            "--out" => {
+                if let Some(v) = args.get(i + 1) {
+                    out_path = v.clone();
+                    i += 1;
+                }
+            }
+            "--tsv-out" => {
+                if let Some(v) = args.get(i + 1) {
+                    tsv_out = Some(v.clone());
+                    i += 1;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+
+    let mut net = load_nnue_or_default(Some(&out_path));
+    let samples = net.mine_surprise_samples(games, shallow_depth, deep_depth, max_samples, 20261231);
+    let avg_surprise = if samples.is_empty() {
+        0.0
+    } else {
+        samples.iter().map(|s| s.surprise as f64).sum::<f64>() / samples.len() as f64
+    };
+    if let Some(tsv_path) = tsv_out {
+        let mut lines = Vec::with_capacity(samples.len());
+        for s in &samples {
+            lines.push(format!("{}\t{}\t{}@{}", s.sfen, s.outcome_black, s.best_move, s.eval_deep));
+        }
+        let _ = std::fs::write(&tsv_path, lines.join("\n") + "\n");
+    }
+    let stats = net.train_on_distill_samples(&samples, 0.002);
+    if let Err(e) = std::fs::write(&out_path, net.to_bytes()) {
+        eprintln!("Failed to write {}: {}", out_path, e);
+        std::process::exit(1);
+    }
+    println!(
+        "[distill] samples={} avg_surprise={:.1} final_mse={:.6} wrote={}",
+        stats.positions, avg_surprise, stats.final_mse, out_path
+    );
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(|s| s.as_str()) == Some("--distill-mine") {
+        run_distill_mine_cli(&args);
+        return;
+    }
     if args.get(1).map(|s| s.as_str()) == Some("--validate-profile") {
         let Some(path) = args.get(2) else {
             eprintln!("Usage: DennoKiju-Type0 --validate-profile <path.json>");

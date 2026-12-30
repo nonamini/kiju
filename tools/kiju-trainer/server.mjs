@@ -305,6 +305,65 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'POST' && pathname === '/api/distill/start') {
+    if (activeChild) {
+      sendJson(res, 409, { error: 'Another process is already running' });
+      return;
+    }
+    if (!fs.existsSync(EXE_PATH)) {
+      sendJson(res, 400, { error: `Native binary not found: ${EXE_PATH}` });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const games = Math.max(1, Math.min(100, Number(body.games) || 6));
+      const shallow = Math.max(1, Math.min(4, Number(body.shallow) || 2));
+      const deep = Math.max(shallow + 1, Math.min(8, Number(body.deep) || 4));
+      const outName = sanitizeModelName(body.outName || 'kiju.kiju-nnue');
+      const outPath = path.join(MODELS_DIR, outName);
+      const args = [
+        '--distill-mine',
+        '--games',
+        String(games),
+        '--shallow',
+        String(shallow),
+        '--deep',
+        String(deep),
+        '--out',
+        outPath,
+      ];
+      logs = [];
+      activeChild = spawn(EXE_PATH, args, { cwd: ROOT_DIR });
+      broadcast('status', { running: true });
+      appendLog(`[distill] Started: ${EXE_NAME} ${args.join(' ')}`);
+
+      let stdoutBuf = '';
+      activeChild.stdout.on('data', (chunk) => {
+        stdoutBuf += chunk.toString('utf-8');
+        const parts = stdoutBuf.split(/\r?\n/);
+        stdoutBuf = parts.pop() || '';
+        for (const line of parts) {
+          if (line.trim()) appendLog(line);
+        }
+      });
+      activeChild.stderr.on('data', (chunk) => {
+        const text = chunk.toString('utf-8').trim();
+        if (text) appendLog(`[stderr] ${text}`);
+      });
+      activeChild.on('close', (code) => {
+        if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
+        appendLog(`[distill] Process exited with code ${code}`);
+        activeChild = null;
+        broadcast('done', { code, running: false });
+        broadcast('status', { running: false });
+      });
+      sendJson(res, 200, { ok: true });
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
   if (req.method === 'POST' && pathname === '/api/stop') {
     if (activeChild) {
       activeChild.kill();

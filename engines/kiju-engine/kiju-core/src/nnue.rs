@@ -88,6 +88,16 @@ pub struct SelfPlayStats {
     pub final_mse: f32,
 }
 
+#[derive(Clone, Debug)]
+pub struct DistillSample {
+    pub sfen: String,
+    pub best_move: String,
+    pub eval_shallow: i32,
+    pub eval_deep: i32,
+    pub surprise: i32,
+    pub outcome_black: f32,
+}
+
 impl KijuNnue {
     /// Deterministically initializes a clean-license bootstrap network from Shogi priors.
     /// Heap-allocated so `.wasm` static `.rodata` remains compact.
@@ -974,6 +984,241 @@ impl KijuNnue {
             },
         }
     }
+
+    /// Mines prioritized surprise positions (70% top-surprise + 30% uniform) from self-play.
+    pub fn mine_surprise_samples(
+        &self,
+        games: usize,
+        shallow_depth: u8,
+        deep_depth: u8,
+        max_samples: usize,
+        seed: u64,
+    ) -> Vec<DistillSample> {
+        let mut all_samples: Vec<DistillSample> = Vec::new();
+        let nnue_arc = Arc::new(self.clone());
+        let params = CompiledProfileParams {
+            play_mode: PlayMode::Normal,
+            human_time_pacing: HumanTimePacing::Off,
+            ..CompiledProfileParams::default()
+        };
+        let mut rng = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+
+        for g in 0..games {
+            let mut board = crate::sprt::opening_board_for_pair(g);
+            let mut tt = TranspositionTable::new(4);
+            let mut game_pos: Vec<(String, String, i32, i32)> = Vec::new();
+            let mut outcome_black = 0.5f32;
+
+            for ply in 0..100usize {
+                let mut legal = Vec::with_capacity(64);
+                board.generate_legal_moves(&mut legal);
+                if legal.is_empty() {
+                    outcome_black = if board.side_to_move() == KijuColor::Black { 0.0 } else { 1.0 };
+                    break;
+                }
+
+                let sfen = board.to_normalized_sfen();
+                let stm = board.side_to_move();
+                let s_sign = if stm == KijuColor::Black { 1 } else { -1 };
+
+                let eval_shallow = {
+                    let limits = GoLimits {
+                        depth: Some(shallow_depth.max(1)),
+                        ..GoLimits::default()
+                    };
+                    let tm = TimeManager::new(
+                        &limits, stm, 0, 0, false, 100, shallow_depth.max(1), 0, None, ply + 4,
+                        PlayMode::Normal, HumanTimePacing::Off, false, rng,
+                    );
+                    let mut searcher = Searcher::new(
+                        &mut board, tm, -3000, params.clone(), 0, rng, 1, nnue_arc.clone(), EvalMode::Hybrid,
+                    );
+                    let mut steps = 0usize;
+                    while !searcher.step(&mut board, &mut tt, 4096, (steps as u64) * 5) && steps < 4096 {
+                        steps += 1;
+                    }
+                    searcher.best_score_result() * s_sign
+                };
+
+                let (best_mv, eval_deep) = {
+                    let limits = GoLimits {
+                        depth: Some(deep_depth.max(shallow_depth + 1)),
+                        ..GoLimits::default()
+                    };
+                    let tm = TimeManager::new(
+                        &limits, stm, 0, 0, false, 100, deep_depth.max(shallow_depth + 1), 0, None, ply + 4,
+                        PlayMode::Normal, HumanTimePacing::Off, false, rng ^ 0x55,
+                    );
+                    let mut searcher = Searcher::new(
+                        &mut board, tm, -3000, params.clone(), 0, rng ^ 0x55, 1, nnue_arc.clone(), EvalMode::Hybrid,
+                    );
+                    let mut steps = 0usize;
+                    while !searcher.step(&mut board, &mut tt, 4096, (steps as u64) * 5) && steps < 4096 {
+                        steps += 1;
+                    }
+                    (searcher.best_move_result(), searcher.best_score_result() * s_sign)
+                };
+
+                let chosen = if best_mv.is_none() { legal[0] } else { best_mv };
+                if ply % 2 == 0 {
+                    game_pos.push((sfen, chosen.to_usi(), eval_shallow, eval_deep));
+                }
+                rng = splitmix(rng ^ (ply as u64));
+                if !board.make_move(chosen) {
+                    break;
+                }
+            }
+
+            for (sfen, best_move, eval_shallow, eval_deep) in game_pos {
+                let surprise = (eval_deep - eval_shallow).abs();
+                all_samples.push(DistillSample {
+                    sfen,
+                    best_move,
+                    eval_shallow,
+                    eval_deep,
+                    surprise,
+                    outcome_black,
+                });
+            }
+        }
+
+        if all_samples.len() <= max_samples {
+            return all_samples;
+        }
+        all_samples.sort_by(|a, b| b.surprise.cmp(&a.surprise));
+        let top_k = (max_samples * 70 / 100).min(all_samples.len());
+        let mut selected = all_samples[..top_k].to_vec();
+        let rest = &all_samples[top_k..];
+        let uniform_need = max_samples.saturating_sub(selected.len()).min(rest.len());
+        if uniform_need > 0 {
+            let step = (rest.len() / uniform_need).max(1);
+            for i in (0..rest.len()).step_by(step).take(uniform_need) {
+                selected.push(rest[i].clone());
+            }
+        }
+        selected
+    }
+
+    /// Trains NNUE weights on distilled samples using sparse AdamW (`O(nnz)` per sample).
+    pub fn train_on_distill_samples(&mut self, samples: &[DistillSample], lr: f32) -> SelfPlayStats {
+        if samples.is_empty() {
+            return SelfPlayStats {
+                games: 0,
+                positions: 0,
+                final_mse: 0.0,
+            };
+        }
+        let lr = lr.clamp(0.0001, 0.02);
+        let beta1 = 0.9f32;
+        let beta2 = 0.999f32;
+        let eps = 1e-8f32;
+        let wd = 1e-4f32;
+
+        let mut f_b1 = [0.0f32; NNUE_HIDDEN_DIM];
+        for i in 0..NNUE_HIDDEN_DIM {
+            f_b1[i] = self.b1[i] as f32;
+        }
+        let mut f_w1: Vec<f32> = self.w1.iter().map(|&v| v as f32).collect();
+        let mut m_w1 = vec![0.0f32; f_w1.len()];
+        let mut v_w1 = vec![0.0f32; f_w1.len()];
+        let mut f_b2 = self.b2 as f32;
+        let mut f_w2 = [0.0f32; NNUE_HIDDEN_DIM * 2];
+        for i in 0..(NNUE_HIDDEN_DIM * 2) {
+            f_w2[i] = self.w2[i] as f32;
+        }
+
+        let mut total_sq_err = 0.0f32;
+        let mut positions = 0usize;
+
+        for (step_idx, sample) in samples.iter().enumerate() {
+            let Ok(board) = Board::from_sfen(&sample.sfen) else {
+                continue;
+            };
+            let (own_f, opp_f) = extract_feature_lists(&board);
+            let stm = board.side_to_move();
+            let s_sign = if stm == KijuColor::Black { 1.0 } else { -1.0 };
+            let target_outcome = if stm == KijuColor::Black {
+                sample.outcome_black
+            } else {
+                1.0 - sample.outcome_black
+            };
+            let target = 0.75 * sigmoid((sample.eval_deep as f32 * s_sign) / 600.0) + 0.25 * target_outcome;
+
+            let mut acc_own = f_b1;
+            let mut acc_opp = f_b1;
+            for &f in &own_f {
+                let base = f * NNUE_HIDDEN_DIM;
+                for i in 0..NNUE_HIDDEN_DIM {
+                    acc_own[i] += f_w1[base + i];
+                }
+            }
+            for &f in &opp_f {
+                let base = f * NNUE_HIDDEN_DIM;
+                for i in 0..NNUE_HIDDEN_DIM {
+                    acc_opp[i] += f_w1[base + i];
+                }
+            }
+
+            let mut sum = f_b2;
+            for i in 0..NNUE_HIDDEN_DIM {
+                sum += acc_own[i].clamp(0.0, 127.0) * f_w2[i];
+                sum += acc_opp[i].clamp(0.0, 127.0) * f_w2[NNUE_HIDDEN_DIM + i];
+            }
+            let pred_cp = (sum * 16.0) / ((QA * QB) as f32);
+            let pred = sigmoid(pred_cp / 600.0);
+            let err = pred - target;
+            total_sq_err += err * err;
+            positions += 1;
+
+            let d_sum = err * pred * (1.0 - pred) * 0.25;
+            let t = (step_idx + 1) as i32;
+            let bc1 = 1.0 - beta1.powi(t);
+            let bc2 = 1.0 - beta2.powi(t);
+            f_b2 -= lr * d_sum;
+            for i in 0..NNUE_HIDDEN_DIM {
+                let a_own = acc_own[i].clamp(0.0, 127.0);
+                let a_opp = acc_opp[i].clamp(0.0, 127.0);
+                let g_own = if acc_own[i] > 0.0 && acc_own[i] < 127.0 { d_sum * f_w2[i] } else { 0.0 };
+                let g_opp = if acc_opp[i] > 0.0 && acc_opp[i] < 127.0 { d_sum * f_w2[NNUE_HIDDEN_DIM + i] } else { 0.0 };
+                f_w2[i] -= lr * d_sum * a_own;
+                f_w2[NNUE_HIDDEN_DIM + i] -= lr * d_sum * a_opp;
+                f_b1[i] -= lr * (g_own + g_opp);
+                for &f in &own_f {
+                    let idx = f * NNUE_HIDDEN_DIM + i;
+                    m_w1[idx] = beta1 * m_w1[idx] + (1.0 - beta1) * g_own;
+                    v_w1[idx] = beta2 * v_w1[idx] + (1.0 - beta2) * g_own * g_own;
+                    let m_hat = m_w1[idx] / bc1;
+                    let v_hat = v_w1[idx] / bc2;
+                    f_w1[idx] -= lr * (m_hat / (v_hat.sqrt() + eps) + wd * f_w1[idx]);
+                }
+                for &f in &opp_f {
+                    let idx = f * NNUE_HIDDEN_DIM + i;
+                    m_w1[idx] = beta1 * m_w1[idx] + (1.0 - beta1) * g_opp;
+                    v_w1[idx] = beta2 * v_w1[idx] + (1.0 - beta2) * g_opp * g_opp;
+                    let m_hat = m_w1[idx] / bc1;
+                    let v_hat = v_w1[idx] / bc2;
+                    f_w1[idx] -= lr * (m_hat / (v_hat.sqrt() + eps) + wd * f_w1[idx]);
+                }
+            }
+        }
+
+        for i in 0..NNUE_HIDDEN_DIM {
+            self.b1[i] = f_b1[i].round().clamp(-32000.0, 32000.0) as i16;
+        }
+        for (dst, &src) in self.w1.iter_mut().zip(f_w1.iter()) {
+            *dst = src.round().clamp(-32000.0, 32000.0) as i16;
+        }
+        self.b2 = f_b2.round() as i32;
+        for i in 0..(NNUE_HIDDEN_DIM * 2) {
+            self.w2[i] = f_w2[i].round().clamp(-32000.0, 32000.0) as i16;
+        }
+
+        SelfPlayStats {
+            games: samples.len(),
+            positions,
+            final_mse: if positions > 0 { total_sq_err / (positions as f32) } else { 0.0 },
+        }
+    }
 }
 
 #[inline]
@@ -1452,6 +1697,15 @@ mod tests {
         assert_eq!(serial.wins, parallel.wins);
         assert_eq!(serial.losses, parallel.losses);
         assert_eq!(serial.draws, parallel.draws);
+    }
+
+    #[test]
+    fn distill_mine_and_train_updates_weights_cleanly() {
+        let mut nnue = KijuNnue::builtin_default();
+        let samples = nnue.mine_surprise_samples(1, 1, 2, 8, 20261231);
+        assert!(!samples.is_empty());
+        let stats = nnue.train_on_distill_samples(&samples, 0.002);
+        assert_eq!(stats.positions, samples.len());
     }
 
     #[test]
