@@ -167,6 +167,10 @@ impl Searcher {
         self.best_score
     }
 
+    pub fn completed_depth_result(&self) -> u8 {
+        self.completed_depth
+    }
+
     #[inline]
     fn use_root_candidates(&self) -> bool {
         self.multi_pv > 1 || self.params.play_mode != PlayMode::Normal
