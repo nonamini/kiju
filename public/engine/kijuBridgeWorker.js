@@ -521,6 +521,13 @@ self.onmessage = function (event) {
       }
       break;
 
+    case 'RESET_NNUE_DEFAULT':
+      queuedNnueBuffer = null;
+      if (isReady && wasmExports && engineHandle && wasmExports.kiju_reset_nnue_default) {
+        wasmExports.kiju_reset_nnue_default(engineHandle);
+      }
+      break;
+
     case 'TRAIN_ON_GAME': {
       if (!wasmExports || !engineHandle || !wasmExports.kiju_train_on_game || !wasmExports.kiju_export_nnue) {
         self.postMessage({

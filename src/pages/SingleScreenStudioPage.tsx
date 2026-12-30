@@ -126,6 +126,7 @@ import {
 import { DENNO_KIJU_ENGINE_ID } from '../engine/engineConfig';
 import {
   loadKijuTrainingMeta,
+  loadTrainedModelBytes,
   saveKijuTrainingMeta,
   saveTrainedNnueBytes,
 } from '../engine/kijuTrainingStore';
@@ -1167,6 +1168,45 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
     });
   }, [engine.isReady, engine.activeEngineId, customNnueFileName, engine]);
 
+  const trainedModelBuffersRef = useRef<Map<string, ArrayBuffer>>(new Map());
+  const appliedEngineNnueKeyRef = useRef<string | null>(null);
+  const [trainedModelsReloadTick, setTrainedModelsReloadTick] = useState(0);
+
+  useEffect(() => {
+    const onUpdated = () => {
+      appliedEngineNnueKeyRef.current = null;
+      setTrainedModelsReloadTick((v) => v + 1);
+    };
+    window.addEventListener('kiju-trained-model-updated', onUpdated);
+    return () => window.removeEventListener('kiju-trained-model-updated', onUpdated);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const meta = loadKijuTrainingMeta();
+    const ids = new Set<string>(['base']);
+    if (meta.activeModelId) ids.add(meta.activeModelId);
+    if (senteDennoKijuConfig.trainedModelId) ids.add(senteDennoKijuConfig.trainedModelId);
+    if (goteDennoKijuConfig.trainedModelId) ids.add(goteDennoKijuConfig.trainedModelId);
+
+    void Promise.all(
+      Array.from(ids).map(async (id) => {
+        if (id === 'builtin' || id === 'active') return;
+        const buf = await loadTrainedModelBytes(id);
+        if (!cancelled && buf) {
+          trainedModelBuffersRef.current.set(id, buf);
+        }
+      })
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    trainedModelsReloadTick,
+    senteDennoKijuConfig.trainedModelId,
+    goteDennoKijuConfig.trainedModelId,
+  ]);
+
   const trainedMatchKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (
@@ -1244,6 +1284,8 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
         ],
       };
       saveKijuTrainingMeta(nextMeta);
+      trainedModelBuffersRef.current.set('base', res.nnueBuffer);
+      appliedEngineNnueKeyRef.current = 'model:base';
       const uid = auth?.currentUser?.uid;
       if (uid) {
         void pushKijuTrainingToCloud(uid, nextMeta, res.nnueBuffer);
@@ -1358,6 +1400,33 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
       budgetMs: displayBudgetMs,
     });
     if (activeParticipant === DENNO_KIJU_ENGINE_ID) {
+      if (!customNnueFileName) {
+        const rawChoice = sideDennoCfg.trainedModelId || 'active';
+        const meta = loadKijuTrainingMeta();
+        const targetModelId =
+          rawChoice === 'builtin'
+            ? 'builtin'
+            : rawChoice === 'active'
+              ? meta.enabled
+                ? meta.activeModelId || 'base'
+                : 'builtin'
+              : rawChoice;
+        if (targetModelId === 'builtin') {
+          if (appliedEngineNnueKeyRef.current !== 'builtin') {
+            engine.resetNnueDefault();
+            appliedEngineNnueKeyRef.current = 'builtin';
+          }
+        } else {
+          const buf = trainedModelBuffersRef.current.get(targetModelId);
+          if (buf && appliedEngineNnueKeyRef.current !== `model:${targetModelId}`) {
+            engine.loadNnueWeights(buf);
+            appliedEngineNnueKeyRef.current = `model:${targetModelId}`;
+          } else if (!buf && appliedEngineNnueKeyRef.current !== 'builtin') {
+            engine.resetNnueDefault();
+            appliedEngineNnueKeyRef.current = 'builtin';
+          }
+        }
+      }
       if (sideDennoCfg.customProfileJson) {
         engine.loadProfileJson(sideDennoCfg.customProfileJson);
       } else if (sideDennoCfg.bookSource === 'tree_weak') {

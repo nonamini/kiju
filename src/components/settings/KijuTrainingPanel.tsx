@@ -15,7 +15,11 @@ import {
   upsertTrainedModel,
 } from '../../engine/kijuTrainingStore';
 import { auth } from '../../services/firebase';
-import { syncKijuTrainingWithCloud } from '../../services/firestoreKijuTrainingSync';
+import {
+  deleteNamedTrainedModelFromCloud,
+  pushNamedTrainedModelToCloud,
+  syncKijuTrainingWithCloud,
+} from '../../services/firestoreKijuTrainingSync';
 import { loadKifuRecords } from '../../utils/kifuRecordStorage';
 import { loadPlayerProfiles } from '../../utils/playerStorage';
 import {
@@ -65,8 +69,12 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
     try {
       const res = await syncKijuTrainingWithCloud(uid);
       setMeta(loadKijuTrainingMeta());
-      if (res.status === 'pulled' && res.nnueBuffer) {
-        onApplyNnueWeights?.(res.nnueBuffer);
+      setSavedModels(listTrainedModels());
+      if (res.status === 'pulled') {
+        if (res.nnueBuffer) {
+          onApplyNnueWeights?.(res.nnueBuffer);
+        }
+        window.dispatchEvent(new CustomEvent('kiju-trained-model-updated'));
         setSyncMessage(t('kiju_training.sync_pulled'));
       } else if (res.status === 'pushed') {
         if (!silent) setSyncMessage(t('kiju_training.sync_pushed'));
@@ -116,6 +124,7 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
   const handleReset = async () => {
     if (!window.confirm(t('kiju_training.reset_confirm'))) return;
     await resetTrainedNnue();
+    setActiveTrainedModelId('base');
     setMeta(loadKijuTrainingMeta());
   };
 
@@ -160,6 +169,9 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
         updatedAt: new Date().toISOString(),
       };
       await upsertTrainedModel(entry, res.nnueBuffer);
+      if (uid) {
+        void pushNamedTrainedModelToCloud(uid, entry, res.nnueBuffer);
+      }
       setActiveTrainedModelId(modelId);
       onApplyNnueWeights?.(res.nnueBuffer);
       setSavedModels(listTrainedModels());
@@ -195,6 +207,9 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
 
   const handleDeleteModel = async (modelId: string) => {
     await deleteTrainedModel(modelId);
+    if (uid) {
+      void deleteNamedTrainedModelFromCloud(uid, modelId);
+    }
     setSavedModels(listTrainedModels());
     setMeta(loadKijuTrainingMeta());
   };

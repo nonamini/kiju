@@ -41,6 +41,10 @@ import {
   deleteCustomEngineModelBinary,
   saveCustomEngineModelBinary,
 } from '../../../engine/customEngineModelStore';
+import {
+  listTrainedModels,
+  loadKijuTrainingMeta,
+} from '../../../engine/kijuTrainingStore';
 import { loadPlayerProfiles } from '../../../utils/playerStorage';
 import { StudioMatchOutcome } from '../../kifu/StudioMatchResultModal';
 import { P2pConnectedSession } from '../../sparring/P2pMatchModal';
@@ -167,6 +171,20 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
   hudProps,
 }) => {
   const { t } = useTranslation();
+  const [trainedModelsTick, setTrainedModelsTick] = React.useState(0);
+  React.useEffect(() => {
+    const onUpdated = () => setTrainedModelsTick((v) => v + 1);
+    window.addEventListener('kiju-trained-model-updated', onUpdated);
+    return () => window.removeEventListener('kiju-trained-model-updated', onUpdated);
+  }, []);
+  const trainedModels = React.useMemo(
+    () => listTrainedModels(),
+    [trainedModelsTick]
+  );
+  const trainingMeta = React.useMemo(
+    () => loadKijuTrainingMeta(),
+    [trainedModelsTick]
+  );
   const isAiVsAi =
     setupProps.matchSentePlayer !== 'human' &&
     setupProps.matchGotePlayer !== 'human';
@@ -390,6 +408,40 @@ export const AiMatchModePanel: React.FC<AiMatchModePanelProps> = ({
           />
           <span>{t('ai_sparring.denno_kiju_adaptive')}</span>
         </label>
+      </div>
+      <div>
+        <div className="text-[10px] text-slate-400 mb-0.5">
+          🧠 {t('ai_sparring.denno_kiju_trained_model')}
+        </div>
+        <select
+          value={cfg.trainedModelId || 'active'}
+          disabled={isMatchActive}
+          onChange={(e) =>
+            onChange({
+              ...cfg,
+              trainedModelId:
+                e.target.value === 'active' ? undefined : e.target.value,
+            })
+          }
+          className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200"
+        >
+          <option value="active">
+            {t('ai_sparring.trained_model_active_default')}
+          </option>
+          <option value="builtin">
+            {t('ai_sparring.trained_model_builtin')}
+          </option>
+          {trainingMeta.generation > 0 && (
+            <option value="base">
+              {t('kiju_training.base_model_name')} (Gen {trainingMeta.generation})
+            </option>
+          )}
+          {trainedModels.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name} (Gen {m.generation} / {m.gamesLearned}G)
+            </option>
+          ))}
+        </select>
       </div>
       {cfg.adaptiveDifficulty && adaptiveSummary && (
         <div className="text-[10px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded px-2 py-0.5">

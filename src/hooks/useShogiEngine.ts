@@ -47,6 +47,7 @@ export interface UseShogiEngineReturn {
   loadProfileJson: (profileJson: string) => void;
   loadBookData: (bookData: string) => void;
   loadNnueWeights: (nnueBuffer: ArrayBuffer) => void;
+  resetNnueDefault: () => void;
   trainOnGame: (
     startSfen: string,
     moves: string[],
@@ -282,6 +283,10 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     bridgeRef.current.loadNnueWeights(nnueBuffer);
   }, []);
 
+  const resetNnueDefault = useCallback(() => {
+    bridgeRef.current.resetNnueDefault();
+  }, []);
+
   const trainOnGame = useCallback(
     (startSfen: string, moves: string[], outcomeBlack: number, lr?: number) => {
       return bridgeRef.current.trainOnGame(startSfen, moves, outcomeBlack, lr);
@@ -313,6 +318,7 @@ export function useShogiEngine(options: UseShogiEngineOptions = {}): UseShogiEng
     loadProfileJson,
     loadBookData,
     loadNnueWeights,
+    resetNnueDefault,
     trainOnGame,
     searchPosition,
     stop,

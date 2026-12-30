@@ -156,6 +156,15 @@ pub extern "C" fn kiju_load_nnue_bytes(
 }
 
 #[no_mangle]
+pub extern "C" fn kiju_reset_nnue_default(handle: *mut WasmEngineHandle) {
+    if !handle.is_null() {
+        unsafe {
+            (*handle).engine.reset_nnue_default();
+        }
+    }
+}
+
+#[no_mangle]
 pub extern "C" fn kiju_train_on_game(
     handle: *mut WasmEngineHandle,
     sfen_ptr: *const u8,

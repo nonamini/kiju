@@ -84,6 +84,7 @@ describe('dennoKijuMatchConfig', () => {
       skillLevel: 99,
       humanTimePacing: 'DeepThinker',
       mateThinkDelay: true,
+      trainedModelId: 'player-fujii',
     });
     saveDennoKijuSideConfig(1, {
       ...DEFAULT_DENNO_KIJU_SIDE_CONFIG,
@@ -92,14 +93,17 @@ describe('dennoKijuMatchConfig', () => {
       skillLevel: -5,
       humanTimePacing: 'RapidBluff',
       mateThinkDelay: false,
+      trainedModelId: 'builtin',
     });
 
     const sente = loadDennoKijuSideConfig(0);
     const gote = loadDennoKijuSideConfig(1);
     expect(sente.skillLevel).toBe(20);
     expect(sente.playMode).toBe('HumanPractical');
+    expect(sente.trainedModelId).toBe('player-fujii');
     expect(gote.skillLevel).toBe(0);
     expect(gote.playMode).toBe('WorstMove');
+    expect(gote.trainedModelId).toBe('builtin');
   });
 
   it('scales thinking time per preset opening/endgame percentages and persists Gote preset id', () => {

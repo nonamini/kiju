@@ -738,6 +738,13 @@ export class ShogiEngineBridge {
     this.sendCommandToWorker({ type: 'LOAD_NNUE_WEIGHTS', nnueBuffer });
   }
 
+  /**
+   * Resets DennoKiju-Type0 Wasm NNUE weights to the built-in default.
+   */
+  public resetNnueDefault(): void {
+    this.sendCommandToWorker({ type: 'RESET_NNUE_DEFAULT' });
+  }
+
   private pendingTrainResolvers = new Map<
     string,
     (res: { positionsLearned: number; nnueBuffer: ArrayBuffer } | null) => void
