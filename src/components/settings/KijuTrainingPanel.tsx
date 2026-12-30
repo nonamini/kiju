@@ -1,15 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  deleteTrainedModel,
+  KijuTrainedModelEntry,
   KijuTrainingMeta,
+  listTrainedModels,
   loadKijuTrainingMeta,
+  loadTrainedModelBytes,
   loadTrainedNnueBytes,
   resetTrainedNnue,
   saveKijuTrainingMeta,
   saveTrainedNnueBytes,
+  setActiveTrainedModelId,
+  upsertTrainedModel,
 } from '../../engine/kijuTrainingStore';
 import { auth } from '../../services/firebase';
 import { syncKijuTrainingWithCloud } from '../../services/firestoreKijuTrainingSync';
+import { loadKifuRecords } from '../../utils/kifuRecordStorage';
+import { loadPlayerProfiles } from '../../utils/playerStorage';
+import {
+  extractKijuTrainingLines,
+  runKijuBatchTrainingInWorker,
+} from '../../utils/kijuBatchTrainer';
 
 export interface KijuTrainingPanelProps {
   onApplyNnueWeights?: (buffer: ArrayBuffer) => void;
@@ -24,6 +36,27 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uid = auth?.currentUser?.uid ?? null;
+
+  const [savedModels, setSavedModels] = useState<KijuTrainedModelEntry[]>(() => listTrainedModels());
+  const [batchMode, setBatchMode] = useState<'library' | 'player'>('library');
+  const [players] = useState(() => loadPlayerProfiles());
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string>(() => loadPlayerProfiles()[0]?.id ?? '');
+  const [customModelName, setCustomModelName] = useState<string>('');
+  const [isBatchTraining, setIsBatchTraining] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number; pos: number } | null>(null);
+  const [batchMessage, setBatchMessage] = useState<string | null>(null);
+
+  const selectedPlayer = players.find((p) => p.id === selectedPlayerId) ?? null;
+  const extracted = React.useMemo(() => {
+    const records = loadKifuRecords();
+    if (batchMode === 'player' && selectedPlayer) {
+      return extractKijuTrainingLines(records, {
+        playerId: selectedPlayer.id,
+        playerName: selectedPlayer.name,
+      });
+    }
+    return extractKijuTrainingLines(records);
+  }, [batchMode, selectedPlayer]);
 
   const handleCloudSync = async (silent = false) => {
     if (!uid) return;
@@ -83,6 +116,86 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
   const handleReset = async () => {
     if (!window.confirm(t('kiju_training.reset_confirm'))) return;
     await resetTrainedNnue();
+    setMeta(loadKijuTrainingMeta());
+  };
+
+  const handleStartBatchTraining = async () => {
+    if (extracted.lines.length === 0) {
+      setBatchMessage(t('kiju_training.batch_no_games'));
+      return;
+    }
+    setIsBatchTraining(true);
+    setBatchMessage(null);
+    setBatchProgress({ done: 0, total: extracted.lines.length, pos: 0 });
+    try {
+      const isPlayer = batchMode === 'player' && selectedPlayer;
+      const modelId = isPlayer ? `player-${selectedPlayer.id}` : 'library-master';
+      const modelName =
+        customModelName.trim() ||
+        (isPlayer
+          ? t('kiju_training.player_model_default', { name: selectedPlayer.name })
+          : t('kiju_training.library_model_name'));
+
+      const existingBytes = await loadTrainedModelBytes(modelId);
+      const res = await runKijuBatchTrainingInWorker(extracted.lines, {
+        initialNnue: existingBytes,
+        resetToDefault: Boolean(isPlayer) || !existingBytes,
+        baseLr: 0.008,
+        endgameBoost: isPlayer ? 1.8 : 2.5,
+        onProgress: (done, total, pos) => {
+          setBatchProgress({ done, total, pos });
+        },
+      });
+
+      const prevEntry = savedModels.find((m) => m.id === modelId);
+      const entry: KijuTrainedModelEntry = {
+        id: modelId,
+        name: modelName,
+        kind: isPlayer ? 'player' : 'library',
+        playerId: isPlayer ? selectedPlayer.id : undefined,
+        playerName: isPlayer ? selectedPlayer.name : undefined,
+        gamesLearned: extracted.gameCount,
+        positionsLearned: res.positionsLearned,
+        generation: (prevEntry?.generation ?? 0) + 1,
+        updatedAt: new Date().toISOString(),
+      };
+      await upsertTrainedModel(entry, res.nnueBuffer);
+      setActiveTrainedModelId(modelId);
+      onApplyNnueWeights?.(res.nnueBuffer);
+      setSavedModels(listTrainedModels());
+      setMeta(loadKijuTrainingMeta());
+      setBatchMessage(t('kiju_training.batch_done', { pos: res.positionsLearned }));
+    } catch (err) {
+      setBatchMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBatchTraining(false);
+    }
+  };
+
+  const handleActivateModel = async (modelId: string) => {
+    setActiveTrainedModelId(modelId);
+    setMeta(loadKijuTrainingMeta());
+    const buf = await loadTrainedModelBytes(modelId);
+    if (buf) {
+      onApplyNnueWeights?.(buf);
+    }
+  };
+
+  const handleExportModel = async (modelId: string, label: string) => {
+    const bytes = await loadTrainedModelBytes(modelId);
+    if (!bytes) return;
+    const blob = new Blob([bytes], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${label}.kiju-nnue`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDeleteModel = async (modelId: string) => {
+    await deleteTrainedModel(modelId);
+    setSavedModels(listTrainedModels());
     setMeta(loadKijuTrainingMeta());
   };
 
@@ -212,6 +325,180 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
       </div>
       {syncMessage && (
         <div className="text-[11px] text-sky-300">{syncMessage}</div>
+      )}
+
+      {/* Batch Kifu Training (Library / Player-Specific) */}
+      <div className="border-t border-slate-700/70 pt-2.5 space-y-2">
+        <div className="text-[11px] font-semibold text-amber-200">
+          {t('kiju_training.batch_title')}
+        </div>
+        <div className="flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => setBatchMode('library')}
+            className={`px-2 py-1 rounded text-[11px] ${
+              batchMode === 'library'
+                ? 'bg-amber-600/80 text-white font-semibold'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            {t('kiju_training.mode_library')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setBatchMode('player')}
+            className={`px-2 py-1 rounded text-[11px] ${
+              batchMode === 'player'
+                ? 'bg-amber-600/80 text-white font-semibold'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            {t('kiju_training.mode_player')}
+          </button>
+        </div>
+
+        {batchMode === 'player' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <select
+              aria-label={t('kiju_training.select_player')}
+              value={selectedPlayerId}
+              onChange={(e) => setSelectedPlayerId(e.target.value)}
+              className="rounded bg-slate-800 border border-slate-700 px-2 py-1 text-[11px] text-slate-200"
+            >
+              {players.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={customModelName}
+              onChange={(e) => setCustomModelName(e.target.value)}
+              placeholder={
+                selectedPlayer
+                  ? t('kiju_training.player_model_default', { name: selectedPlayer.name })
+                  : t('kiju_training.model_name_label')
+              }
+              className="rounded bg-slate-800 border border-slate-700 px-2 py-1 text-[11px] text-slate-200"
+            />
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-slate-400">
+            {t('kiju_training.target_games_summary', {
+              games: extracted.gameCount,
+              analyzed: extracted.analyzedGameCount,
+            })}
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleStartBatchTraining()}
+            disabled={isBatchTraining || extracted.gameCount === 0}
+            className="rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-40 px-2.5 py-1 text-[11px] font-semibold text-white"
+          >
+            {t('kiju_training.start_batch_btn')}
+          </button>
+        </div>
+
+        {isBatchTraining && batchProgress && (
+          <div className="space-y-1">
+            <div className="text-[11px] text-amber-300">
+              {t('kiju_training.batch_running', {
+                done: batchProgress.done,
+                total: batchProgress.total,
+                pos: batchProgress.pos,
+              })}
+            </div>
+            <div className="h-1.5 w-full rounded bg-slate-800 overflow-hidden">
+              <div
+                className="h-full bg-amber-500 transition-all"
+                style={{
+                  width: `${Math.round((batchProgress.done / Math.max(1, batchProgress.total)) * 100)}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+        {batchMessage && (
+          <div className="text-[11px] text-emerald-300">{batchMessage}</div>
+        )}
+      </div>
+
+      {/* Saved Trained Models List */}
+      {(meta.generation > 0 || savedModels.length > 0) && (
+        <div className="border-t border-slate-700/70 pt-2.5 space-y-1.5">
+          <div className="text-[11px] font-semibold text-slate-300">
+            {t('kiju_training.saved_models_title')}
+          </div>
+          <div className="space-y-1 max-h-36 overflow-y-auto">
+            {meta.generation > 0 && (
+              <div className="flex items-center justify-between gap-2 rounded bg-slate-800/70 px-2 py-1 text-[11px]">
+                <span className="truncate text-slate-200">
+                  {t('kiju_training.base_model_name')} (Gen {meta.generation})
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  {(meta.activeModelId ?? 'base') === 'base' ? (
+                    <span className="rounded bg-emerald-900/70 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                      {t('kiju_training.active_badge')}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleActivateModel('base')}
+                      className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-600"
+                    >
+                      {t('kiju_training.activate_btn')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {savedModels.map((m) => {
+              const isActive = (meta.activeModelId ?? 'base') === m.id;
+              return (
+                <div
+                  key={m.id}
+                  className="flex items-center justify-between gap-2 rounded bg-slate-800/70 px-2 py-1 text-[11px]"
+                >
+                  <span className="truncate text-slate-200">
+                    {m.name} (Gen {m.generation} / {m.gamesLearned}G)
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isActive ? (
+                      <span className="rounded bg-emerald-900/70 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                        {t('kiju_training.active_badge')}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleActivateModel(m.id)}
+                        className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-600"
+                      >
+                        {t('kiju_training.activate_btn')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleExportModel(m.id, m.id)}
+                      className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-600"
+                    >
+                      .kiju-nnue
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteModel(m.id)}
+                      className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-slate-600"
+                    >
+                      {t('kiju_training.delete_btn')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
     </div>
   );

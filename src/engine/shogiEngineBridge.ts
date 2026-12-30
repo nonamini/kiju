@@ -9,8 +9,8 @@
 import { Color, MoveEvaluation, MultiPvCandidate } from '../types/shogi';
 import { loadCustomEngineModelBinary } from './customEngineModelStore';
 import {
+  loadActiveTrainedNnueBytes,
   loadKijuTrainingMeta,
-  loadTrainedNnueBytes,
 } from './kijuTrainingStore';
 import { getInMemoryYaneuraBook, serializeYaneuraBookDb } from '../utils/yaneuraBookDb';
 import {
@@ -204,7 +204,7 @@ export class ShogiEngineBridge {
           this.hasAppliedInitialConfig = true;
         }
         if (this.activeEngineId === DENNO_KIJU_ENGINE_ID && loadKijuTrainingMeta().enabled) {
-          void loadTrainedNnueBytes().then((buf) => {
+          void loadActiveTrainedNnueBytes().then((buf) => {
             if (buf) {
               this.loadNnueWeights(buf);
             }

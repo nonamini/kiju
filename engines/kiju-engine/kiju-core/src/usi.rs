@@ -131,6 +131,18 @@ impl UsiEngine {
         self.nnue.to_bytes()
     }
 
+    pub fn train_on_kifu_batch(
+        &mut self,
+        batch_tsv: &str,
+        base_lr: f32,
+        endgame_boost: f32,
+        reset_to_default: bool,
+    ) -> (usize, usize) {
+        let net = Arc::make_mut(&mut self.nnue);
+        let stats = net.train_on_kifu_batch(batch_tsv, base_lr, endgame_boost, reset_to_default);
+        (stats.games, stats.positions)
+    }
+
     pub fn register_external_profile(&mut self, json_str: &str) -> Result<String, String> {
         let schema = ProfileSchema::from_json_str(json_str)?;
         let name = if schema.name.trim().is_empty() {

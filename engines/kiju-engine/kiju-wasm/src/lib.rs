@@ -194,6 +194,29 @@ pub extern "C" fn kiju_export_nnue(handle: *mut WasmEngineHandle) -> usize {
     h.output_buf.len()
 }
 
+#[no_mangle]
+pub extern "C" fn kiju_train_on_kifu_batch(
+    handle: *mut WasmEngineHandle,
+    tsv_ptr: *const u8,
+    tsv_len: usize,
+    base_lr: f32,
+    endgame_boost: f32,
+    reset_to_default: u32,
+) -> u32 {
+    if handle.is_null() || tsv_ptr.is_null() || tsv_len == 0 {
+        return 0;
+    }
+    let h = unsafe { &mut *handle };
+    let bytes = unsafe { slice::from_raw_parts(tsv_ptr, tsv_len) };
+    let Ok(tsv) = std::str::from_utf8(bytes) else {
+        return 0;
+    };
+    let (_games, positions) =
+        h.engine
+            .train_on_kifu_batch(tsv, base_lr, endgame_boost, reset_to_default != 0);
+    positions as u32
+}
+
 fn flush_output(h: &mut WasmEngineHandle) {
     h.output_buf.clear();
     let lines = h.engine.drain_output();
