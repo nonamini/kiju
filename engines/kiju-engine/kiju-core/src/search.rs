@@ -54,6 +54,7 @@ struct RootCandidate {
     is_obvious_blunder: bool,
     is_reversal: bool,
     tactical_sharpness: i32,
+    nodes_spent: u64,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -114,6 +115,8 @@ pub struct Searcher {
     root_candidates: Vec<RootCandidate>,
     active_root_indices: Vec<usize>,
     root_cursor: usize,
+    prev_active_count: usize,
+    cand_start_nodes: u64,
     uncertainty_cp: i32,
     ci_lo: i32,
     ci_hi: i32,
@@ -209,6 +212,8 @@ impl Searcher {
             root_candidates: Vec::new(),
             active_root_indices: Vec::new(),
             root_cursor: 0,
+            prev_active_count: 0,
+            cand_start_nodes: 0,
             uncertainty_cp: 0,
             ci_lo: -80,
             ci_hi: 80,
@@ -344,6 +349,7 @@ impl Searcher {
                     if self.root_cursor < self.active_root_indices.len() {
                         let cand_idx = self.active_root_indices[self.root_cursor];
                         let mv = self.root_candidates[cand_idx].mv;
+                        self.cand_start_nodes = self.nodes;
                         if board.make_move(mv) {
                             let next_depth = (self.current_depth as i8 - 1).max(0);
                             let in_chk = board.in_check();
@@ -486,6 +492,7 @@ impl Searcher {
                 is_obvious_blunder,
                 is_reversal,
                 tactical_sharpness,
+                nodes_spent: 0,
             });
         }
     }
@@ -497,21 +504,46 @@ impl Searcher {
     fn prepare_active_root_indices(&mut self) {
         self.active_root_indices.clear();
         let total = self.root_candidates.len();
-        if self.current_depth <= 2 || total <= 8 {
+        if self.current_depth <= 2 || total <= 6 {
             self.active_root_indices.extend(0..total);
+            self.prev_active_count = total;
             return;
         }
 
         let mut sorted: Vec<usize> = (0..total).collect();
         sorted.sort_by(|&a, &b| self.root_candidates[b].score.cmp(&self.root_candidates[a].score));
 
-        let k = self.multi_pv.max(8).min(total);
+        let min_survivors = match self.params.play_mode {
+            PlayMode::Entertain => self.multi_pv.max(4),
+            _ => self.multi_pv.max(2),
+        }
+        .min(total);
+
+        let best_score = self.root_candidates[sorted[0]].score;
+        let has_mate = best_score > SCORE_MATE - 500;
+        let halved = if self.prev_active_count == 0 {
+            total.min(16)
+        } else {
+            (self.prev_active_count + 1) / 2
+        }
+        .max(min_survivors);
+
+        let k = if has_mate {
+            min_survivors
+        } else {
+            let tol = self.uncertainty_cp.max(40);
+            let close_count = sorted
+                .iter()
+                .filter(|&&idx| best_score - self.root_candidates[idx].score <= tol)
+                .count();
+            halved.max(close_count).min(total.min(12))
+        };
+
         match self.params.play_mode {
             PlayMode::Normal | PlayMode::HumanPractical => {
                 self.active_root_indices.extend(sorted.into_iter().take(k));
             }
             PlayMode::Entertain => {
-                // Keep top 2 to know true best score, plus 6 closest to TargetScore
                 let mut picked = Vec::with_capacity(k);
                 for &idx in sorted.iter().take(2) {
                     picked.push(idx);
@@ -534,6 +566,7 @@ impl Searcher {
                 self.active_root_indices.extend(sorted.into_iter().take(k));
             }
         }
+        self.prev_active_count = self.active_root_indices.len();
     }
 
     fn finalize_root_iteration(&mut self, board: &Board, now_ms: u64) {
@@ -903,6 +936,8 @@ impl Searcher {
                 let cand_idx = self.active_root_indices[self.root_cursor];
                 let mv = self.root_candidates[cand_idx].mv;
                 self.root_candidates[cand_idx].score = -score;
+                self.root_candidates[cand_idx].nodes_spent +=
+                    self.nodes.saturating_sub(self.cand_start_nodes);
                 let c_len = self.pv_len[1];
                 let mut full_pv = Vec::with_capacity(1 + c_len);
                 full_pv.push(mv);
@@ -1699,5 +1734,51 @@ mod tests {
             steps += 1;
         }
         assert_ne!(searcher.best_move_result().to_usi(), "N*8i");
+    }
+
+    #[test]
+    fn root_successive_halving_prunes_candidates_while_respecting_multipv() {
+        let nnue = Arc::new(KijuNnue::builtin_default());
+        let mut board = Board::startpos();
+        let mut tt = TranspositionTable::new(4);
+        let params = CompiledProfileParams::default();
+        let limits = GoLimits {
+            depth: Some(4),
+            ..GoLimits::default()
+        };
+        let time_mgr = TimeManager::new(
+            &limits,
+            board.side_to_move(),
+            0,
+            0,
+            false,
+            100,
+            4,
+            0,
+            None,
+            0,
+            PlayMode::Normal,
+            params.human_time_pacing,
+            false,
+            42,
+        );
+        let mut searcher = Searcher::new(
+            &mut board,
+            time_mgr,
+            -8000,
+            params,
+            0,
+            42,
+            3,
+            nnue,
+            EvalMode::Hybrid,
+        );
+        let mut steps = 0usize;
+        while !searcher.step(&mut board, &mut tt, 4096, (steps as u64) * 5) && steps < 4096 {
+            steps += 1;
+        }
+        assert!(searcher.is_finished());
+        assert!(searcher.completed_depth_result() >= 4);
+        assert!(searcher.output_lines.iter().any(|l| l.contains("multipv 3")));
     }
 }
