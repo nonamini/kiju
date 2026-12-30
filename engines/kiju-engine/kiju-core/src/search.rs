@@ -962,9 +962,10 @@ impl Searcher {
                 self.stack[top_idx].tt_move = tt_move;
 
                 // Reverse Futility Pruning (RFP)
-                if !pv_node && !in_check && depth <= 3 {
+                let sp = self.params.search_params;
+                if !pv_node && !in_check && depth <= sp.rfp_max_depth {
                     let static_eval = self.eval_leaf(board);
-                    let rfp_margin = 120 * (depth as i32);
+                    let rfp_margin = sp.rfp_margin_per_depth * (depth as i32);
                     if static_eval - rfp_margin >= beta {
                         self.return_from_frame(board, static_eval, Vec::new(), now_ms);
                         return;
@@ -972,7 +973,7 @@ impl Searcher {
                 }
 
                 // Null move pruning
-                if allow_null && !pv_node && !in_check && depth >= 3 {
+                if allow_null && !pv_node && !in_check && depth >= sp.null_move_min_depth {
                     let static_eval = self.eval_leaf(board);
                     if static_eval >= beta {
                         board.make_null_move();
@@ -981,7 +982,8 @@ impl Searcher {
                         }
                         self.acc_ply += 1;
                         self.stack[top_idx].phase = FramePhase::NullMoveWait;
-                        let r = 2 + if depth >= 6 { 1 } else { 0 };
+                        let r = sp.null_move_base_r
+                            + if depth >= sp.null_move_deep_threshold { 1 } else { 0 };
                         self.push_frame(
                             (depth - 1 - r).max(0),
                             -beta,
@@ -1057,10 +1059,11 @@ impl Searcher {
                 let is_quiet = mv.is_drop() || board.piece_at(mv.to_sq()).is_none();
 
                 // Futility Pruning for quiet moves at shallow depth
-                if !pv_node && !in_check && depth <= 2 && is_quiet && idx >= 1 {
+                let sp = self.params.search_params;
+                if !pv_node && !in_check && depth <= sp.futility_max_depth && is_quiet && idx >= 1 {
                     let _ = frame;
                     let static_eval = self.eval_leaf(board);
-                    let futility_margin = 150 * (depth as i32);
+                    let futility_margin = sp.futility_margin_per_depth * (depth as i32);
                     if static_eval + futility_margin <= alpha {
                         return;
                     }
@@ -1086,9 +1089,14 @@ impl Searcher {
                 let next_in_check = board.in_check();
                 let ext = if next_in_check { 1 } else { 0 };
                 let mut reduction = 0i8;
-                if depth >= 3 && idx >= 3 && is_quiet && !in_check && !next_in_check {
+                if depth >= sp.lmr_min_depth
+                    && idx >= sp.lmr_min_move_idx
+                    && is_quiet
+                    && !in_check
+                    && !next_in_check
+                {
                     reduction = 1;
-                    if depth >= 6 && idx >= 8 {
+                    if depth >= sp.lmr_deep_depth && idx >= sp.lmr_deep_move_idx {
                         reduction = 2;
                     }
                     if pv_node {
@@ -1267,7 +1275,10 @@ impl Searcher {
         tactical.sort_unstable_by(|a, b| b.1.cmp(&a.1));
 
         for (mv, _) in tactical {
-            if !in_check && !mv.is_promote() && !board.see_ge(mv, -30) {
+            if !in_check
+                && !mv.is_promote()
+                && !board.see_ge(mv, self.params.search_params.qsearch_see_margin)
+            {
                 continue;
             }
             let cap = if !mv.is_drop() { board.piece_at(mv.to_sq()) } else { None };
