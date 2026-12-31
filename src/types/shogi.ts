@@ -52,6 +52,9 @@ export interface KijuEvalBreakdown {
   connectivity: number; // Sente-normalized cp
   uncertainty: number; // Non-negative fluctuation width in cp (>= 0)
   ease: number; // Practical ease-of-play index (0..100)
+  ciLo?: number; // Sente-normalized lower confidence bound (cp)
+  ciHi?: number; // Sente-normalized upper confidence bound (cp)
+  difficulty?: number; // Position difficulty index (0..100)
 }
 
 export interface MoveEvaluation {

@@ -150,6 +150,22 @@ export function parseEngineBreakdownLine(
     return signed === 0 ? 0 : signed;
   };
 
+  const rawCiLo = map.get('ci_lo');
+  const rawCiHi = map.get('ci_hi');
+  const rawDifficulty = map.get('difficulty');
+
+  let ciLo: number | undefined;
+  let ciHi: number | undefined;
+  if (typeof rawCiLo === 'number' && typeof rawCiHi === 'number') {
+    if (sideToMove === 'w') {
+      ciLo = rawCiHi === 0 ? 0 : -rawCiHi;
+      ciHi = rawCiLo === 0 ? 0 : -rawCiLo;
+    } else {
+      ciLo = rawCiLo === 0 ? 0 : rawCiLo;
+      ciHi = rawCiHi === 0 ? 0 : rawCiHi;
+    }
+  }
+
   return {
     material: norm(map.get('material') ?? 0),
     positional: norm(map.get('positional') ?? 0),
@@ -159,6 +175,10 @@ export function parseEngineBreakdownLine(
     connectivity: norm(map.get('connectivity') ?? 0),
     uncertainty: Math.max(0, map.get('uncertainty') ?? 0),
     ease: Math.max(0, Math.min(100, map.get('ease') ?? 100)),
+    ...(ciLo !== undefined && ciHi !== undefined ? { ciLo, ciHi } : {}),
+    ...(typeof rawDifficulty === 'number'
+      ? { difficulty: Math.max(0, Math.min(100, rawDifficulty)) }
+      : {}),
   };
 }
 

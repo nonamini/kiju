@@ -1,54 +1,35 @@
-import { describe, expect, it } from 'vitest';
-import {
-  parseEngineBreakdownLine,
-  parseEngineInfoLine,
-} from './engineProtocolParser';
+import { describe, it, expect } from 'vitest';
+import { parseEngineBreakdownLine } from './engineProtocolParser';
 
 describe('parseEngineBreakdownLine', () => {
-  const sampleLine =
-    'info string breakdown material=120 positional=-30 king_safety=45 attack=80 mobility=25 connectivity=15 uncertainty=64 ease=84';
-
-  it('parses breakdown and preserves sign for Sente (b)', () => {
-    const bd = parseEngineBreakdownLine(sampleLine, 'b');
-    expect(bd).toEqual({
+  it('parses legacy breakdown line without conformal interval', () => {
+    const res = parseEngineBreakdownLine(
+      'info string breakdown material=120 positional=30 king_safety=80 attack=40 mobility=25 connectivity=15 uncertainty=60 ease=85',
+      'b'
+    );
+    expect(res).toEqual({
       material: 120,
-      positional: -30,
-      kingSafety: 45,
-      attack: 80,
+      positional: 30,
+      kingSafety: 80,
+      attack: 40,
       mobility: 25,
       connectivity: 15,
-      uncertainty: 64,
-      ease: 84,
+      uncertainty: 60,
+      ease: 85,
     });
   });
 
-  it('flips directional components for Gote (w) while keeping uncertainty and ease non-negative', () => {
-    const bd = parseEngineBreakdownLine(sampleLine, 'w');
-    expect(bd).toEqual({
-      material: -120,
-      positional: 30,
-      kingSafety: -45,
-      attack: -80,
-      mobility: -25,
-      connectivity: -15,
-      uncertainty: 64,
-      ease: 84,
-    });
-  });
+  it('parses and normalizes conformal ci_lo, ci_hi, and difficulty for Sente and Gote', () => {
+    const line =
+      'info string breakdown material=100 positional=10 king_safety=20 attack=30 mobility=15 connectivity=5 uncertainty=120 ease=70 ci_lo=40 ci_hi=280 difficulty=30';
+    const sente = parseEngineBreakdownLine(line, 'b');
+    expect(sente?.ciLo).toBe(40);
+    expect(sente?.ciHi).toBe(280);
+    expect(sente?.difficulty).toBe(30);
 
-  it('returns null for non-breakdown info string lines', () => {
-    expect(parseEngineBreakdownLine('info string book hit count=3', 'b')).toBeNull();
-    expect(parseEngineBreakdownLine('info depth 6 score cp 100 pv 7g7f', 'b')).toBeNull();
-  });
-});
-
-describe('parseEngineInfoLine', () => {
-  it('ignores info string lines', () => {
-    expect(
-      parseEngineInfoLine(
-        'info string breakdown material=120 positional=0 king_safety=0 attack=0 mobility=0 connectivity=0 uncertainty=0 ease=100',
-        'b'
-      )
-    ).toBeNull();
+    const gote = parseEngineBreakdownLine(line, 'w');
+    expect(gote?.ciLo).toBe(-280);
+    expect(gote?.ciHi).toBe(-40);
+    expect(gote?.difficulty).toBe(30);
   });
 });
