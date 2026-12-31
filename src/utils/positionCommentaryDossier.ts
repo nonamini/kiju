@@ -13,7 +13,6 @@ import { detectEndgameAlerts, type EndgameAlert } from './endgameAlerts';
 import { cpToWinRate } from './gameEvaluationEngine';
 import { computeMaterialAndImpasse } from './materialBalance';
 import { buildFlippedTurnSfen, formatThreatPvMoves } from './opponentThreat';
-import { hasAnyStrictLegalMove } from './shogiRules';
 import { formatUsiToJapanese } from './usiFormatter';
 
 export interface DossierCandidateMove {
@@ -107,7 +106,7 @@ export function buildPositionFactDossier(
   const sideToMove: 'b' | 'w' = turnColor === 1 ? 'w' : 'b';
   const inCheck = shogi.isCheck(turnColor);
   const isGameOver =
-    !hasAnyStrictLegalMove(shogi, turnColor) ||
+    shogi.generateMoves().length === 0 ||
     Boolean(input.evaluation?.isMate && input.evaluation?.matePly === 0);
   const winner: 'sente' | 'gote' | undefined = isGameOver
     ? sideToMove === 'b'
