@@ -2,7 +2,7 @@
 
 use crate::board::Board;
 use crate::book::OpeningBook;
-use crate::eval::evaluate_with_params;
+use crate::eval::{evaluate_breakdown, evaluate_with_params};
 use crate::nnue::{EvalMode, KijuNnue};
 use crate::profile::{
     CompiledProfileParams, HumanTimePacing, PlayMode, ProfileSchema, StyleArchetype,
@@ -283,6 +283,28 @@ impl UsiEngine {
                 let depth = tokens.get(1).and_then(|s| s.parse::<u32>().ok()).unwrap_or(1);
                 let nodes = self.board.perft(depth);
                 self.output.push(format!("info string perft {} = {}", depth, nodes));
+            }
+            "posreport" => {
+                let bd = evaluate_breakdown(
+                    &self.board,
+                    &self.compiled_params,
+                    self.handicap_baseline_black_cp,
+                );
+                let bk = self
+                    .board
+                    .king_square(KijuColor::Black)
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| "none".to_string());
+                let wk = self
+                    .board
+                    .king_square(KijuColor::White)
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| "none".to_string());
+                let in_chk = if self.board.in_check() { 1 } else { 0 };
+                self.output.push(format!(
+                    "info string posreport black_king={} white_king={} in_check={} material={} king_safety={} attack={} mobility={}",
+                    bk, wk, in_chk, bd.material, bd.king_safety, bd.attack, bd.mobility
+                ));
             }
             "quit" => {
                 self.searcher = None;
