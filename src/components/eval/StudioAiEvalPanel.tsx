@@ -585,65 +585,68 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
           </div>
         )}
 
-        {/* Action Buttons: Clean 1-line or 2-column layout */}
-        <div className="flex gap-1.5 pt-1">
-          <button
-            type="button"
-            onClick={() => onAnalyzeCurrent(analysisDepth)}
-            disabled={!isReady || isSearching || Boolean(batchProgress)}
-            className="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-sm"
-          >
-            <span>{isSearching && !batchProgress ? '⏳' : '🔍'}</span>
-            <span>{isSearching && !batchProgress ? t('studio.eval_panel.searching_label', '思考中...') : t('studio.eval_panel.analyze_current_btn', '現局面解析')}</span>
-          </button>
+        {/* Action Buttons: Clean 2-row layout */}
+        <div className="space-y-1.5 pt-1">
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => onAnalyzeCurrent(analysisDepth)}
+              disabled={!isReady || isSearching || Boolean(batchProgress)}
+              className="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap"
+            >
+              <span>{isSearching && !batchProgress ? '⏳' : '🔍'}</span>
+              <span>{isSearching && !batchProgress ? t('studio.eval_panel.searching_label', '思考中...') : t('studio.eval_panel.analyze_current_btn', '現局面解析')}</span>
+            </button>
+
+            {onBatchAnalyzeGame && (
+              evalHistory.size > 0 && !batchProgress ? (
+                <div className="flex gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onBatchAnalyzeGame(false, analysisDepth)}
+                    disabled={!isReady || isSearching}
+                    className="py-1.5 px-2.5 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/40 disabled:opacity-50 text-amber-200 font-semibold text-xs transition flex items-center justify-center gap-1 whitespace-nowrap"
+                    title={t('studio.eval_panel.batch_continue_title', '未解析の手数を追加解析')}
+                  >
+                    <span>⚡ {t('studio.eval_panel.batch_continue_btn', '続き')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onBatchAnalyzeGame(true, analysisDepth)}
+                    disabled={!isReady || isSearching}
+                    className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-rose-900/40 border border-slate-700 hover:border-rose-500/40 disabled:opacity-50 text-slate-300 hover:text-rose-200 font-semibold text-xs transition flex items-center justify-center gap-1 whitespace-nowrap"
+                    title={t('studio.eval_panel.batch_restart_title', '最初から全手を再解析')}
+                  >
+                    <span>🔄 {t('studio.eval_panel.batch_restart_btn', '最初から')}</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onBatchAnalyzeGame(false, analysisDepth)}
+                  disabled={!isReady || isSearching || Boolean(batchProgress)}
+                  className="py-1.5 px-3 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/40 disabled:opacity-50 text-amber-200 font-semibold text-xs transition flex items-center justify-center gap-1 shrink-0 whitespace-nowrap"
+                >
+                  <span>
+                    {batchProgress
+                      ? `⚡ ${'currentPly' in batchProgress ? batchProgress.currentPly : batchProgress.current}/${'totalPlies' in batchProgress ? batchProgress.totalPlies : batchProgress.total}`
+                      : `⚡ ${t('studio.eval_panel.batch_all_btn', '１局全解析')}`}
+                  </span>
+                </button>
+              )
+            )}
+          </div>
 
           <button
             type="button"
             onClick={() => void handleOpenAiCommentary()}
             disabled={!shogiInstance || Boolean(batchProgress)}
-            className="py-1.5 px-2.5 rounded-lg bg-indigo-600/35 hover:bg-indigo-600/55 border border-indigo-500/40 disabled:opacity-50 text-indigo-200 font-semibold text-xs transition flex items-center justify-center gap-1 shrink-0"
+            className="w-full py-1.5 px-3 rounded-lg bg-indigo-600/35 hover:bg-indigo-600/55 border border-indigo-500/40 disabled:opacity-50 text-indigo-200 font-semibold text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap"
             title={t('studio.eval_panel.ai_commentary.btn_title')}
           >
-            <span>💬 {t('studio.eval_panel.ai_commentary.btn')}</span>
+            <span>💬</span>
+            <span>{t('studio.eval_panel.ai_commentary.btn')}</span>
           </button>
-
-          {onBatchAnalyzeGame && (
-            evalHistory.size > 0 && !batchProgress ? (
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => onBatchAnalyzeGame(false, analysisDepth)}
-                  disabled={!isReady || isSearching}
-                  className="py-1.5 px-2.5 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/40 disabled:opacity-50 text-amber-200 font-semibold text-xs transition flex items-center justify-center gap-1"
-                  title={t('studio.eval_panel.batch_continue_title', '未解析の手数を追加解析')}
-                >
-                  <span>⚡ {t('studio.eval_panel.batch_continue_btn', '続き')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onBatchAnalyzeGame(true, analysisDepth)}
-                  disabled={!isReady || isSearching}
-                  className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-rose-900/40 border border-slate-700 hover:border-rose-500/40 disabled:opacity-50 text-slate-300 hover:text-rose-200 font-semibold text-xs transition flex items-center justify-center gap-1"
-                  title={t('studio.eval_panel.batch_restart_title', '最初から全手を再解析')}
-                >
-                  <span>🔄 {t('studio.eval_panel.batch_restart_btn', '最初から')}</span>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onBatchAnalyzeGame(false, analysisDepth)}
-                disabled={!isReady || isSearching || Boolean(batchProgress)}
-                className="py-1.5 px-3 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/40 disabled:opacity-50 text-amber-200 font-semibold text-xs transition flex items-center justify-center gap-1 shrink-0"
-              >
-                <span>
-                  {batchProgress
-                    ? `⚡ ${'currentPly' in batchProgress ? batchProgress.currentPly : batchProgress.current}/${'totalPlies' in batchProgress ? batchProgress.totalPlies : batchProgress.total}`
-                    : `⚡ ${t('studio.eval_panel.batch_all_btn', '１局全解析')}`}
-                </span>
-              </button>
-            )
-          )}
         </div>
       </div>
 
