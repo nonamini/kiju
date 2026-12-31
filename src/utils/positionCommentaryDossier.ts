@@ -105,9 +105,7 @@ export function buildPositionFactDossier(
   const turnColor: 0 | 1 = shogi.turn === 1 ? 1 : 0;
   const sideToMove: 'b' | 'w' = turnColor === 1 ? 'w' : 'b';
   const inCheck = shogi.isCheck(turnColor);
-  const isGameOver =
-    shogi.generateMoves().length === 0 ||
-    Boolean(input.evaluation?.isMate && input.evaluation?.matePly === 0);
+  const isGameOver = Boolean(input.evaluation?.isMate && input.evaluation?.matePly === 0);
   const winner: 'sente' | 'gote' | undefined = isGameOver
     ? sideToMove === 'b'
       ? 'gote'
