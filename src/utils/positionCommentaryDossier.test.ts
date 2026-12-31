@@ -57,4 +57,21 @@ describe('buildPositionFactDossier', () => {
     expect(dossier.opponentThreat.skippedInCheck).toBe(true);
     expect(dossier.opponentThreat.threatMoveJp).toBeUndefined();
   });
+
+  it('detects checkmate game-over position cleanly', () => {
+    const dossier = buildPositionFactDossier({
+      sfen: '4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1',
+      ply: 55,
+      evaluation: {
+        scoreCp: 30000,
+        isMate: true,
+        matePly: 0,
+        depth: 10,
+        evaluatedAt: '2026-12-31T00:00:00Z',
+      },
+    });
+    expect(dossier.isGameOver).toBe(true);
+    expect(dossier.winner).toBe('sente');
+    expect(dossier.focalFacts.some((f) => f.includes('終局局面'))).toBe(true);
+  });
 });

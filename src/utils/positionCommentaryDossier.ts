@@ -13,6 +13,7 @@ import { detectEndgameAlerts, type EndgameAlert } from './endgameAlerts';
 import { cpToWinRate } from './gameEvaluationEngine';
 import { computeMaterialAndImpasse } from './materialBalance';
 import { buildFlippedTurnSfen, formatThreatPvMoves } from './opponentThreat';
+import { hasAnyStrictLegalMove } from './shogiRules';
 import { formatUsiToJapanese } from './usiFormatter';
 
 export interface DossierCandidateMove {
@@ -37,6 +38,8 @@ export interface PositionFactDossier {
   sideToMove: 'b' | 'w';
   ply: number;
   inCheck: boolean;
+  isGameOver: boolean;
+  winner?: 'sente' | 'gote';
   materialDiff: number;
   materialSummary: string;
   scoreCp: number;
@@ -103,13 +106,35 @@ export function buildPositionFactDossier(
   const turnColor: 0 | 1 = shogi.turn === 1 ? 1 : 0;
   const sideToMove: 'b' | 'w' = turnColor === 1 ? 'w' : 'b';
   const inCheck = shogi.isCheck(turnColor);
+  const isGameOver =
+    !hasAnyStrictLegalMove(shogi, turnColor) ||
+    Boolean(input.evaluation?.isMate && input.evaluation?.matePly === 0);
+  const winner: 'sente' | 'gote' | undefined = isGameOver
+    ? sideToMove === 'b'
+      ? 'gote'
+      : 'sente'
+    : undefined;
 
+  const PIECE_JP: Record<string, string> = {
+    HI: '飛',
+    KA: '角',
+    KI: '金',
+    GI: '銀',
+    KE: '桂',
+    KY: '香',
+    FU: '歩',
+  };
   const mat = computeMaterialAndImpasse(shogi);
-  const nonZeroDiffs = mat.pieceDiffs
-    .filter((d) => d.diff !== 0)
-    .map((d) => `${d.baseKind}:${d.diff > 0 ? `+${d.diff}` : d.diff}`);
-  const materialSummary =
-    nonZeroDiffs.length > 0 ? nonZeroDiffs.join(', ') : 'EVEN';
+  const sentePlus = mat.pieceDiffs
+    .filter((d) => d.diff > 0)
+    .map((d) => `${PIECE_JP[d.baseKind] ?? d.baseKind}${d.diff > 1 ? `${d.diff}枚` : ''}`);
+  const gotePlus = mat.pieceDiffs
+    .filter((d) => d.diff < 0)
+    .map((d) => `${PIECE_JP[d.baseKind] ?? d.baseKind}${Math.abs(d.diff) > 1 ? `${Math.abs(d.diff)}枚` : ''}`);
+  const matParts: string[] = [];
+  if (sentePlus.length > 0) matParts.push(`▲先手 ${sentePlus.join('・')}得`);
+  if (gotePlus.length > 0) matParts.push(`△後手 ${gotePlus.join('・')}得`);
+  const materialSummary = matParts.length > 0 ? matParts.join(' / ') : '駒の損得なし';
 
   const scoreCp = input.evaluation?.scoreCp ?? 0;
   const winRateSentePct = Math.round(cpToWinRate(scoreCp));
@@ -159,23 +184,35 @@ export function buildPositionFactDossier(
     threatPvJp = formatThreatPvMoves(pv, flippedSfen, 4);
   }
 
+  const ALERT_JP: Record<string, string> = {
+    enemy_mate: '相手玉に詰みあり',
+    own_hisshi: '自玉に必至（受けなし）',
+    own_tsumero: '自玉に詰めろ',
+    enemy_decisive: '決定的優勢',
+  };
+
   const focalFacts: string[] = [];
-  focalFacts.push(`material_diff=${mat.diff} (${materialSummary})`);
+  if (isGameOver) {
+    focalFacts.push(
+      winner === 'sente' ? '終局局面（▲先手勝ち・詰み）' : '終局局面（△後手勝ち・詰み）'
+    );
+  }
+  focalFacts.push(`駒割: ${materialSummary}`);
   if (topCandidates.length >= 2) {
     const spread = Math.abs(
       topCandidates[0]!.scoreCp - topCandidates[1]!.scoreCp
     );
     if (spread >= 150) {
-      focalFacts.push(`critical_spread=${spread}cp`);
+      focalFacts.push(`最善手と次善手の差が大きい急所局面（${spread}点差）`);
     }
   }
   if (breakdown) {
     focalFacts.push(
-      `king_safety=${breakdown.kingSafety} attack=${breakdown.attack} mobility=${breakdown.mobility}`
+      `玉の堅さ=${breakdown.kingSafety} / 攻め=${breakdown.attack} / 駒の働き=${breakdown.mobility}`
     );
   }
   for (const a of alerts) {
-    focalFacts.push(`alert=${a.kind}`);
+    focalFacts.push(ALERT_JP[a.kind] ?? a.kind);
   }
 
   return {
@@ -183,6 +220,8 @@ export function buildPositionFactDossier(
     sideToMove,
     ply: input.ply,
     inCheck,
+    isGameOver,
+    ...(winner ? { winner } : {}),
     materialDiff: mat.diff,
     materialSummary,
     scoreCp,

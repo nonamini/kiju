@@ -32,4 +32,21 @@ describe('positionAiCommentary', () => {
     expect(res.sente).toContain('▲先手向け');
     expect(res.gote).toContain('△後手向け');
   });
+
+  it('generates game-over commentary when position is checkmate', () => {
+    const mateDossier = buildPositionFactDossier({
+      sfen: '4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1',
+      ply: 55,
+      evaluation: {
+        scoreCp: 30000,
+        isMate: true,
+        matePly: 0,
+        depth: 10,
+        evaluatedAt: '2026-12-31T00:00:00Z',
+      },
+    });
+    const res = buildDeterministicFallbackCommentary(mateDossier);
+    expect(res.overall).toContain('終局');
+    expect(res.overall).toContain('▲先手勝ち');
+  });
 });

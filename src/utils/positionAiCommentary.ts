@@ -25,6 +25,8 @@ export function buildGroundedCommentaryPrompt(
     'You are an articulate Shogi commentator.',
     'STRICT ZERO-FABRICATION RULE: Rely ONLY on the provided PositionFactDossier JSON.',
     'Do NOT invent, guess, or extrapolate any Shogi moves, square coordinates, piece placements, or evaluations not explicitly present in the JSON.',
+    'NEVER output raw internal identifiers or English codes (such as material_diff, own_hisshi, own_tsumero, enemy_mate, KE, FU, scoreCp, winRate) in your Japanese text.',
+    'If isGameOver is true: clearly state that the game has already ended in checkmate for the winner, do NOT suggest next moves or check evasions, and summarize the final outcome and key takeaways for each side.',
     'Return ONLY a valid JSON object with exactly 3 string keys in natural Japanese:',
     '- "overall": Objective overview from both Sente and Gote perspectives (balance, key claims, critical focal points).',
     '- "sente": Advice-focused commentary for Sente (▲): recommended plan from topCandidates/focalFacts and opponent threats to watch out for.',
@@ -38,6 +40,22 @@ export function buildGroundedCommentaryPrompt(
 export function buildDeterministicFallbackCommentary(
   dossier: PositionFactDossier
 ): PositionAiCommentaryResult {
+  if (dossier.isGameOver) {
+    const winLabel = dossier.winner === 'sente' ? '▲先手勝ち' : '△後手勝ち';
+    return {
+      overall: `${dossier.ply}手目、詰みにより終局しています（${winLabel}）。駒割は${dossier.materialSummary}でした。`,
+      sente:
+        dossier.winner === 'sente'
+          ? `【▲先手向け】見事に詰みを決めて勝利しました（${dossier.ply}手目）。駒割は${dossier.materialSummary}でした。`
+          : `【▲先手向け】残念ながら${dossier.ply}手目で詰まされて終局となりました。終局前の受けや玉の安全度を振り返ってみましょう。`,
+      gote:
+        dossier.winner === 'gote'
+          ? `【△後手向け】見事に詰みを決めて勝利しました（${dossier.ply}手目）。駒割は${dossier.materialSummary}でした。`
+          : `【△後手向け】残念ながら${dossier.ply}手目で詰まされて終局となりました。終局前の受けや玉の安全度を振り返ってみましょう。`,
+      source: 'deterministic-fallback',
+    };
+  }
+
   const turnLabel = dossier.sideToMove === 'b' ? '▲先手番' : '△後手番';
   const scoreStr = `${dossier.scoreCp > 0 ? `+${dossier.scoreCp}` : dossier.scoreCp} cp`;
   const ciStr =

@@ -131,18 +131,23 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
               <span>{showDossier ? '▾' : '▸'}</span>
             </button>
             {showDossier && (
-              <div className="mt-2 space-y-1 text-[11px] text-slate-400 font-mono">
+              <div className="mt-2 space-y-1 text-[11px] text-slate-400">
                 <div>
-                  score={dossier.scoreCp}cp | winRate={dossier.winRateSentePct}% | material={dossier.materialSummary}
+                  評価値: {dossier.scoreCp > 0 ? `+${dossier.scoreCp}` : dossier.scoreCp}点 | 先手勝率: {dossier.winRateSentePct}% | 駒割: {dossier.materialSummary}
+                  {dossier.isGameOver && (
+                    <span className="ml-1.5 text-amber-300 font-semibold">
+                      （終局：{dossier.winner === 'sente' ? '▲先手勝ち' : '△後手勝ち'}）
+                    </span>
+                  )}
                 </div>
                 {dossier.topCandidates.map((c) => (
                   <div key={c.rank}>
-                    #{c.rank} {c.moveJp} ({c.scoreCp}cp): {c.pvJp.join(' ')}
+                    候補{c.rank}: {c.moveJp}（{c.scoreCp > 0 ? `+${c.scoreCp}` : c.scoreCp}点） {c.pvJp.join(' ')}
                   </div>
                 ))}
                 {dossier.opponentThreat.threatMoveJp && (
                   <div>
-                    threat: {dossier.opponentThreat.threatMoveJp} ({dossier.opponentThreat.threatPvJp?.join(' ')})
+                    相手の狙い: {dossier.opponentThreat.threatMoveJp} {dossier.opponentThreat.threatPvJp?.join(' ')}
                   </div>
                 )}
               </div>
