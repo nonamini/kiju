@@ -1844,6 +1844,21 @@
         "confidence_interval": "90%信頼区間",
         "difficulty": "難解度",
         "difficulty_val": "{{val}}%"
+      },
+      "ai_commentary": {
+        "btn": "AI総評",
+        "btn_title": "この局面のAI総評を3視点（全体・先手・後手）で生成",
+        "title": "指定局面のAI総評（3視点）",
+        "source_byok": "BYOK AI",
+        "source_fallback": "エンジン根拠テンプレート",
+        "tab_overall": "全体総評",
+        "tab_sente": "▲先手への助言",
+        "tab_gote": "△後手への助言",
+        "generating": "エンジン根拠を整理して総評を生成中...",
+        "evidence_toggle": "エンジンの根拠カルテ（評価値・候補手・相手の狙い）",
+        "copy": "コピー",
+        "copied": "コピーしました",
+        "save_comment": "棋譜コメントに追記"
       }
     },
     "mobile": {

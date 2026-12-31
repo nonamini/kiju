@@ -1844,6 +1844,21 @@
         "confidence_interval": "90% CI",
         "difficulty": "Difficulty",
         "difficulty_val": "{{val}}%"
+      },
+      "ai_commentary": {
+        "btn": "AI Review",
+        "btn_title": "Generate 3-perspective AI position commentary (Overall / Sente / Gote)",
+        "title": "Position AI Commentary (3 Perspectives)",
+        "source_byok": "BYOK AI",
+        "source_fallback": "Engine Dossier Template",
+        "tab_overall": "Overall",
+        "tab_sente": "▲ Sente Advice",
+        "tab_gote": "△ Gote Advice",
+        "generating": "Organizing engine facts & generating commentary...",
+        "evidence_toggle": "Engine Fact Dossier (Eval, Candidates, Threats)",
+        "copy": "Copy",
+        "copied": "Copied",
+        "save_comment": "Append to Comment"
       }
     },
     "mobile": {

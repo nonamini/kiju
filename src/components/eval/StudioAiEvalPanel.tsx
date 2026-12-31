@@ -17,6 +17,10 @@ import { MoveEvaluation, MultiPvCandidate } from '../../types/shogi';
 import { formatEvalScore, clampEvalForChart } from '../../utils/evalChartHelper';
 import { formatUsiToJapanese, UsiShogiBoardLike } from '../../utils/usiFormatter';
 import { useSettings } from '../../contexts/SettingsContext';
+import { buildPositionFactDossier, type PositionFactDossier } from '../../utils/positionCommentaryDossier';
+import { generatePositionAiCommentary, type PositionAiCommentaryResult } from '../../utils/positionAiCommentary';
+import { PositionAiCommentaryModal } from './PositionAiCommentaryModal';
+import type { Shogi } from 'shogi.js';
 
 export interface StudioAiEvalPanelProps {
   status: EngineStatus;
@@ -53,6 +57,7 @@ export interface StudioAiEvalPanelProps {
   onToggleEval?: () => void;
   onToggleBestMove?: () => void;
   onToggleCandidates?: () => void;
+  onAppendMoveComment?: (text: string) => void;
   className?: string;
 }
 
@@ -90,6 +95,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
   onToggleEval,
   onToggleBestMove,
   onToggleCandidates,
+  onAppendMoveComment,
   className = '',
 }) => {
   const { t } = useTranslation();
@@ -98,6 +104,34 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
   const { settings } = useSettings();
   const [analysisDepth, setAnalysisDepth] = useState<number>(settings.defaultAnalysisDepth);
   const [isBreakdownOpen, setIsBreakdownOpen] = useState<boolean>(true);
+  const [commentaryOpen, setCommentaryOpen] = useState<boolean>(false);
+  const [commentaryLoading, setCommentaryLoading] = useState<boolean>(false);
+  const [commentaryError, setCommentaryError] = useState<string | null>(null);
+  const [commentaryDossier, setCommentaryDossier] = useState<PositionFactDossier | null>(null);
+  const [commentaryResult, setCommentaryResult] = useState<PositionAiCommentaryResult | null>(null);
+
+  const handleOpenAiCommentary = async () => {
+    if (!shogiInstance) return;
+    const sfen = (shogiInstance as Shogi).toSFENString();
+    setCommentaryOpen(true);
+    setCommentaryLoading(true);
+    setCommentaryError(null);
+    try {
+      const dossier = buildPositionFactDossier({
+        sfen,
+        ply: currentPly,
+        evaluation,
+        candidates: effectiveCandidates,
+      });
+      setCommentaryDossier(dossier);
+      const res = await generatePositionAiCommentary(dossier);
+      setCommentaryResult(res);
+    } catch (err) {
+      setCommentaryError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCommentaryLoading(false);
+    }
+  };
 
   // Current centipawn score directly from evaluated history or live search info
   const scoreCp = evaluation?.scoreCp ?? currentInfo?.scoreCp ?? 0;
@@ -563,6 +597,16 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
             <span>{isSearching && !batchProgress ? t('studio.eval_panel.searching_label', '思考中...') : t('studio.eval_panel.analyze_current_btn', '現局面解析')}</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => void handleOpenAiCommentary()}
+            disabled={!shogiInstance || Boolean(batchProgress)}
+            className="py-1.5 px-2.5 rounded-lg bg-indigo-600/35 hover:bg-indigo-600/55 border border-indigo-500/40 disabled:opacity-50 text-indigo-200 font-semibold text-xs transition flex items-center justify-center gap-1 shrink-0"
+            title={t('studio.ai_commentary.btn_title')}
+          >
+            <span>💬 {t('studio.ai_commentary.btn')}</span>
+          </button>
+
           {onBatchAnalyzeGame && (
             evalHistory.size > 0 && !batchProgress ? (
               <div className="flex gap-1">
@@ -786,6 +830,15 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
         </div>
         );
       })()}
+      <PositionAiCommentaryModal
+        isOpen={commentaryOpen}
+        onClose={() => setCommentaryOpen(false)}
+        isLoading={commentaryLoading}
+        error={commentaryError}
+        dossier={commentaryDossier}
+        result={commentaryResult}
+        onSaveComment={onAppendMoveComment}
+      />
     </div>
   );
 };
