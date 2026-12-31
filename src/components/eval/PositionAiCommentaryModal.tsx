@@ -65,13 +65,13 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-bold text-amber-300">
-              {t('studio.ai_commentary.title')}
+              {t('studio.eval_panel.ai_commentary.title')}
             </h3>
             {result && (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
                 {result.source === 'byok-llm'
-                  ? t('studio.ai_commentary.source_byok')
-                  : t('studio.ai_commentary.source_fallback')}
+                  ? t('studio.eval_panel.ai_commentary.source_byok')
+                  : t('studio.eval_panel.ai_commentary.source_fallback')}
               </span>
             )}
           </div>
@@ -88,9 +88,9 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
         <div className="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800">
           {(
             [
-              ['overall', t('studio.ai_commentary.tab_overall')],
-              ['sente', t('studio.ai_commentary.tab_sente')],
-              ['gote', t('studio.ai_commentary.tab_gote')],
+              ['overall', t('studio.eval_panel.ai_commentary.tab_overall')],
+              ['sente', t('studio.eval_panel.ai_commentary.tab_sente')],
+              ['gote', t('studio.eval_panel.ai_commentary.tab_gote')],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -111,7 +111,7 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
         {/* Commentary Body */}
         <div className="min-h-[120px] rounded-lg border border-slate-800 bg-slate-950/80 p-3 text-xs leading-relaxed text-slate-200 whitespace-pre-wrap">
           {isLoading ? (
-            <div className="text-slate-400">{t('studio.ai_commentary.generating')}</div>
+            <div className="text-slate-400">{t('studio.eval_panel.ai_commentary.generating')}</div>
           ) : error ? (
             <div className="text-rose-400">{error}</div>
           ) : (
@@ -127,7 +127,7 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
               onClick={() => setShowDossier((p) => !p)}
               className="flex w-full items-center justify-between text-[11px] font-semibold text-slate-300 hover:text-amber-300"
             >
-              <span>{t('studio.ai_commentary.evidence_toggle')}</span>
+              <span>{t('studio.eval_panel.ai_commentary.evidence_toggle')}</span>
               <span>{showDossier ? '▾' : '▸'}</span>
             </button>
             {showDossier && (
@@ -158,7 +158,7 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
             disabled={!activeText}
             className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-slate-200"
           >
-            {copied ? t('studio.ai_commentary.copied') : t('studio.ai_commentary.copy')}
+            {copied ? t('studio.eval_panel.ai_commentary.copied') : t('studio.eval_panel.ai_commentary.copy')}
           </button>
           {onSaveComment && (
             <button
@@ -172,7 +172,7 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
               disabled={!activeText}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-xs font-semibold text-white"
             >
-              {t('studio.ai_commentary.save_comment')}
+              {t('studio.eval_panel.ai_commentary.save_comment')}
             </button>
           )}
         </div>

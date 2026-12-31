@@ -602,9 +602,9 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
             onClick={() => void handleOpenAiCommentary()}
             disabled={!shogiInstance || Boolean(batchProgress)}
             className="py-1.5 px-2.5 rounded-lg bg-indigo-600/35 hover:bg-indigo-600/55 border border-indigo-500/40 disabled:opacity-50 text-indigo-200 font-semibold text-xs transition flex items-center justify-center gap-1 shrink-0"
-            title={t('studio.ai_commentary.btn_title')}
+            title={t('studio.eval_panel.ai_commentary.btn_title')}
           >
-            <span>💬 {t('studio.ai_commentary.btn')}</span>
+            <span>💬 {t('studio.eval_panel.ai_commentary.btn')}</span>
           </button>
 
           {onBatchAnalyzeGame && (
