@@ -5,6 +5,7 @@ pub mod board;
 pub mod book;
 pub mod conformal;
 pub mod eval;
+pub mod mate;
 pub mod nnue;
 pub mod profile;
 pub mod search;

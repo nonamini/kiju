@@ -602,6 +602,23 @@ impl UsiEngine {
     }
 
     fn handle_go(&mut self, tokens: &[&str], now_ms: u64) {
+        if tokens.first().copied() == Some("mate") {
+            let pv = crate::mate::find_mate_n_ply(&mut self.board, 5, 20_000).or_else(|| {
+                let mut dfpn = crate::mate::DfpnSolver::new(16384);
+                dfpn.solve(&mut self.board, 50_000)
+            });
+            if let Some(moves) = pv {
+                let pv_str = moves
+                    .iter()
+                    .map(|m| m.to_usi())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                self.output.push(format!("checkmate {}", pv_str));
+            } else {
+                self.output.push("checkmate nomate".to_string());
+            }
+            return;
+        }
         let mut limits = GoLimits::default();
         let mut i = 0;
         while i < tokens.len() {
