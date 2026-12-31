@@ -1840,7 +1840,10 @@
         "uncertainty": "Uncertainty",
         "uncertainty_val": "±{{cp}} cp",
         "ease": "Ease of Play",
-        "ease_val": "{{val}}%"
+        "ease_val": "{{val}}%",
+        "confidence_interval": "90% CI",
+        "difficulty": "Difficulty",
+        "difficulty_val": "{{val}}%"
       }
     },
     "mobile": {

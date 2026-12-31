@@ -357,8 +357,29 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
                 {t('studio.eval_panel.kiju_breakdown.ease')}{' '}
                 {t('studio.eval_panel.kiju_breakdown.ease_val', { val: activeBreakdown.ease })}
               </span>
+              {typeof activeBreakdown.difficulty === 'number' && (
+                <span
+                  className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                  title={t('studio.eval_panel.kiju_breakdown.difficulty')}
+                >
+                  {t('studio.eval_panel.kiju_breakdown.difficulty')}{' '}
+                  {t('studio.eval_panel.kiju_breakdown.difficulty_val', { val: activeBreakdown.difficulty })}
+                </span>
+              )}
             </div>
           </div>
+
+          {typeof activeBreakdown.ciLo === 'number' && typeof activeBreakdown.ciHi === 'number' && (
+            <div className="flex items-center justify-between text-[10px] px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800/80">
+              <span className="text-slate-400">
+                {t('studio.eval_panel.kiju_breakdown.confidence_interval')}
+              </span>
+              <span className="font-mono font-semibold text-indigo-300">
+                [{activeBreakdown.ciLo > 0 ? `+${activeBreakdown.ciLo}` : activeBreakdown.ciLo} ..{' '}
+                {activeBreakdown.ciHi > 0 ? `+${activeBreakdown.ciHi}` : activeBreakdown.ciHi}] cp
+              </span>
+            </div>
+          )}
 
           {isBreakdownOpen && (
             <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 pt-0.5">

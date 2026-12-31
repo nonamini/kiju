@@ -1840,7 +1840,10 @@
         "uncertainty": "ゆらぎ幅",
         "uncertainty_val": "±{{cp}} cp",
         "ease": "指しやすさ",
-        "ease_val": "{{val}}%"
+        "ease_val": "{{val}}%",
+        "confidence_interval": "90%信頼区間",
+        "difficulty": "難解度",
+        "difficulty_val": "{{val}}%"
       }
     },
     "mobile": {
