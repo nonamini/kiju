@@ -1,0 +1,205 @@
+/**
+ * Structured Position Fact Dossier Builder (Issue #362).
+ * Organizes verified Shogi board facts, Multi-PV candidates, DennoKiju breakdown,
+ * and null-move opponent threats into a strictly typed JSON dossier for
+ * grounded 3-perspective AI commentary generation.
+ * Strictly English code, comments, and identifiers (Rule 1).
+ * Strictly TypeScript strict typed without any (Rule 2).
+ */
+
+import { Shogi } from 'shogi.js';
+import type { KijuEvalBreakdown, MoveEvaluation, MultiPvCandidate } from '../types/shogi';
+import { detectEndgameAlerts, type EndgameAlert } from './endgameAlerts';
+import { cpToWinRate } from './gameEvaluationEngine';
+import { computeMaterialAndImpasse } from './materialBalance';
+import { buildFlippedTurnSfen, formatThreatPvMoves } from './opponentThreat';
+import { formatUsiToJapanese } from './usiFormatter';
+
+export interface DossierCandidateMove {
+  rank: number;
+  usi: string;
+  moveJp: string;
+  pvJp: string[];
+  scoreCp: number;
+  isMate?: boolean;
+  matePly?: number;
+}
+
+export interface DossierOpponentThreat {
+  skippedInCheck: boolean;
+  threatMoveJp?: string;
+  threatPvJp?: string[];
+  alerts: EndgameAlert[];
+}
+
+export interface PositionFactDossier {
+  sfen: string;
+  sideToMove: 'b' | 'w';
+  ply: number;
+  inCheck: boolean;
+  materialDiff: number;
+  materialSummary: string;
+  scoreCp: number;
+  winRateSentePct: number;
+  ciLo?: number;
+  ciHi?: number;
+  difficulty?: number;
+  breakdown?: KijuEvalBreakdown;
+  topCandidates: DossierCandidateMove[];
+  opponentThreat: DossierOpponentThreat;
+  focalFacts: string[];
+}
+
+export interface BuildPositionDossierInput {
+  sfen: string;
+  ply: number;
+  evaluation?: MoveEvaluation | null;
+  candidates?: MultiPvCandidate[];
+  nullMoveEval?: MoveEvaluation | null;
+}
+
+function formatMoveSequenceJp(
+  shogiBase: Shogi,
+  pv: ReadonlyArray<string> | undefined
+): string[] {
+  if (!pv || pv.length === 0) return [];
+  const sim = new Shogi();
+  try {
+    sim.initializeFromSFENString(shogiBase.toSFENString());
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  for (const usi of pv.slice(0, 6)) {
+    const turn: 0 | 1 = sim.turn === 1 ? 1 : 0;
+    const jp = formatUsiToJapanese(usi, turn, sim);
+    if (!jp) break;
+    out.push(jp);
+    // Advance simulation best-effort via formatThreatPvMoves-compatible USI
+    try {
+      const m = usi.match(/^([1-9])([a-i])([1-9])([a-i])(\+)?$/);
+      if (!m) break;
+      const fx = Number(m[1]);
+      const fy = m[2]!.charCodeAt(0) - 96;
+      const tx = Number(m[3]);
+      const ty = m[4]!.charCodeAt(0) - 96;
+      sim.move(fx, fy, tx, ty, Boolean(m[5]));
+    } catch {
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * Builds a verified `PositionFactDossier` from an SFEN and engine evaluations.
+ */
+export function buildPositionFactDossier(
+  input: BuildPositionDossierInput
+): PositionFactDossier {
+  const shogi = new Shogi();
+  shogi.initializeFromSFENString(input.sfen);
+
+  const turnColor: 0 | 1 = shogi.turn === 1 ? 1 : 0;
+  const sideToMove: 'b' | 'w' = turnColor === 1 ? 'w' : 'b';
+  const inCheck = shogi.isCheck(turnColor);
+
+  const mat = computeMaterialAndImpasse(shogi);
+  const nonZeroDiffs = mat.pieceDiffs
+    .filter((d) => d.diff !== 0)
+    .map((d) => `${d.baseKind}:${d.diff > 0 ? `+${d.diff}` : d.diff}`);
+  const materialSummary =
+    nonZeroDiffs.length > 0 ? nonZeroDiffs.join(', ') : 'EVEN';
+
+  const scoreCp = input.evaluation?.scoreCp ?? 0;
+  const winRateSentePct = Math.round(cpToWinRate(scoreCp));
+  const breakdown = input.evaluation?.breakdown;
+
+  const rawCandidates =
+    input.evaluation?.candidates && input.evaluation.candidates.length > 0
+      ? input.evaluation.candidates
+      : input.candidates ?? [];
+
+  const topCandidates: DossierCandidateMove[] = [...rawCandidates]
+    .sort((a, b) => a.multipv - b.multipv)
+    .slice(0, 3)
+    .map((c, idx) => {
+      const pvSource = c.pv && c.pv.length > 0 ? c.pv : [c.usi];
+      return {
+        rank: idx + 1,
+        usi: c.usi,
+        moveJp: formatUsiToJapanese(c.usi, turnColor, shogi) || c.usi,
+        pvJp: formatMoveSequenceJp(shogi, pvSource),
+        scoreCp: c.scoreCp,
+        ...(c.isMate !== undefined ? { isMate: c.isMate } : {}),
+        ...(c.matePly !== undefined ? { matePly: c.matePly } : {}),
+      };
+    });
+
+  const flippedSfen = inCheck ? null : buildFlippedTurnSfen(shogi, input.sfen);
+  const alerts = detectEndgameAlerts({
+    turnColor,
+    curEval: input.evaluation,
+    nullMoveEval: flippedSfen ? input.nullMoveEval : null,
+  });
+
+  let threatMoveJp: string | undefined;
+  let threatPvJp: string[] | undefined;
+  if (flippedSfen && input.nullMoveEval?.bestMove) {
+    const oppColor: 0 | 1 = turnColor === 0 ? 1 : 0;
+    threatMoveJp = formatUsiToJapanese(
+      input.nullMoveEval.bestMove,
+      oppColor,
+      shogi
+    );
+    const pv =
+      input.nullMoveEval.pv && input.nullMoveEval.pv.length > 0
+        ? input.nullMoveEval.pv
+        : [input.nullMoveEval.bestMove];
+    threatPvJp = formatThreatPvMoves(pv, flippedSfen, 4);
+  }
+
+  const focalFacts: string[] = [];
+  focalFacts.push(`material_diff=${mat.diff} (${materialSummary})`);
+  if (topCandidates.length >= 2) {
+    const spread = Math.abs(
+      topCandidates[0]!.scoreCp - topCandidates[1]!.scoreCp
+    );
+    if (spread >= 150) {
+      focalFacts.push(`critical_spread=${spread}cp`);
+    }
+  }
+  if (breakdown) {
+    focalFacts.push(
+      `king_safety=${breakdown.kingSafety} attack=${breakdown.attack} mobility=${breakdown.mobility}`
+    );
+  }
+  for (const a of alerts) {
+    focalFacts.push(`alert=${a.kind}`);
+  }
+
+  return {
+    sfen: input.sfen,
+    sideToMove,
+    ply: input.ply,
+    inCheck,
+    materialDiff: mat.diff,
+    materialSummary,
+    scoreCp,
+    winRateSentePct,
+    ...(breakdown?.ciLo !== undefined ? { ciLo: breakdown.ciLo } : {}),
+    ...(breakdown?.ciHi !== undefined ? { ciHi: breakdown.ciHi } : {}),
+    ...(breakdown?.difficulty !== undefined
+      ? { difficulty: breakdown.difficulty }
+      : {}),
+    ...(breakdown ? { breakdown } : {}),
+    topCandidates,
+    opponentThreat: {
+      skippedInCheck: inCheck,
+      ...(threatMoveJp ? { threatMoveJp } : {}),
+      ...(threatPvJp && threatPvJp.length > 0 ? { threatPvJp } : {}),
+      alerts,
+    },
+    focalFacts,
+  };
+}
