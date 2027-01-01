@@ -321,6 +321,11 @@ impl ProfileSchema {
             .map_err(|e| format!("Invalid profile JSON: {}", e))
     }
 
+    pub fn to_json_pretty(&self) -> Result<String, String> {
+        serde_json::to_string_pretty(self)
+            .map_err(|e| format!("Failed to serialize profile JSON: {}", e))
+    }
+
     /// Validates profile fields and search parameter ranges.
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut errs = Vec::new();
