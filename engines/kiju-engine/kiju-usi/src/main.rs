@@ -1,7 +1,7 @@
 //! Native USI binary for DennoKiju-Type0 (ShogiGUI / ShogiDokoro / Local .exe).
 
 use kiju_core::board::Board;
-use kiju_core::book::{ComputedBookConfig, OpeningBook};
+use kiju_core::book::{extract_book_training_samples, ComputedBookConfig, OpeningBook};
 use kiju_core::nnue::{evaluate_match_parallel, EvalMode, KijuNnue};
 use kiju_core::profile::{CompiledProfileParams, PlayMode, ProfileSchema};
 use kiju_core::search::Searcher;
@@ -948,6 +948,115 @@ fn main() {
             book.len(),
             out_path
         );
+        return;
+    }
+
+    if args.iter().any(|a| a == "--train-book") {
+        let mut book_path: Option<String> = None;
+        let mut nnue_path: Option<String> = None;
+        let mut out_path = String::from("book_trained.kiju-nnue");
+        let mut max_samples = 100_000usize;
+        let mut min_depth = 1u8;
+        let mut score_clip = 3000i32;
+        let mut epochs = 3usize;
+        let mut lr = 0.002f32;
+        let mut i = 1usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--train-book" => {
+                    if let Some(v) = args.get(i + 1) {
+                        if !v.starts_with("--") {
+                            book_path = Some(v.clone());
+                            i += 1;
+                        }
+                    }
+                }
+                "--nnue" => {
+                    if let Some(v) = args.get(i + 1) {
+                        nnue_path = Some(v.clone());
+                        i += 1;
+                    }
+                }
+                "--out" => {
+                    if let Some(v) = args.get(i + 1) {
+                        out_path = v.clone();
+                        i += 1;
+                    }
+                }
+                "--max-samples" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        max_samples = v;
+                        i += 1;
+                    }
+                }
+                "--min-depth" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u8>().ok()) {
+                        min_depth = v;
+                        i += 1;
+                    }
+                }
+                "--score-clip" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<i32>().ok()) {
+                        score_clip = v.max(100);
+                        i += 1;
+                    }
+                }
+                "--epochs" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        epochs = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--lr" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<f32>().ok()) {
+                        lr = v.max(1e-5);
+                        i += 1;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+
+        let Some(db_path) = book_path else {
+            eprintln!("Usage: kiju-usi --train-book <path.db> [--nnue <base.kiju-nnue>] [--out <out.kiju-nnue>] [--max-samples N] [--min-depth D] [--score-clip S] [--epochs E] [--lr F]");
+            std::process::exit(1);
+        };
+        let file = std::fs::File::open(&db_path).unwrap_or_else(|e| {
+            eprintln!("Failed to open {}: {}", db_path, e);
+            std::process::exit(1);
+        });
+        let samples = extract_book_training_samples(
+            BufReader::new(file),
+            max_samples,
+            min_depth,
+            score_clip,
+        );
+        if samples.is_empty() {
+            eprintln!("No training samples extracted from {}", db_path);
+            std::process::exit(1);
+        }
+
+        let mut nnue = nnue_path
+            .and_then(|p| std::fs::read(&p).ok())
+            .and_then(|b| KijuNnue::from_bytes(&b).ok())
+            .unwrap_or_else(KijuNnue::builtin_default);
+
+        for ep in 1..=epochs {
+            let stats = nnue.train_on_distill_samples(&samples, lr);
+            println!(
+                "[train-book] epoch={}/{} samples={} mse={:.6}",
+                ep,
+                epochs,
+                samples.len(),
+                stats.final_mse
+            );
+        }
+        if let Err(err) = std::fs::write(&out_path, nnue.to_bytes()) {
+            eprintln!("Failed to write {}: {}", out_path, err);
+            std::process::exit(1);
+        }
+        println!("[train-book] saved {}", out_path);
         return;
     }
 

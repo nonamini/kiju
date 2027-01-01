@@ -468,4 +468,96 @@ mod tests {
         let picked = reparsed.select_move(&board, 0, true, 42);
         assert!(picked.is_some());
     }
+
+    #[test]
+    fn extract_book_training_samples_parses_and_filters_yaneura_db() {
+        let db = "\
+#YANEURAOU-DB2016 1.00
+sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1
+7g7f 3c3d 120 12 100
+2g2f 8c8d 100 12 90
+sfen lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2
+3c3d 2g2f -150 8 80
+sfen lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b - 3
+2g2f 8c8d 5000 10 50
+";
+        let samples = extract_book_training_samples(std::io::Cursor::new(db), 10, 6, 3000);
+        assert_eq!(samples.len(), 2);
+        assert_eq!(samples[0].best_move, "7g7f");
+        assert_eq!(samples[0].eval_deep, 120);
+        assert!(samples[0].outcome_black > 0.5);
+        assert_eq!(samples[1].best_move, "3c3d");
+        assert!(samples[1].outcome_black > 0.5);
+    }
+}
+
+/// Streams a YaneuraOu-compatible `.db` file and extracts `(SFEN, score)` supervised
+/// training samples without loading the entire file into memory.
+pub fn extract_book_training_samples<R: std::io::BufRead>(
+    reader: R,
+    max_samples: usize,
+    min_depth: u8,
+    score_clip: i32,
+) -> Vec<crate::nnue::DistillSample> {
+    let mut samples = Vec::new();
+    let mut current_sfen: Option<String> = None;
+    let mut current_is_black = true;
+    let mut took_entry = false;
+
+    for line_res in reader.lines() {
+        let Ok(raw_line) = line_res else {
+            break;
+        };
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("sfen ") {
+            if let Some(norm) = normalize_sfen_key(rest) {
+                current_is_black = norm.split_whitespace().nth(1) != Some("w");
+                current_sfen = Some(format!("{} 1", norm));
+                took_entry = false;
+            } else {
+                current_sfen = None;
+            }
+            continue;
+        }
+        if took_entry {
+            continue;
+        }
+        let Some(sfen) = current_sfen.as_ref() else {
+            continue;
+        };
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.len() < 4 {
+            continue;
+        }
+        let Ok(score) = tokens[2].parse::<i32>() else {
+            continue;
+        };
+        let Ok(depth) = tokens[3].parse::<u8>() else {
+            continue;
+        };
+        if depth < min_depth || score.abs() > score_clip {
+            continue;
+        }
+
+        let black_score = if current_is_black { score } else { -score };
+        let outcome_black = 1.0f32 / (1.0f32 + (-(black_score as f32) / 600.0).exp());
+        samples.push(crate::nnue::DistillSample {
+            sfen: sfen.clone(),
+            best_move: tokens[0].to_string(),
+            eval_shallow: 0,
+            eval_deep: score,
+            surprise: score.abs(),
+            outcome_black,
+        });
+        took_entry = true;
+
+        if max_samples > 0 && samples.len() >= max_samples {
+            break;
+        }
+    }
+
+    samples
 }
