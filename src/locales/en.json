@@ -2551,7 +2551,16 @@
       "oss_credits": "Open Source Libraries",
       "disclaimer_title": "Data & External Files",
       "disclaimer_body": "Your kifu and settings are stored locally on your device (and any sync destination you configure). Please follow the licenses and terms of any external engines, evaluation files, opening books, or kifu files you import.",
-      "open_guide_btn": "Open User Guide"
+      "open_guide_btn": "Open User Guide",
+      "perf": {
+        "title": "Performance Diagnostics (Boot & Loading)",
+        "description": "Measures time spent in startup, auth initialization, storage hydration, and route transitions.",
+        "empty": "No performance entries recorded yet.",
+        "copy_report": "Copy Report",
+        "copied": "Copied",
+        "clear": "Clear",
+        "refresh": "Refresh"
+      }
     },
     "coming_soon": "This setting is coming soon. It will be implemented in a future update.",
     "byok": {

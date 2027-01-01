@@ -10,6 +10,12 @@ import {
   resolveEngineDisplayName,
   subscribeEngineRegistryChange,
 } from '../../../engine/engineConfig';
+import {
+  PerfEntry,
+  clearPerfEntries,
+  formatPerfReport,
+  getPerfEntries,
+} from '../../../utils/perfMonitor';
 import pkg from '../../../../package.json';
 
 
@@ -40,6 +46,8 @@ export const SettingsAboutTab: React.FC = () => {
   const navigate = useNavigate();
   const { closeSettings } = useSettings();
   const [engineList, setEngineList] = useState<EngineProfile[]>(() => getAllEngineProfiles());
+  const [perfEntries, setPerfEntries] = useState<PerfEntry[]>(() => getPerfEntries());
+  const [perfCopied, setPerfCopied] = useState<boolean>(false);
 
   useEffect(() => {
     setEngineList(getAllEngineProfiles());
@@ -163,6 +171,82 @@ export const SettingsAboutTab: React.FC = () => {
         <p className="text-[11px] text-slate-400 leading-relaxed">
           {t('settings.about.disclaimer_body')}
         </p>
+      </div>
+
+      <div className="rounded-lg border border-slate-700 bg-slate-950/50 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-slate-200">{t('settings.about.perf.title')}</p>
+            <p className="text-[11px] text-slate-400">{t('settings.about.perf.description')}</p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPerfEntries(getPerfEntries())}
+              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition"
+            >
+              {t('settings.about.perf.refresh')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const text = formatPerfReport(perfEntries);
+                void navigator.clipboard?.writeText(text).then(() => {
+                  setPerfCopied(true);
+                  window.setTimeout(() => setPerfCopied(false), 1800);
+                });
+              }}
+              className="px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-[11px] font-medium transition"
+            >
+              {perfCopied ? t('settings.about.perf.copied') : t('settings.about.perf.copy_report')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearPerfEntries();
+                setPerfEntries([]);
+              }}
+              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 text-[11px] transition"
+            >
+              {t('settings.about.perf.clear')}
+            </button>
+          </div>
+        </div>
+
+        {perfEntries.length === 0 ? (
+          <p className="text-[11px] text-slate-500">{t('settings.about.perf.empty')}</p>
+        ) : (
+          <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+            {(() => {
+              const maxDur = Math.max(1, ...perfEntries.map((e) => e.durationMs));
+              return perfEntries.map((entry) => {
+                const pct = Math.max(2, Math.round((entry.durationMs / maxDur) * 100));
+                return (
+                  <div key={entry.id} className="text-[11px] space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px] shrink-0">
+                          {entry.category}
+                        </span>
+                        <span className="text-slate-200 font-medium truncate">{entry.label}</span>
+                        {entry.detail && (
+                          <span className="text-slate-500 truncate">({entry.detail})</span>
+                        )}
+                      </div>
+                      <span className="font-mono text-amber-300 shrink-0">{entry.durationMs} ms</span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-amber-500/70"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              });
+            })()}
+          </div>
+        )}
       </div>
     </div>
   );

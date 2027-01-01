@@ -16,6 +16,7 @@ import { KeyboardShortcutsModal } from './components/layout/KeyboardShortcutsMod
 import { OnboardingWizardModal } from './components/onboarding/OnboardingWizardModal';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { KifuShareImportModal } from './components/kifu/KifuShareImportModal';
+import { recordPerfEntry, startPerfSpan } from './utils/perfMonitor';
 
 const loadSingleScreenStudioPage = () =>
   import('./pages/SingleScreenStudioPage').then((m) => ({
@@ -73,11 +74,19 @@ const loadSettingsModal = () =>
   }));
 const SettingsModal = lazy(loadSettingsModal);
 
-const RouteFallback: React.FC = () => (
-  <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
-    <div className="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
-  </div>
-);
+const RouteFallback: React.FC = () => {
+  useEffect(() => {
+    const end = startPerfSpan('route', 'suspense_fallback', window.location.pathname);
+    return () => {
+      end();
+    };
+  }, []);
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
+      <div className="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
+    </div>
+  );
+};
 
 const SettingsFallback: React.FC = () => (
   <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center">
@@ -118,6 +127,10 @@ const AppShell: React.FC = () => {
   const hasTabletRail =
     deviceLayout.showTabletNavRail && shouldShowTabletNavRail(location.pathname);
   const [hasMountedStudio, setHasMountedStudio] = useState<boolean>(isStudioActive);
+
+  useEffect(() => {
+    recordPerfEntry('route', 'route_visit', performance.now(), 0, location.pathname);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (isStudioActive && !hasMountedStudio) {
