@@ -313,7 +313,7 @@
       "description": "即時起動の標準思考エンジン。軽快で安定して動作します。"
     },
     "dennoKijuType0": {
-      "name": "電脳棋樹・零式",
+      "name": "電脳棋樹・壱式",
       "description": "棋樹オリジナルUSI将棋エンジン（独自Bitboard + 軽量NNUE）。駒落ち・時間制御・思考内訳/ゆらぎ可視化に対応。"
     },
     "tuyouraou11Mini": {
@@ -2973,7 +2973,7 @@
     "tendency_furibisha_pct": "振り飛車 (%)",
     "show_trash_title": "ゴミ箱を表示",
     "restore_btn": "元に戻す",
-    "virtual_ai_title": "仮想「{{name}}」AI（電脳棋樹・零式）",
+    "virtual_ai_title": "仮想「{{name}}」AI（電脳棋樹・壱式）",
     "virtual_ai_desc": "取り込んだ棋譜の採用戦型・序盤定跡・棋風タグから、この棋士を再現したAIプロファイルを自動生成します。",
     "virtual_ai_ready_badge": "対局可能（定跡 {{positions}}局面）",
     "virtual_ai_locked_badge": "あと{{remaining}}局で解放（{{target}}局以上）",
@@ -3364,7 +3364,7 @@
     "bookmark_memo_placeholder": "メモ（任意）"
   },
   "kiju_training": {
-    "title": "電脳棋樹・零式 育成・学習",
+    "title": "電脳棋樹・壱式 育成・学習",
     "auto_learn_label": "対局後に自動学習する",
     "generation": "世代",
     "games_learned": "学習済み対局",
@@ -3373,7 +3373,7 @@
     "import_btn": "読込",
     "reset_btn": "初期化",
     "reset_confirm": "育成済みモデルを初期状態に戻しますか？",
-    "learned_toast": "電脳棋樹・零式が対局から {{count}} 局面を学習しました（第{{gen}}世代）",
+    "learned_toast": "電脳棋樹・壱式が対局から {{count}} 局面を学習しました（第{{gen}}世代）",
     "last_trained": "最終学習",
     "recent_history": "最近の学習履歴",
     "no_history": "まだ対局からの学習履歴がありません",
@@ -3918,7 +3918,7 @@
     "gote_preset_label": "△ 後手AI プリセット",
     "opening_time_scale_label": "序盤思考時間 (~24手)",
     "endgame_time_scale_label": "終盤思考時間 (61手~)",
-    "denno_kiju_config_title": "電脳棋樹・零式 モード設定",
+    "denno_kiju_config_title": "電脳棋樹・壱式 モード設定",
     "denno_kiju_archetype": "棋風",
     "denno_kiju_play_mode": "対局モード",
     "denno_kiju_skill": "強さ (Skill)",
