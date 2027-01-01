@@ -11,6 +11,8 @@ export interface KijuTrainingHistoryEntry {
   trainedAt: string;
 }
 
+export type KijuEvalMode = 'Hybrid' | 'Nnue' | 'Classical';
+
 export interface KijuTrainingMeta {
   enabled: boolean;
   gamesLearned: number;
@@ -19,6 +21,7 @@ export interface KijuTrainingMeta {
   lastTrainedAt: string | null;
   history: KijuTrainingHistoryEntry[];
   activeModelId?: string;
+  evalMode?: KijuEvalMode;
 }
 
 export type KijuTrainedModelKind = 'base' | 'library' | 'player';
