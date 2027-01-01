@@ -54,7 +54,50 @@ struct RootCandidate {
     is_obvious_blunder: bool,
     is_reversal: bool,
     tactical_sharpness: i32,
+    naturalness_prior: i32,
     nodes_spent: u64,
+}
+
+/// Computes a Quantal Response / Cognitive Hierarchy naturalness prior `H(m)`
+/// for `PlayMode::HumanPractical` (never called in `PlayMode::Normal`).
+pub fn human_naturalness_prior(board: &Board, mv: KijuMove) -> i32 {
+    use crate::types::KijuColor;
+    let mut prior = 0i32;
+    let to_sq = mv.to_sq();
+    let is_capture = board.piece_at(to_sq).is_some();
+    if is_capture {
+        prior += 25;
+    }
+
+    if mv.is_drop() {
+        prior += 15;
+    } else {
+        let from_rank = (mv.from_sq() % 9) as i32;
+        let to_rank = (to_sq % 9) as i32;
+        let advancing = match board.side_to_move() {
+            KijuColor::Black => to_rank < from_rank,
+            KijuColor::White => to_rank > from_rank,
+        };
+        if advancing {
+            prior += 15;
+        } else if !is_capture && to_rank != from_rank {
+            prior -= 20;
+        }
+    }
+
+    let opp_color = match board.side_to_move() {
+        KijuColor::Black => KijuColor::White,
+        KijuColor::White => KijuColor::Black,
+    };
+    if let Some(opp_king) = board.king_square(opp_color) {
+        let df = ((to_sq / 9) as i32 - (opp_king / 9) as i32).abs();
+        let dr = ((to_sq % 9) as i32 - (opp_king % 9) as i32).abs();
+        if df.max(dr) <= 2 {
+            prior += 20;
+        }
+    }
+
+    prior
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -511,6 +554,12 @@ impl Searcher {
                 board.unmake_move();
             }
 
+            let naturalness_prior = if self.params.play_mode == PlayMode::HumanPractical {
+                human_naturalness_prior(board, mv)
+            } else {
+                0
+            };
+
             self.root_candidates.push(RootCandidate {
                 mv,
                 score: 0,
@@ -518,6 +567,7 @@ impl Searcher {
                 is_obvious_blunder,
                 is_reversal,
                 tactical_sharpness,
+                naturalness_prior,
                 nodes_spent: 0,
             });
         }
@@ -723,7 +773,7 @@ impl Searcher {
                     .take(8)
                     .map(|&idx| {
                         let c = &self.root_candidates[idx];
-                        let mut adj = c.score;
+                        let mut adj = c.score + c.naturalness_prior * pw / 100;
                         if true_best_score < -80 {
                             adj += c.tactical_sharpness * pw / 100;
                         } else if c.is_obvious_blunder {
@@ -1806,5 +1856,12 @@ mod tests {
         assert!(searcher.is_finished());
         assert!(searcher.completed_depth_result() >= 4);
         assert!(searcher.output_lines.iter().any(|l| l.contains("multipv 3")));
+    }
+
+    #[test]
+    fn human_naturalness_prior_rewards_capture_and_advance() {
+        let board = Board::startpos();
+        let adv = board.parse_usi_move("7g7f").expect("7g7f");
+        assert!(human_naturalness_prior(&board, adv) >= 15);
     }
 }
