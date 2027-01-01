@@ -134,6 +134,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
         ply: currentPly,
         evaluation,
         candidates: effectiveCandidates,
+        evalHistory,
       });
       setCommentaryDossier(dossier);
       const res = await generatePositionAiCommentary(dossier);

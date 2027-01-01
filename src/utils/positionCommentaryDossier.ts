@@ -33,6 +33,16 @@ export interface DossierOpponentThreat {
   alerts: EndgameAlert[];
 }
 
+export interface DossierKeyMoment {
+  ply: number;
+  side: 'sente' | 'gote';
+  kind: 'blunder' | 'mistake' | 'good_swing';
+  deltaCp: number;
+  beforeCp: number;
+  afterCp: number;
+  summaryJp: string;
+}
+
 export interface PositionFactDossier {
   sfen: string;
   sideToMove: 'b' | 'w';
@@ -50,6 +60,7 @@ export interface PositionFactDossier {
   breakdown?: KijuEvalBreakdown;
   topCandidates: DossierCandidateMove[];
   opponentThreat: DossierOpponentThreat;
+  keyMoments: DossierKeyMoment[];
   focalFacts: string[];
 }
 
@@ -59,6 +70,7 @@ export interface BuildPositionDossierInput {
   evaluation?: MoveEvaluation | null;
   candidates?: MultiPvCandidate[];
   nullMoveEval?: MoveEvaluation | null;
+  evalHistory?: Map<number, MoveEvaluation>;
 }
 
 function formatMoveSequenceJp(
@@ -218,6 +230,54 @@ export function buildPositionFactDossier(
     focalFacts.push(ALERT_JP[a.kind] ?? a.kind);
   }
 
+  const keyMoments: DossierKeyMoment[] = [];
+  if (input.evalHistory && input.ply >= 1) {
+    const rawMoments: DossierKeyMoment[] = [];
+    for (let p = 1; p <= input.ply; p++) {
+      const prev = input.evalHistory.get(p - 1);
+      const cur = input.evalHistory.get(p);
+      if (!prev || !cur) continue;
+      const side: 'sente' | 'gote' = p % 2 === 1 ? 'sente' : 'gote';
+      const sign = side === 'sente' ? 1 : -1;
+      const beforeSide = prev.scoreCp * sign;
+      const afterSide = cur.scoreCp * sign;
+      const deltaSide = afterSide - beforeSide;
+      if (deltaSide <= -400) {
+        rawMoments.push({
+          ply: p,
+          side,
+          kind: 'blunder',
+          deltaCp: deltaSide,
+          beforeCp: prev.scoreCp,
+          afterCp: cur.scoreCp,
+          summaryJp: `${p}手目（${side === 'sente' ? '▲先手' : '△後手'}）: 評価値が ${prev.scoreCp} → ${cur.scoreCp} へ急落（痛恨の悪手）`,
+        });
+      } else if (deltaSide <= -150) {
+        rawMoments.push({
+          ply: p,
+          side,
+          kind: 'mistake',
+          deltaCp: deltaSide,
+          beforeCp: prev.scoreCp,
+          afterCp: cur.scoreCp,
+          summaryJp: `${p}手目（${side === 'sente' ? '▲先手' : '△後手'}）: 評価値が ${prev.scoreCp} → ${cur.scoreCp} へ低下（疑問手・緩手）`,
+        });
+      } else if (deltaSide >= 250) {
+        rawMoments.push({
+          ply: p,
+          side,
+          kind: 'good_swing',
+          deltaCp: deltaSide,
+          beforeCp: prev.scoreCp,
+          afterCp: cur.scoreCp,
+          summaryJp: `${p}手目（${side === 'sente' ? '▲先手' : '△後手'}）: 評価値が ${prev.scoreCp} → ${cur.scoreCp} へ好転（好手）`,
+        });
+      }
+    }
+    rawMoments.sort((a, b) => Math.abs(b.deltaCp) - Math.abs(a.deltaCp));
+    keyMoments.push(...rawMoments.slice(0, 5).sort((a, b) => a.ply - b.ply));
+  }
+
   return {
     sfen: input.sfen,
     sideToMove,
@@ -242,6 +302,7 @@ export function buildPositionFactDossier(
       ...(threatPvJp && threatPvJp.length > 0 ? { threatPvJp } : {}),
       alerts,
     },
+    keyMoments,
     focalFacts,
   };
 }

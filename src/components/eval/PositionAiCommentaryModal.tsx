@@ -152,6 +152,9 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
                     相手の狙い: {dossier.opponentThreat.threatMoveJp} {dossier.opponentThreat.threatPvJp?.join(' ')}
                   </div>
                 )}
+                {dossier.keyMoments.map((m) => (
+                  <div key={m.ply}>{m.summaryJp}</div>
+                ))}
               </div>
             )}
           </div>

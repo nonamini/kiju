@@ -22,11 +22,13 @@ export function buildGroundedCommentaryPrompt(
   dossier: PositionFactDossier
 ): { systemPrompt: string; userPrompt: string } {
   const systemPrompt = [
-    'You are an articulate Shogi commentator.',
+    'You are an experienced professional Shogi commentator writing an insightful, authentic review.',
     'STRICT ZERO-FABRICATION RULE: Rely ONLY on the provided PositionFactDossier JSON.',
     'Do NOT invent, guess, or extrapolate any Shogi moves, square coordinates, piece placements, or evaluations not explicitly present in the JSON.',
     'NEVER output raw internal identifiers or English codes (such as material_diff, own_hisshi, own_tsumero, enemy_mate, KE, FU, scoreCp, winRate) in your Japanese text.',
-    'If isGameOver is true: clearly state that the game has already ended in checkmate for the winner, do NOT suggest next moves or check evasions, and summarize the final outcome and key takeaways for each side.',
+    'Reference concrete turning points from keyMoments (ply numbers, blunders/mistakes/good moves) when present, along with material, king safety, topCandidates, and opponentThreat.',
+    'Avoid robotic meta-phrases like "本局はすでに終局しており〜" or "手番は回っているものの対抗手段はありません".',
+    'If isGameOver is true: do NOT say "we are in the endgame" or suggest future next moves; write a crisp post-game review highlighting the decisive turning points and winning/losing factors.',
     'Return ONLY a valid JSON object with exactly 3 string keys in natural Japanese:',
     '- "overall": Objective overview from both Sente and Gote perspectives (balance, key claims, critical focal points).',
     '- "sente": Advice-focused commentary for Sente (▲): recommended plan from topCandidates/focalFacts and opponent threats to watch out for.',
@@ -40,18 +42,33 @@ export function buildGroundedCommentaryPrompt(
 export function buildDeterministicFallbackCommentary(
   dossier: PositionFactDossier
 ): PositionAiCommentaryResult {
+  const momentLine =
+    dossier.keyMoments.length > 0
+      ? `主な分岐点: ${dossier.keyMoments.map((m) => m.summaryJp).join(' / ')}`
+      : '';
+
   if (dossier.isGameOver) {
     const winLabel = dossier.winner === 'sente' ? '▲先手勝ち' : '△後手勝ち';
     return {
-      overall: `${dossier.ply}手目、詰みにより終局しています（${winLabel}）。駒割は${dossier.materialSummary}でした。`,
+      overall: [`${dossier.ply}手目、${winLabel}（詰み）。駒割は${dossier.materialSummary}。`, momentLine]
+        .filter(Boolean)
+        .join(' '),
       sente:
         dossier.winner === 'sente'
-          ? `【▲先手向け】見事に詰みを決めて勝利しました（${dossier.ply}手目）。駒割は${dossier.materialSummary}でした。`
-          : `【▲先手向け】残念ながら${dossier.ply}手目で詰まされて終局となりました。終局前の受けや玉の安全度を振り返ってみましょう。`,
+          ? [`【▲先手向け】${dossier.ply}手目で寄せ切り勝利。駒割は${dossier.materialSummary}。`, momentLine]
+              .filter(Boolean)
+              .join(' ')
+          : [`【▲先手向け】${dossier.ply}手目で詰まされ敗戦。`, momentLine || `駒割（${dossier.materialSummary}）と玉の安全度を振り返ってみましょう。`]
+              .filter(Boolean)
+              .join(' '),
       gote:
         dossier.winner === 'gote'
-          ? `【△後手向け】見事に詰みを決めて勝利しました（${dossier.ply}手目）。駒割は${dossier.materialSummary}でした。`
-          : `【△後手向け】残念ながら${dossier.ply}手目で詰まされて終局となりました。終局前の受けや玉の安全度を振り返ってみましょう。`,
+          ? [`【△後手向け】${dossier.ply}手目で寄せ切り勝利。駒割は${dossier.materialSummary}。`, momentLine]
+              .filter(Boolean)
+              .join(' ')
+          : [`【△後手向け】${dossier.ply}手目で詰まされ敗戦。`, momentLine || `駒割（${dossier.materialSummary}）と玉の安全度を振り返ってみましょう。`]
+              .filter(Boolean)
+              .join(' '),
       source: 'deterministic-fallback',
     };
   }

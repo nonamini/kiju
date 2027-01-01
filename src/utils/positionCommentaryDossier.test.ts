@@ -67,4 +67,19 @@ describe('buildPositionFactDossier', () => {
     expect(dossier.winner).toBe('sente');
     expect(dossier.focalFacts.some((f) => f.includes('終局局面'))).toBe(true);
   });
+
+  it('extracts keyMoments (blunders and good swings) from evalHistory', () => {
+    const evalHistory = new Map([
+      [9, { scoreCp: 100, depth: 8, evaluatedAt: '2026-12-31T00:00:00Z' }],
+      [10, { scoreCp: 650, depth: 8, evaluatedAt: '2026-12-31T00:00:00Z' }],
+    ]);
+    const dossier = buildPositionFactDossier({
+      sfen: 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1',
+      ply: 10,
+      evalHistory,
+    });
+    expect(dossier.keyMoments.length).toBe(1);
+    expect(dossier.keyMoments[0]?.ply).toBe(10);
+    expect(dossier.keyMoments[0]?.kind).toBe('blunder');
+  });
 });
