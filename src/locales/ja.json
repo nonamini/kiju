@@ -3371,6 +3371,8 @@
     "positions_learned": "学習済み局面",
     "export_btn": "育成モデル出力 (.kiju-nnue)",
     "import_btn": "読込",
+    "import_success": "モデル「{{name}}」({{kb}} KB / NNUE v{{version}}) を読み込み、適用しました",
+    "import_invalid": "無効な .kiju-nnue ファイルです（ヘッダ不一致）",
     "reset_btn": "初期化",
     "reset_confirm": "育成済みモデルを初期状態に戻しますか？",
     "learned_toast": "電脳棋樹・壱式が対局から {{count}} 局面を学習しました（第{{gen}}世代）",

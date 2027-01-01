@@ -116,8 +116,48 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const magic =
+      bytes.length >= 12
+        ? String.fromCharCode(
+            bytes[0] ?? 0,
+            bytes[1] ?? 0,
+            bytes[2] ?? 0,
+            bytes[3] ?? 0,
+            bytes[4] ?? 0,
+            bytes[5] ?? 0,
+            bytes[6] ?? 0,
+            bytes[7] ?? 0
+          )
+        : '';
+    const version =
+      bytes.length >= 12
+        ? (bytes[8] ?? 0) |
+          ((bytes[9] ?? 0) << 8) |
+          ((bytes[10] ?? 0) << 16) |
+          ((bytes[11] ?? 0) << 24)
+        : 0;
+    const isValidHeader = magic === 'KIJUNNUE' && (version === 1 || version === 2);
+    if (!isValidHeader) {
+      setSyncMessage(t('kiju_training.import_invalid'));
+      e.target.value = '';
+      return;
+    }
     await saveTrainedNnueBytes(buffer);
     onApplyNnueWeights?.(buffer);
+    const next: KijuTrainingMeta = {
+      ...meta,
+      lastTrainedAt: new Date().toISOString(),
+    };
+    saveKijuTrainingMeta(next);
+    setMeta(next);
+    setSyncMessage(
+      t('kiju_training.import_success', {
+        name: file.name,
+        kb: Math.round(buffer.byteLength / 1024),
+        version,
+      })
+    );
     e.target.value = '';
   };
 

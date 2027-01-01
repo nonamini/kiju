@@ -3371,6 +3371,8 @@
     "positions_learned": "Positions",
     "export_btn": "Export (.kiju-nnue)",
     "import_btn": "Import",
+    "import_success": "Loaded & applied \"{{name}}\" ({{kb}} KB / NNUE v{{version}})",
+    "import_invalid": "Invalid .kiju-nnue file (header mismatch)",
     "reset_btn": "Reset",
     "reset_confirm": "Reset trained NNUE weights to default?",
     "learned_toast": "DennoKiju-Type1 learned {{count}} positions (Gen {{gen}})",
