@@ -31,7 +31,86 @@ pub fn evaluate_with_params(
     params: &CompiledProfileParams,
     handicap_baseline_black_cp: i32,
 ) -> i32 {
-    evaluate_breakdown(board, params, handicap_baseline_black_cp).total
+    const HAND_KINDS: [KijuPieceKind; 7] = [
+        KijuPieceKind::Pawn,
+        KijuPieceKind::Lance,
+        KijuPieceKind::Knight,
+        KijuPieceKind::Silver,
+        KijuPieceKind::Gold,
+        KijuPieceKind::Bishop,
+        KijuPieceKind::Rook,
+    ];
+
+    let mut mat_black = 0i32;
+    let mut pos_black = 0i32;
+    let mut mob_black = 0i32;
+    let mut b_occ = 0u128;
+    let mut w_occ = 0u128;
+    let occ = board.occupied_bb();
+
+    let mut occ_iter = occ;
+    while occ_iter != 0 {
+        let sq = occ_iter.trailing_zeros() as u8;
+        occ_iter &= occ_iter - 1;
+        let Some(piece) = board.piece_at(sq) else {
+            continue;
+        };
+        let bit = 1u128 << (sq as usize);
+        let sign = if piece.color == KijuColor::Black {
+            b_occ |= bit;
+            1
+        } else {
+            w_occ |= bit;
+            -1
+        };
+        mat_black += sign * params.piece_val[piece.kind.index()];
+        pos_black += sign * params.pst[piece.color.index()][piece.kind.index()][sq as usize];
+        match piece.kind {
+            KijuPieceKind::Rook | KijuPieceKind::Dragon => {
+                mob_black += sign * (rook_attacks(sq as usize, occ).count_ones() as i32) * 10;
+            }
+            KijuPieceKind::Bishop | KijuPieceKind::Horse => {
+                mob_black += sign * (bishop_attacks(sq as usize, occ).count_ones() as i32) * 10;
+            }
+            _ => {}
+        }
+    }
+
+    for (kind_idx, &kind) in HAND_KINDS.iter().enumerate() {
+        let b_cnt = board.hand_count(KijuColor::Black, kind) as i32;
+        let w_cnt = board.hand_count(KijuColor::White, kind) as i32;
+        if b_cnt != w_cnt {
+            mat_black += (b_cnt - w_cnt) * params.hand_val[kind_idx];
+        }
+    }
+
+    // Fast O(1) king-ring defense/pressure check
+    let mut king_black = 0i32;
+    if let Some(bk) = board.king_square(KijuColor::Black) {
+        let ring = crate::bitboard::STEP_KING[bk as usize];
+        let def = (ring & b_occ).count_ones() as i32;
+        let atk = (ring & w_occ).count_ones() as i32;
+        king_black += def * 6 - atk * 65;
+    }
+    if let Some(wk) = board.king_square(KijuColor::White) {
+        let ring = crate::bitboard::STEP_KING[wk as usize];
+        let def = (ring & w_occ).count_ones() as i32;
+        let atk = (ring & b_occ).count_ones() as i32;
+        king_black -= def * 6 - atk * 65;
+    }
+
+    let mut total_black =
+        mat_black + pos_black + mob_black + (king_black * params.king_safety_weight) / 100;
+
+    if params.handicap_mode {
+        total_black -= handicap_baseline_black_cp;
+    }
+
+    if board.side_to_move() == KijuColor::Black {
+        total_black
+    } else {
+        -total_black
+    }
 }
 
 /// Computes full evaluation breakdown from `board.side_to_move()`'s perspective.
