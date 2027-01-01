@@ -305,6 +305,71 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'POST' && pathname === '/api/train-book/start') {
+    if (activeChild) {
+      sendJson(res, 409, { error: 'Another process is already running' });
+      return;
+    }
+    if (!fs.existsSync(EXE_PATH)) {
+      sendJson(res, 400, { error: `Native binary not found: ${EXE_PATH}` });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const bookPath = String(body.bookPath || '').trim();
+      if (!bookPath || !fs.existsSync(bookPath)) {
+        sendJson(res, 400, { error: `Opening book file not found: ${bookPath || '(empty)'}` });
+        return;
+      }
+      const maxSamples = Math.max(100, Math.min(2500000, Number(body.maxSamples) || 100000));
+      const minDepth = Math.max(1, Math.min(60, Number(body.minDepth) || 10));
+      const epochs = Math.max(1, Math.min(20, Number(body.epochs) || 3));
+      const outName = sanitizeModelName(body.outName || 'book_trained.kiju-nnue');
+      const outPath = path.join(MODELS_DIR, outName);
+      const args = [
+        '--train-book',
+        bookPath,
+        '--max-samples',
+        String(maxSamples),
+        '--min-depth',
+        String(minDepth),
+        '--epochs',
+        String(epochs),
+        '--out',
+        outPath,
+      ];
+      logs = [];
+      activeChild = spawn(EXE_PATH, args, { cwd: ROOT_DIR });
+      broadcast('status', { running: true });
+      appendLog(`[train-book] Started: ${EXE_NAME} ${args.join(' ')}`);
+
+      let stdoutBuf = '';
+      activeChild.stdout.on('data', (chunk) => {
+        stdoutBuf += chunk.toString('utf-8');
+        const parts = stdoutBuf.split(/\r?\n/);
+        stdoutBuf = parts.pop() || '';
+        for (const line of parts) {
+          if (line.trim()) appendLog(line);
+        }
+      });
+      activeChild.stderr.on('data', (chunk) => {
+        const text = chunk.toString('utf-8').trim();
+        if (text) appendLog(`[stderr] ${text}`);
+      });
+      activeChild.on('close', (code) => {
+        if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
+        appendLog(`[train-book] Process exited with code ${code}`);
+        activeChild = null;
+        broadcast('done', { code, running: false });
+        broadcast('status', { running: false });
+      });
+      sendJson(res, 200, { ok: true });
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
   if (req.method === 'POST' && pathname === '/api/distill/start') {
     if (activeChild) {
       sendJson(res, 409, { error: 'Another process is already running' });
@@ -353,6 +418,71 @@ const server = http.createServer(async (req, res) => {
       activeChild.on('close', (code) => {
         if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
         appendLog(`[distill] Process exited with code ${code}`);
+        activeChild = null;
+        broadcast('done', { code, running: false });
+        broadcast('status', { running: false });
+      });
+      sendJson(res, 200, { ok: true });
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/train-book/start') {
+    if (activeChild) {
+      sendJson(res, 409, { error: 'Another process is already running' });
+      return;
+    }
+    if (!fs.existsSync(EXE_PATH)) {
+      sendJson(res, 400, { error: `Native binary not found: ${EXE_PATH}` });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const bookPath = String(body.bookPath || '').trim();
+      if (!bookPath || !fs.existsSync(bookPath)) {
+        sendJson(res, 400, { error: `Opening book file not found: ${bookPath || '(empty)'}` });
+        return;
+      }
+      const maxSamples = Math.max(100, Math.min(2500000, Number(body.maxSamples) || 100000));
+      const minDepth = Math.max(1, Math.min(60, Number(body.minDepth) || 10));
+      const epochs = Math.max(1, Math.min(20, Number(body.epochs) || 3));
+      const outName = sanitizeModelName(body.outName || 'book_trained.kiju-nnue');
+      const outPath = path.join(MODELS_DIR, outName);
+      const args = [
+        '--train-book',
+        bookPath,
+        '--max-samples',
+        String(maxSamples),
+        '--min-depth',
+        String(minDepth),
+        '--epochs',
+        String(epochs),
+        '--out',
+        outPath,
+      ];
+      logs = [];
+      activeChild = spawn(EXE_PATH, args, { cwd: ROOT_DIR });
+      broadcast('status', { running: true });
+      appendLog(`[train-book] Started: ${EXE_NAME} ${args.join(' ')}`);
+
+      let stdoutBuf = '';
+      activeChild.stdout.on('data', (chunk) => {
+        stdoutBuf += chunk.toString('utf-8');
+        const parts = stdoutBuf.split(/\r?\n/);
+        stdoutBuf = parts.pop() || '';
+        for (const line of parts) {
+          if (line.trim()) appendLog(line);
+        }
+      });
+      activeChild.stderr.on('data', (chunk) => {
+        const text = chunk.toString('utf-8').trim();
+        if (text) appendLog(`[stderr] ${text}`);
+      });
+      activeChild.on('close', (code) => {
+        if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
+        appendLog(`[train-book] Process exited with code ${code}`);
         activeChild = null;
         broadcast('done', { code, running: false });
         broadcast('status', { running: false });
