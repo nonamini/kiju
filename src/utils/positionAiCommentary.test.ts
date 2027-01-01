@@ -46,7 +46,7 @@ describe('positionAiCommentary', () => {
       },
     });
     const res = buildDeterministicFallbackCommentary(mateDossier);
-    expect(res.overall).toContain('終局');
+    expect(res.overall).toContain('詰み');
     expect(res.overall).toContain('▲先手勝ち');
   });
 });
