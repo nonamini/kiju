@@ -76,7 +76,14 @@ export const StudyModePanel: React.FC<StudyModePanelProps> = ({
       {assistSummaryNode}
 
       {/* Wasm AI Live Evaluation Panel */}
-      <StudioAiEvalPanel {...aiEvalPanelProps} />
+      <StudioAiEvalPanel
+        {...aiEvalPanelProps}
+        onAppendMoveComment={(text) => {
+          const next = commentDraft.trim() ? `${commentDraft.trim()}\n\n${text}` : text;
+          onCommentDraftChange(next);
+          onSaveComment(next);
+        }}
+      />
 
       {/* Spot Cloud Analysis Card (#62) */}
       {hasUserUid && (

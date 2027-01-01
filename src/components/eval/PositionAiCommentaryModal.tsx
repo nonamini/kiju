@@ -43,11 +43,18 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
   if (!isOpen) return null;
 
   const activeText = result ? result[perspective] : '';
+  const allPerspectivesText = result
+    ? [
+        `【${t('studio.eval_panel.ai_commentary.tab_overall')}】\n${result.overall}`,
+        `【${t('studio.eval_panel.ai_commentary.tab_sente')}】\n${result.sente}`,
+        `【${t('studio.eval_panel.ai_commentary.tab_gote')}】\n${result.gote}`,
+      ].join('\n\n')
+    : '';
 
-  const handleCopy = async () => {
-    if (!activeText) return;
+  const handleCopy = async (text: string) => {
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(activeText);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -161,39 +168,62 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
         )}
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
           {onRegenerate && (
             <button
               type="button"
               onClick={onRegenerate}
               disabled={isLoading}
-              className="mr-auto px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-slate-300"
+              className="mr-auto px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-slate-300"
             >
               🔄 {t('studio.eval_panel.ai_commentary.regenerate')}
             </button>
           )}
           <button
             type="button"
-            onClick={handleCopy}
+            onClick={() => void handleCopy(activeText)}
             disabled={!activeText}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-slate-200"
+            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-slate-200"
           >
             {copied ? t('studio.eval_panel.ai_commentary.copied') : t('studio.eval_panel.ai_commentary.copy')}
           </button>
+          <button
+            type="button"
+            onClick={() => void handleCopy(allPerspectivesText)}
+            disabled={!allPerspectivesText}
+            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-slate-200"
+          >
+            {t('studio.eval_panel.ai_commentary.copy_all')}
+          </button>
           {onSaveComment && (
-            <button
-              type="button"
-              onClick={() => {
-                if (activeText) {
-                  onSaveComment(activeText);
-                  onClose();
-                }
-              }}
-              disabled={!activeText}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-xs font-semibold text-white"
-            >
-              {t('studio.eval_panel.ai_commentary.save_comment')}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeText) {
+                    onSaveComment(activeText);
+                    onClose();
+                  }
+                }}
+                disabled={!activeText}
+                className="px-2.5 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-500 disabled:opacity-50 text-xs font-semibold text-white"
+              >
+                {t('studio.eval_panel.ai_commentary.save_comment')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (allPerspectivesText) {
+                    onSaveComment(allPerspectivesText);
+                    onClose();
+                  }
+                }}
+                disabled={!allPerspectivesText}
+                className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-xs font-semibold text-white"
+              >
+                {t('studio.eval_panel.ai_commentary.save_comment_all')}
+              </button>
+            </>
           )}
         </div>
       </div>

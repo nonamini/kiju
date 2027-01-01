@@ -1858,8 +1858,10 @@
         "evidence_toggle": "Engine Fact Dossier (Eval, Candidates, Threats)",
         "copy": "Copy",
         "copied": "Copied",
+        "copy_all": "Copy All 3",
         "regenerate": "Regenerate",
-        "save_comment": "Append to Comment"
+        "save_comment": "Append to Comment",
+        "save_comment_all": "Append All 3"
       }
     },
     "mobile": {
