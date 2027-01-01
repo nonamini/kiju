@@ -12,6 +12,7 @@ import { auth, isFirebaseConfigured, subscribeFirebaseConfigChange } from '../se
 import { AuthContextValue, UserProfile } from '../types/auth';
 import { syncKifuRecordsWithCloud } from '../services/firestoreKifuSync';
 import { isTauriDesktopRuntime } from '../utils/pwaServiceWorker';
+import { startPerfSpan } from '../utils/perfMonitor';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -33,6 +34,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    const endAuthSpan = startPerfSpan('auth', 'auth_init');
     if (!isConfigured || !auth) {
       // Offline / Unconfigured fallback
       const savedGuest = localStorage.getItem(GUEST_STORAGE_KEY);
@@ -46,6 +48,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(null);
       }
       setIsLoading(false);
+      endAuthSpan();
       return;
     }
 
@@ -75,6 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = onAuthStateChanged(
       auth,
       (fbUser: FirebaseUser | null) => {
+        endAuthSpan();
         console.log('[Auth] onAuthStateChanged fired:', fbUser ? `user=${fbUser.uid}` : 'null');
         if (fbUser) {
           const profile: UserProfile = {
