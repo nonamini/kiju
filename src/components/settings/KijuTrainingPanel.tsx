@@ -117,13 +117,27 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
     if (!file) return;
     const buffer = await file.arrayBuffer();
     const bytes = new Uint8Array(buffer);
-    const isValidHeader =
-      bytes.length >= 8 &&
-      bytes[0] === 0x4b &&
-      bytes[1] === 0x4a &&
-      bytes[2] === 0x4e &&
-      bytes[3] === 0x4e &&
-      (bytes[4] === 1 || bytes[4] === 2);
+    const magic =
+      bytes.length >= 12
+        ? String.fromCharCode(
+            bytes[0] ?? 0,
+            bytes[1] ?? 0,
+            bytes[2] ?? 0,
+            bytes[3] ?? 0,
+            bytes[4] ?? 0,
+            bytes[5] ?? 0,
+            bytes[6] ?? 0,
+            bytes[7] ?? 0
+          )
+        : '';
+    const version =
+      bytes.length >= 12
+        ? (bytes[8] ?? 0) |
+          ((bytes[9] ?? 0) << 8) |
+          ((bytes[10] ?? 0) << 16) |
+          ((bytes[11] ?? 0) << 24)
+        : 0;
+    const isValidHeader = magic === 'KIJUNNUE' && (version === 1 || version === 2);
     if (!isValidHeader) {
       setSyncMessage(t('kiju_training.import_invalid'));
       e.target.value = '';
@@ -141,7 +155,7 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
       t('kiju_training.import_success', {
         name: file.name,
         kb: Math.round(buffer.byteLength / 1024),
-        version: bytes[4],
+        version,
       })
     );
     e.target.value = '';
