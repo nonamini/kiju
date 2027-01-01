@@ -2,6 +2,8 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localUsiDevPlugin } from './tools/usi-bridge/viteLocalUsiPlugin.mjs';
 
@@ -57,6 +59,23 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: process.env.GITHUB_PAGES === 'true' ? '/kiju/' : './',
+    cacheDir: join(tmpdir(), 'vite-kiju-cache'),
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-router-dom',
+        'i18next',
+        'react-i18next',
+        'shogi.js',
+        'json-kifu-format',
+        'chart.js',
+        'react-chartjs-2',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
+      ],
+    },
     define: {
       __APP_VERSION__: JSON.stringify(appVersion),
     },
@@ -91,6 +110,14 @@ export default defineConfig(({ mode }) => {
         ignored: [
           '**/.git/**',
           '**/node_modules/**',
+          '**/engines/**',
+          '**/src-tauri/**',
+          '**/tools/**',
+          '**/dist/**',
+          '**/docs/**',
+          '**/sample/**',
+          '**/playwright-report/**',
+          '**/test-results/**',
           '**/.gemini/**',
           '**/brain/**',
           '**/*.log',
