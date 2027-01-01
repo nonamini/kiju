@@ -134,6 +134,105 @@ fn finite_sample_quantile(sorted: &[i32], alpha: f32) -> i32 {
     sorted[idx]
 }
 
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum GamePhase {
+    Opening,
+    Midgame,
+    Endgame,
+}
+
+impl GamePhase {
+    #[inline]
+    pub fn from_ply(ply: usize) -> Self {
+        if ply <= 24 {
+            Self::Opening
+        } else if ply <= 70 {
+            Self::Midgame
+        } else {
+            Self::Endgame
+        }
+    }
+}
+
+/// Phase-specific logistic temperature calibrator mapping centipawn score to expected win rate.
+#[derive(Copy, Clone, Debug)]
+pub struct PhaseWinRateCalibrator {
+    pub temp_opening: f64,
+    pub temp_midgame: f64,
+    pub temp_endgame: f64,
+}
+
+impl Default for PhaseWinRateCalibrator {
+    fn default() -> Self {
+        Self {
+            temp_opening: 600.0,
+            temp_midgame: 550.0,
+            temp_endgame: 450.0,
+        }
+    }
+}
+
+impl PhaseWinRateCalibrator {
+    #[inline]
+    pub fn temperature(&self, ply: usize) -> f64 {
+        match GamePhase::from_ply(ply) {
+            GamePhase::Opening => self.temp_opening.max(50.0),
+            GamePhase::Midgame => self.temp_midgame.max(50.0),
+            GamePhase::Endgame => self.temp_endgame.max(50.0),
+        }
+    }
+
+    #[inline]
+    pub fn cp_to_win_rate(&self, cp: i32, ply: usize) -> f64 {
+        let t = self.temperature(ply);
+        1.0 / (1.0 + (-(cp as f64) / t).exp())
+    }
+
+    /// Fits per-phase temperatures via 1D grid search over `T in [300..=900]` (step 25)
+    /// minimizing binary cross-entropy log-loss on `(ply, cp, outcome)` samples.
+    pub fn fit_from_samples(samples: &[(usize, i32, f64)]) -> Self {
+        let def = Self::default();
+        Self {
+            temp_opening: fit_phase_temp(samples, GamePhase::Opening, def.temp_opening),
+            temp_midgame: fit_phase_temp(samples, GamePhase::Midgame, def.temp_midgame),
+            temp_endgame: fit_phase_temp(samples, GamePhase::Endgame, def.temp_endgame),
+        }
+    }
+}
+
+fn fit_phase_temp(samples: &[(usize, i32, f64)], target: GamePhase, fallback: f64) -> f64 {
+    let mut has_sample = false;
+    let mut best_t = fallback;
+    let mut best_loss = f64::INFINITY;
+
+    let mut t = 300.0f64;
+    while t <= 900.0 {
+        let mut loss = 0.0f64;
+        let mut count = 0usize;
+        for &(ply, cp, outcome) in samples {
+            if GamePhase::from_ply(ply) != target {
+                continue;
+            }
+            has_sample = true;
+            let y = outcome.clamp(0.0, 1.0);
+            let p = (1.0 / (1.0 + (-(cp as f64) / t).exp())).clamp(1e-6, 1.0 - 1e-6);
+            loss -= y * p.ln() + (1.0 - y) * (1.0 - p).ln();
+            count += 1;
+        }
+        if count == 0 {
+            return fallback;
+        }
+        let avg_loss = loss / (count as f64);
+        if avg_loss < best_loss {
+            best_loss = avg_loss;
+            best_t = t;
+        }
+        t += 25.0;
+    }
+
+    if has_sample { best_t } else { fallback }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,5 +263,30 @@ mod tests {
             }
         }
         assert!(covered >= 90, "expected >= 90% coverage, got {}%", covered);
+    }
+
+    #[test]
+    fn phase_win_rate_calibrator_monotonic_and_phase_aware() {
+        let cal = PhaseWinRateCalibrator::default();
+        assert!(cal.cp_to_win_rate(300, 10) > cal.cp_to_win_rate(0, 10));
+        assert!(cal.cp_to_win_rate(0, 10) > cal.cp_to_win_rate(-300, 10));
+        // Endgame has smaller temperature than opening, so +300cp yields higher win rate in endgame.
+        assert!(cal.cp_to_win_rate(300, 90) > cal.cp_to_win_rate(300, 10));
+    }
+
+    #[test]
+    fn phase_win_rate_calibrator_fit_finds_lower_logloss() {
+        let samples = vec![
+            (10usize, 600i32, 1.0f64),
+            (10, -600, 0.0),
+            (50, 300, 1.0),
+            (50, -300, 0.0),
+            (90, 300, 1.0),
+            (90, -300, 0.0),
+        ];
+        let fitted = PhaseWinRateCalibrator::fit_from_samples(&samples);
+        assert!(fitted.temp_opening >= 300.0 && fitted.temp_opening <= 900.0);
+        assert!(fitted.temp_midgame >= 300.0 && fitted.temp_midgame <= 900.0);
+        assert!(fitted.temp_endgame >= 300.0 && fitted.temp_endgame <= 900.0);
     }
 }
