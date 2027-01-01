@@ -1,12 +1,14 @@
 //! Native USI binary for DennoKiju-Type0 (ShogiGUI / ShogiDokoro / Local .exe).
 
 use kiju_core::board::Board;
+use kiju_core::book::{ComputedBookConfig, OpeningBook};
 use kiju_core::nnue::{evaluate_match_parallel, EvalMode, KijuNnue};
 use kiju_core::profile::{CompiledProfileParams, PlayMode, ProfileSchema};
 use kiju_core::search::Searcher;
 use kiju_core::sprt::{
     compute_sprt, play_paired_eval_game, SprtConfig, SprtStatus, DIVERSIFIED_OPENING_MOVES,
 };
+use kiju_core::spsa::{run_spsa_tuning, SpsaConfig};
 use kiju_core::testset::run_testset;
 use kiju_core::time::{GoLimits, TimeManager};
 use kiju_core::tt::TranspositionTable;
@@ -744,6 +746,208 @@ fn main() {
                 }
             }
         }
+        return;
+    }
+
+    if args.iter().any(|a| a == "--spsa-tune") {
+        let mut cfg = SpsaConfig::default();
+        let mut profile_path: Option<String> = None;
+        let mut nnue_path: Option<String> = None;
+        let mut out_path = String::from("tuned.kiju-profile.json");
+        let mut i = 1usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--iterations" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        cfg.iterations = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--pairs" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        cfg.pairs_per_iter = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--depth" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<i8>().ok()) {
+                        cfg.depth = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--max-plies" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        cfg.max_plies = v.max(10);
+                        i += 1;
+                    }
+                }
+                "--threads" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        cfg.threads = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--seed" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u64>().ok()) {
+                        cfg.seed = v;
+                        i += 1;
+                    }
+                }
+                "--profile" => {
+                    if let Some(v) = args.get(i + 1) {
+                        profile_path = Some(v.clone());
+                        i += 1;
+                    }
+                }
+                "--nnue" => {
+                    if let Some(v) = args.get(i + 1) {
+                        nnue_path = Some(v.clone());
+                        i += 1;
+                    }
+                }
+                "--out" => {
+                    if let Some(v) = args.get(i + 1) {
+                        out_path = v.clone();
+                        i += 1;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+
+        let base = if let Some(path) = profile_path {
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+                eprintln!("Failed to read {}: {}", path, e);
+                std::process::exit(1);
+            });
+            ProfileSchema::from_json_str(&text).unwrap_or_else(|e| {
+                eprintln!("Invalid profile {}: {}", path, e);
+                std::process::exit(1);
+            })
+        } else {
+            ProfileSchema::default()
+        };
+
+        let nnue = nnue_path.and_then(|p| {
+            std::fs::read(&p)
+                .ok()
+                .and_then(|b| KijuNnue::from_bytes(&b).ok())
+                .map(Arc::new)
+        });
+
+        let report = run_spsa_tuning(&base, nnue, cfg);
+        for log in &report.history {
+            println!(
+                "[spsa] iter={}/{} w={} l={} d={} win_rate={:.3} c_k={:.3} a_k={:.3}",
+                log.iter,
+                cfg.iterations,
+                log.wins,
+                log.losses,
+                log.draws,
+                log.win_rate,
+                log.c_k,
+                log.a_k
+            );
+        }
+        let json = report.best_profile.to_json_pretty().unwrap_or_else(|e| {
+            eprintln!("{}", e);
+            std::process::exit(1);
+        });
+        if let Err(err) = std::fs::write(&out_path, json) {
+            eprintln!("Failed to write {}: {}", out_path, err);
+            std::process::exit(1);
+        }
+        println!("[spsa] saved tuned profile to {}", out_path);
+        return;
+    }
+
+    if args.iter().any(|a| a == "--build-book") {
+        let mut cfg = ComputedBookConfig::default();
+        let mut profile_path: Option<String> = None;
+        let mut nnue_path: Option<String> = None;
+        let mut out_path = String::from("computed_book.db");
+        let mut i = 1usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--max-ply" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        cfg.max_ply = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--branching" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        cfg.branching_factor = v.clamp(1, 5);
+                        i += 1;
+                    }
+                }
+                "--depth" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<i8>().ok()) {
+                        cfg.depth = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--max-nodes" => {
+                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                        cfg.max_nodes = v.max(1);
+                        i += 1;
+                    }
+                }
+                "--profile" => {
+                    if let Some(v) = args.get(i + 1) {
+                        profile_path = Some(v.clone());
+                        i += 1;
+                    }
+                }
+                "--nnue" => {
+                    if let Some(v) = args.get(i + 1) {
+                        nnue_path = Some(v.clone());
+                        i += 1;
+                    }
+                }
+                "--out" => {
+                    if let Some(v) = args.get(i + 1) {
+                        out_path = v.clone();
+                        i += 1;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+
+        let profile = if let Some(path) = profile_path {
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+                eprintln!("Failed to read {}: {}", path, e);
+                std::process::exit(1);
+            });
+            ProfileSchema::from_json_str(&text).unwrap_or_else(|e| {
+                eprintln!("Invalid profile {}: {}", path, e);
+                std::process::exit(1);
+            })
+        } else {
+            ProfileSchema::default()
+        };
+
+        let nnue = nnue_path.and_then(|p| {
+            std::fs::read(&p)
+                .ok()
+                .and_then(|b| KijuNnue::from_bytes(&b).ok())
+                .map(Arc::new)
+        });
+
+        let book = OpeningBook::build_computed_book(&Board::startpos(), nnue, &profile, cfg);
+        let db_text = book.to_yaneura_db();
+        if let Err(err) = std::fs::write(&out_path, db_text) {
+            eprintln!("Failed to write {}: {}", out_path, err);
+            std::process::exit(1);
+        }
+        println!(
+            "[build-book] positions={} saved to {}",
+            book.len(),
+            out_path
+        );
         return;
     }
 
