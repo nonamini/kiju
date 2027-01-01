@@ -1508,6 +1508,21 @@ impl Searcher {
             if classical >= beta + 350 || classical <= alpha - 350 {
                 return classical;
             }
+            let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
+                self.nnue
+                    .evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
+            } else {
+                self.nnue.evaluate(board)
+            };
+            if self.params.handicap_mode {
+                let sign = if board.side_to_move() == crate::types::KijuColor::Black {
+                    1
+                } else {
+                    -1
+                };
+                nnue_cp -= self.handicap_baseline_black_cp * sign;
+            }
+            return (classical * 55 + nnue_cp * 45) / 100;
         }
         self.eval_leaf(board)
     }
