@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   deleteTrainedModel,
+  KijuEvalMode,
   KijuTrainedModelEntry,
   KijuTrainingMeta,
   listTrainedModels,
@@ -96,6 +97,12 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
 
   const handleToggleEnabled = () => {
     const next: KijuTrainingMeta = { ...meta, enabled: !meta.enabled };
+    setMeta(next);
+    saveKijuTrainingMeta(next);
+  };
+
+  const handleChangeEvalMode = (mode: KijuEvalMode) => {
+    const next: KijuTrainingMeta = { ...meta, evalMode: mode };
     setMeta(next);
     saveKijuTrainingMeta(next);
   };
@@ -269,6 +276,33 @@ export const KijuTrainingPanel: React.FC<KijuTrainingPanelProps> = ({
           />
           <span>{t('kiju_training.auto_learn_label')}</span>
         </label>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] text-slate-400">{t('kiju_training.eval_mode_label')}:</span>
+        {(['Hybrid', 'Nnue', 'Classical'] as const).map((mode) => {
+          const active = (meta.evalMode ?? 'Hybrid') === mode;
+          const labelKey =
+            mode === 'Hybrid'
+              ? 'kiju_training.eval_mode_hybrid'
+              : mode === 'Nnue'
+                ? 'kiju_training.eval_mode_nnue'
+                : 'kiju_training.eval_mode_classical';
+          return (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => handleChangeEvalMode(mode)}
+              className={`px-2 py-1 rounded text-[11px] border transition ${
+                active
+                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-200 font-semibold'
+                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              {t(labelKey)}
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-3 gap-2 text-center">
