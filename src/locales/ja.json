@@ -1858,6 +1858,7 @@
         "evidence_toggle": "エンジンの根拠カルテ（評価値・候補手・相手の狙い）",
         "copy": "コピー",
         "copied": "コピーしました",
+        "regenerate": "再取得",
         "save_comment": "棋譜コメントに追記"
       }
     },

@@ -21,6 +21,7 @@ export interface PositionAiCommentaryModalProps {
   error: string | null;
   dossier: PositionFactDossier | null;
   result: PositionAiCommentaryResult | null;
+  onRegenerate?: () => void;
   onSaveComment?: (text: string) => void;
 }
 
@@ -31,6 +32,7 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
   error,
   dossier,
   result,
+  onRegenerate,
   onSaveComment,
 }) => {
   const { t } = useTranslation();
@@ -157,6 +159,16 @@ export const PositionAiCommentaryModal: React.FC<PositionAiCommentaryModalProps>
 
         {/* Actions */}
         <div className="flex items-center justify-end gap-2 pt-1">
+          {onRegenerate && (
+            <button
+              type="button"
+              onClick={onRegenerate}
+              disabled={isLoading}
+              className="mr-auto px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-slate-300"
+            >
+              🔄 {t('studio.eval_panel.ai_commentary.regenerate')}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopy}

@@ -9,7 +9,7 @@
  * Follows Rule 2: strict TypeScript, zero any.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EngineId, EngineProfile, resolveEngineDisplayName } from '../../engine/engineConfig';
 import { EngineSearchInfo, EngineStatus } from '../../engine/types';
@@ -109,13 +109,25 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
   const [commentaryError, setCommentaryError] = useState<string | null>(null);
   const [commentaryDossier, setCommentaryDossier] = useState<PositionFactDossier | null>(null);
   const [commentaryResult, setCommentaryResult] = useState<PositionAiCommentaryResult | null>(null);
+  const commentaryCacheRef = useRef<
+    Map<string, { dossier: PositionFactDossier; result: PositionAiCommentaryResult }>
+  >(new Map());
 
-  const handleOpenAiCommentary = async () => {
+  const handleOpenAiCommentary = async (forceRegenerate = false) => {
     if (!shogiInstance) return;
     const sfen = (shogiInstance as Shogi).toSFENString();
     setCommentaryOpen(true);
-    setCommentaryLoading(true);
     setCommentaryError(null);
+
+    const cached = commentaryCacheRef.current.get(sfen);
+    if (!forceRegenerate && cached) {
+      setCommentaryDossier(cached.dossier);
+      setCommentaryResult(cached.result);
+      setCommentaryLoading(false);
+      return;
+    }
+
+    setCommentaryLoading(true);
     try {
       const dossier = buildPositionFactDossier({
         sfen,
@@ -125,6 +137,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
       });
       setCommentaryDossier(dossier);
       const res = await generatePositionAiCommentary(dossier);
+      commentaryCacheRef.current.set(sfen, { dossier, result: res });
       setCommentaryResult(res);
     } catch (err) {
       setCommentaryError(err instanceof Error ? err.message : String(err));
@@ -840,6 +853,7 @@ export const StudioAiEvalPanel: React.FC<StudioAiEvalPanelProps> = ({
         error={commentaryError}
         dossier={commentaryDossier}
         result={commentaryResult}
+        onRegenerate={() => void handleOpenAiCommentary(true)}
         onSaveComment={onAppendMoveComment}
       />
     </div>
