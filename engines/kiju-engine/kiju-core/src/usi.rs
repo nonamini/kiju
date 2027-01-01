@@ -204,7 +204,7 @@ impl UsiEngine {
         let tokens: Vec<&str> = trimmed.split_whitespace().collect();
         match tokens[0] {
             "usi" => {
-                self.output.push("id name DennoKiju-Type0 0.1.0".to_string());
+                self.output.push("id name DennoKiju-Type1 3.0.0".to_string());
                 self.output.push("id author Kiju Project".to_string());
                 self.output.push("option name USI_Hash type spin default 16 min 1 max 256".to_string());
                 self.output.push("option name MinimumThinkingTime type spin default 150 min 0 max 2000".to_string());

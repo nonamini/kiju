@@ -220,7 +220,7 @@ impl Default for ProfileSchema {
     fn default() -> Self {
         Self {
             id: "default".to_string(),
-            name: "DennoKiju-Type0".to_string(),
+            name: "DennoKiju-Type1".to_string(),
             author: "Kiju Project".to_string(),
             description: "Balanced default profile".to_string(),
             piece_values: PieceValuesConfig::default(),

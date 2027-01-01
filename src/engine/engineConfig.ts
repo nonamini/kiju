@@ -68,7 +68,7 @@ export const BUILTIN_FAIRY_STOCKFISH_PROFILE: EngineProfile = {
 export const BUILTIN_DENNO_KIJU_PROFILE: EngineProfile = {
   id: DENNO_KIJU_ENGINE_ID,
   nameKey: 'engine.dennoKijuType0.name',
-  displayName: 'DennoKiju-Type0',
+  displayName: 'DennoKiju-Type1',
   descriptionKey: 'engine.dennoKijuType0.description',
   author: 'Kiju Project',
   architecture: 'Original Bitboard + Hybrid NNUE Wasm',
