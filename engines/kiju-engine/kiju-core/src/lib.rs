@@ -4,6 +4,7 @@ pub mod bitboard;
 pub mod board;
 pub mod book;
 pub mod conformal;
+pub mod distill;
 pub mod eval;
 pub mod mate;
 pub mod nnue;

@@ -2,6 +2,7 @@
 
 use kiju_core::board::Board;
 use kiju_core::book::{extract_book_training_samples, ComputedBookConfig, OpeningBook};
+use kiju_core::distill::{parse_usi_info_score_cp, DistillRecord, DistillWriter};
 use kiju_core::nnue::{evaluate_match_parallel, EvalMode, KijuNnue};
 use kiju_core::profile::{CompiledProfileParams, PlayMode, ProfileSchema};
 use kiju_core::search::Searcher;
@@ -12,13 +13,13 @@ use kiju_core::spsa::{run_spsa_tuning, SpsaConfig};
 use kiju_core::testset::run_testset;
 use kiju_core::time::{GoLimits, TimeManager};
 use kiju_core::tt::TranspositionTable;
-use kiju_core::types::KijuColor;
+use kiju_core::types::{KijuColor, RepetitionStatus};
 use kiju_core::UsiEngine;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 fn scan_profiles_dir(engine: &mut UsiEngine) {
@@ -99,7 +100,18 @@ struct ExternalUsiProcess {
 
 impl ExternalUsiProcess {
     fn spawn(exe_path: &str) -> Result<Self, String> {
-        let mut child = Command::new(exe_path)
+        Self::spawn_with_options(exe_path, &[])
+    }
+
+    fn spawn_with_options(exe_path: &str, options: &[(String, String)]) -> Result<Self, String> {
+        let resolved = std::fs::canonicalize(exe_path).unwrap_or_else(|_| PathBuf::from(exe_path));
+        let mut cmd = Command::new(&resolved);
+        if let Some(dir) = resolved.parent() {
+            if !dir.as_os_str().is_empty() && dir.is_dir() {
+                cmd.current_dir(dir);
+            }
+        }
+        let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -114,9 +126,34 @@ impl ExternalUsiProcess {
         };
         proc.send("usi")?;
         proc.wait_for("usiok")?;
+        for (k, v) in options {
+            proc.send(&format!("setoption name {} value {}", k, v))?;
+        }
         proc.send("isready")?;
         proc.wait_for("readyok")?;
+        proc.send("usinewgame")?;
         Ok(proc)
+    }
+
+    fn evaluate_sfen(&mut self, sfen: &str, go_cmd: &str) -> Result<i32, String> {
+        self.send(&format!("position sfen {}", sfen))?;
+        self.send(go_cmd)?;
+        let mut line = String::new();
+        let mut last_score: Option<i32> = None;
+        loop {
+            line.clear();
+            let n = self.stdout.read_line(&mut line).map_err(|e| e.to_string())?;
+            if n == 0 {
+                return Err("EOF waiting for bestmove".to_string());
+            }
+            let trimmed = line.trim();
+            if let Some(cp) = parse_usi_info_score_cp(trimmed) {
+                last_score = Some(cp);
+            }
+            if trimmed.starts_with("bestmove ") {
+                return Ok(last_score.unwrap_or(0));
+            }
+        }
     }
 
     fn send(&mut self, cmd: &str) -> Result<(), String> {
@@ -586,8 +623,419 @@ fn run_distill_mine_cli(args: &[String]) {
     );
 }
 
+fn run_gen_distill_cli(args: &[String]) {
+    let mut teacher_exe: Option<String> = None;
+    let mut teacher_options: Vec<(String, String)> = Vec::new();
+    let mut teacher_nodes: Option<u64> = None;
+    let mut teacher_depth: Option<u8> = None;
+    let mut workers: usize = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2)
+        .clamp(1, 32);
+    let mut games: usize = 64;
+    let mut max_plies: usize = 120;
+    let mut book_path: Option<String> = None;
+    let mut out_path = String::from("distill.kiju-dist");
+    let mut seed: u64 = 20270103;
+
+    let mut i = 1usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--teacher" => {
+                if let Some(v) = args.get(i + 1) {
+                    teacher_exe = Some(v.clone());
+                    i += 1;
+                }
+            }
+            "--teacher-option" => {
+                if let Some(v) = args.get(i + 1) {
+                    if let Some((k, val)) = v.split_once('=') {
+                        teacher_options.push((k.trim().to_string(), val.trim().to_string()));
+                    }
+                    i += 1;
+                }
+            }
+            "--teacher-nodes" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u64>().ok()) {
+                    teacher_nodes = Some(v.max(100));
+                    i += 1;
+                }
+            }
+            "--teacher-depth" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u8>().ok()) {
+                    teacher_depth = Some(v.clamp(1, 20));
+                    i += 1;
+                }
+            }
+            "--workers" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                    workers = v.clamp(1, 32);
+                    i += 1;
+                }
+            }
+            "--games" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                    games = v.max(1);
+                    i += 1;
+                }
+            }
+            "--max-plies" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
+                    max_plies = v.clamp(16, 256);
+                    i += 1;
+                }
+            }
+            "--book" => {
+                if let Some(v) = args.get(i + 1) {
+                    book_path = Some(v.clone());
+                    i += 1;
+                }
+            }
+            "--out" => {
+                if let Some(v) = args.get(i + 1) {
+                    out_path = v.clone();
+                    i += 1;
+                }
+            }
+            "--seed" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<u64>().ok()) {
+                    seed = v;
+                    i += 1;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+
+    let out_p = std::path::Path::new(&out_path);
+    if let Some(parent) = out_p.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    let file = std::fs::File::create(&out_path).unwrap_or_else(|e| {
+        eprintln!("Failed to create {}: {}", out_path, e);
+        std::process::exit(1);
+    });
+    let writer = Arc::new(Mutex::new(
+        DistillWriter::new(BufWriter::new(file)).unwrap_or_else(|e| {
+            eprintln!("Failed to write KIJUDIST header: {}", e);
+            std::process::exit(1);
+        }),
+    ));
+
+    let book = Arc::new(
+        book_path
+            .as_deref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|t| OpeningBook::parse_yaneura_db(&t))
+            .filter(|b| !b.is_empty())
+            .unwrap_or_else(OpeningBook::builtin_default),
+    );
+    let nnue = Arc::new(KijuNnue::builtin_default());
+    let params = CompiledProfileParams::default();
+
+    let teacher_go_cmd = if let Some(n) = teacher_nodes {
+        format!("go nodes {}", n)
+    } else if let Some(d) = teacher_depth {
+        format!("go depth {}", d)
+    } else if teacher_exe.is_some() {
+        "go nodes 8000".to_string()
+    } else {
+        "go depth 4".to_string()
+    };
+    let self_teacher_depth = teacher_depth.unwrap_or(4);
+    let self_teacher_nodes = teacher_nodes;
+
+    let next_game = AtomicUsize::new(0);
+    let completed_games = AtomicUsize::new(0);
+    let worker_count = workers.min(games);
+    let t_start = Instant::now();
+
+    const HANDICAP_SFENS: [&str; 3] = [
+        "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+        "lnsgkgsnl/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+        "lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1",
+    ];
+
+    std::thread::scope(|s| {
+        for wid in 0..worker_count {
+            let writer_ref = Arc::clone(&writer);
+            let book_ref = Arc::clone(&book);
+            let nnue_ref = Arc::clone(&nnue);
+            let params_ref = &params;
+            let next_ref = &next_game;
+            let done_ref = &completed_games;
+            let teacher_path = teacher_exe.as_deref();
+            let teacher_opts = &teacher_options;
+            let go_cmd = &teacher_go_cmd;
+
+            s.spawn(move || {
+                let mut ext = teacher_path.map(|exe| {
+                    ExternalUsiProcess::spawn_with_options(exe, teacher_opts).unwrap_or_else(|e| {
+                        eprintln!("[gen-distill:w{}] {}", wid, e);
+                        std::process::exit(1);
+                    })
+                });
+                let tt = TranspositionTable::new(4);
+
+                loop {
+                    let g = next_ref.fetch_add(1, Ordering::Relaxed);
+                    if g >= games {
+                        break;
+                    }
+                    if let Some(proc) = ext.as_mut() {
+                        let _ = proc.send("usinewgame");
+                        let _ = proc.send("isready");
+                        let _ = proc.wait_for("readyok");
+                    }
+
+                    let mut rng = seed ^ ((g as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                    let mut next_rand = || {
+                        rng ^= rng << 13;
+                        rng ^= rng >> 7;
+                        rng ^= rng << 17;
+                        rng
+                    };
+
+                    let mut board = if g % 8 == 7 {
+                        Board::from_sfen(HANDICAP_SFENS[(g / 8) % HANDICAP_SFENS.len()])
+                            .unwrap_or_else(|_| Board::startpos())
+                    } else {
+                        let mut b = Board::startpos();
+                        let line = DIVERSIFIED_OPENING_MOVES[g % DIVERSIFIED_OPENING_MOVES.len()];
+                        for &m_str in line {
+                            if let Some(mv) = b.parse_usi_move(m_str) {
+                                let _ = b.make_move(mv);
+                            }
+                        }
+                        for _ in 0..4 {
+                            if let Some(entry) = book_ref.select_move(&b, 0, false, next_rand()) {
+                                if let Some(mv) = b.parse_usi_move(&entry.best_move) {
+                                    let _ = b.make_move(mv);
+                                    continue;
+                                }
+                            }
+                            break;
+                        }
+                        b
+                    };
+
+                    let mut snapshots: Vec<(Board, i32, u16)> = Vec::new();
+                    let mut outcome_black = 0.5f32;
+                    let mut adjudicate_streak = 0i32;
+
+                    for ply in 0..max_plies {
+                        if board.can_declare_impasse_win() {
+                            outcome_black = if board.side_to_move() == KijuColor::Black {
+                                1.0
+                            } else {
+                                0.0
+                            };
+                            break;
+                        }
+                        match board.check_repetition() {
+                            RepetitionStatus::Draw => {
+                                outcome_black = 0.5;
+                                break;
+                            }
+                            RepetitionStatus::PerpetualCheckWin => {
+                                outcome_black = if board.side_to_move() == KijuColor::Black {
+                                    1.0
+                                } else {
+                                    0.0
+                                };
+                                break;
+                            }
+                            RepetitionStatus::PerpetualCheckLoss => {
+                                outcome_black = if board.side_to_move() == KijuColor::Black {
+                                    0.0
+                                } else {
+                                    1.0
+                                };
+                                break;
+                            }
+                            RepetitionStatus::None => {}
+                        }
+
+                        let mut legal = Vec::with_capacity(64);
+                        board.generate_legal_moves(&mut legal);
+                        if legal.is_empty() {
+                            outcome_black = if board.side_to_move() == KijuColor::White {
+                                1.0
+                            } else {
+                                0.0
+                            };
+                            break;
+                        }
+
+                        let shallow_limits = GoLimits {
+                            depth: Some(2),
+                            ..GoLimits::default()
+                        };
+                        let tm = TimeManager::new(
+                            &shallow_limits,
+                            board.side_to_move(),
+                            0,
+                            0,
+                            false,
+                            100,
+                            2,
+                            0,
+                            None,
+                            ply + 6,
+                            PlayMode::Normal,
+                            params_ref.human_time_pacing,
+                            false,
+                            next_rand(),
+                        );
+                        let mut shallow_s = Searcher::new(
+                            &mut board,
+                            tm,
+                            -8000,
+                            params_ref.clone(),
+                            0,
+                            next_rand(),
+                            1,
+                            Arc::clone(&nnue_ref),
+                            EvalMode::Hybrid,
+                        );
+                        while !shallow_s.step(&mut board, &tt, 2048, 0) {}
+                        let best_mv = shallow_s.best_move_result();
+                        let shallow_cp = shallow_s.best_score_result();
+
+                        if !board.in_check() && ply >= 4 {
+                            if let Some(proc) = ext.as_mut() {
+                                if ply % 2 == 0 {
+                                    if let Ok(teacher_cp) =
+                                        proc.evaluate_sfen(&board.to_normalized_sfen(), go_cmd)
+                                    {
+                                        snapshots.push((board.clone(), teacher_cp, ply as u16));
+                                    }
+                                }
+                            } else {
+                                let deep_limits = GoLimits {
+                                    depth: if self_teacher_nodes.is_none() {
+                                        Some(self_teacher_depth)
+                                    } else {
+                                        None
+                                    },
+                                    nodes: self_teacher_nodes,
+                                    ..GoLimits::default()
+                                };
+                                let dtm = TimeManager::new(
+                                    &deep_limits,
+                                    board.side_to_move(),
+                                    0,
+                                    0,
+                                    false,
+                                    100,
+                                    self_teacher_depth,
+                                    self_teacher_nodes.unwrap_or(0),
+                                    None,
+                                    ply + 6,
+                                    PlayMode::Normal,
+                                    params_ref.human_time_pacing,
+                                    false,
+                                    next_rand(),
+                                );
+                                let mut deep_s = Searcher::new(
+                                    &mut board,
+                                    dtm,
+                                    -8000,
+                                    params_ref.clone(),
+                                    0,
+                                    next_rand(),
+                                    1,
+                                    Arc::clone(&nnue_ref),
+                                    EvalMode::Hybrid,
+                                );
+                                while !deep_s.step(&mut board, &tt, 4096, 0) {}
+                                let deep_cp = deep_s.best_score_result();
+                                if (deep_cp - shallow_cp).abs() >= 40 || ply % 3 == 0 {
+                                    snapshots.push((board.clone(), deep_cp, ply as u16));
+                                }
+                            }
+                        }
+
+                        let score_black = if board.side_to_move() == KijuColor::Black {
+                            shallow_cp
+                        } else {
+                            -shallow_cp
+                        };
+                        if score_black >= 2800 {
+                            adjudicate_streak = if adjudicate_streak > 0 { adjudicate_streak + 1 } else { 1 };
+                        } else if score_black <= -2800 {
+                            adjudicate_streak = if adjudicate_streak < 0 { adjudicate_streak - 1 } else { -1 };
+                        } else {
+                            adjudicate_streak = 0;
+                        }
+                        if adjudicate_streak >= 2 {
+                            outcome_black = 1.0;
+                            break;
+                        } else if adjudicate_streak <= -2 {
+                            outcome_black = 0.0;
+                            break;
+                        }
+
+                        let chosen_mv = if !board.in_check() && ply < 70 && (next_rand() % 10) == 0 {
+                            legal[(next_rand() as usize) % legal.len()]
+                        } else if best_mv.is_none() {
+                            legal[0]
+                        } else {
+                            best_mv
+                        };
+                        if !board.make_move(chosen_mv) {
+                            break;
+                        }
+                    }
+
+                    let mut records = Vec::with_capacity(snapshots.len());
+                    for (snap_b, t_cp, p) in &snapshots {
+                        records.push(DistillRecord::from_board(
+                            snap_b,
+                            params_ref,
+                            *t_cp,
+                            outcome_black,
+                            *p,
+                        ));
+                    }
+
+                    let total_written = {
+                        let mut guard = writer_ref.lock().unwrap();
+                        for rec in &records {
+                            if let Err(e) = guard.write_record(rec) {
+                                eprintln!("[gen-distill] write error: {}", e);
+                                break;
+                            }
+                        }
+                        let _ = guard.flush();
+                        guard.records_written()
+                    };
+
+                    let done = done_ref.fetch_add(1, Ordering::Relaxed) + 1;
+                    if done == games || done % 4 == 0 {
+                        println!(
+                            "[gen-distill] games={}/{} records={} elapsed={:.1}s",
+                            done,
+                            games,
+                            total_written,
+                            t_start.elapsed().as_secs_f32()
+                        );
+                    }
+                }
+            });
+        }
+    });
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--gen-distill") {
+        run_gen_distill_cli(&args);
+        return;
+    }
     if args.get(1).map(|s| s.as_str()) == Some("--distill-mine") {
         run_distill_mine_cli(&args);
         return;
