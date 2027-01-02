@@ -9,6 +9,7 @@ pub mod mate;
 pub mod nnue;
 pub mod profile;
 pub mod search;
+pub mod smp;
 pub mod sprt;
 pub mod spsa;
 pub mod testset;

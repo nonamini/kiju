@@ -10,6 +10,7 @@ use crate::profile::{CompiledProfileParams, PlayMode};
 use crate::time::{TimeManager, TimeScale};
 use crate::tt::{Bound, TranspositionTable, SCORE_INF, SCORE_MATE};
 use crate::types::{KijuMove, RepetitionStatus};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 const MAX_PLY: usize = 64;
@@ -178,6 +179,11 @@ pub struct Searcher {
     mate_confirmed_waiting_delay: bool,
     finished: bool,
     stop_requested: bool,
+    helper_id: usize,
+    silent_helper: bool,
+    shared_nodes: Option<Arc<AtomicU64>>,
+    unflushed_shared_nodes: u64,
+    shared_stop: Option<Arc<AtomicBool>>,
     pub output_lines: Vec<String>,
 }
 
@@ -279,6 +285,11 @@ impl Searcher {
             mate_confirmed_waiting_delay: false,
             finished: false,
             stop_requested: false,
+            helper_id: 0,
+            silent_helper: false,
+            shared_nodes: None,
+            unflushed_shared_nodes: 0,
+            shared_stop: None,
             output_lines: Vec::new(),
         };
         s.nnue.refresh_accumulator(board, &mut s.acc_stack[0]);
@@ -305,8 +316,61 @@ impl Searcher {
         self.completed_depth
     }
 
+    pub fn attach_smp_main(&mut self, shared_nodes: Arc<AtomicU64>, shared_stop: Arc<AtomicBool>) {
+        self.shared_nodes = Some(shared_nodes);
+        self.shared_stop = Some(shared_stop);
+    }
+
+    pub fn configure_smp_helper(
+        &mut self,
+        helper_id: usize,
+        shared_nodes: Arc<AtomicU64>,
+        shared_stop: Arc<AtomicBool>,
+    ) {
+        self.helper_id = helper_id.max(1);
+        self.silent_helper = true;
+        self.current_depth = 1 + ((helper_id % 2) as u8);
+        self.search_seed = self
+            .search_seed
+            .wrapping_add((helper_id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        self.shared_nodes = Some(shared_nodes);
+        self.shared_stop = Some(shared_stop);
+    }
+
+    #[inline]
+    fn bump_nodes(&mut self) {
+        self.nodes += 1;
+        if let Some(shared) = &self.shared_nodes {
+            self.unflushed_shared_nodes += 1;
+            if self.unflushed_shared_nodes >= 1024 {
+                shared.fetch_add(self.unflushed_shared_nodes, Ordering::Relaxed);
+                self.unflushed_shared_nodes = 0;
+            }
+        }
+    }
+
+    pub fn flush_shared_nodes(&mut self) {
+        if self.unflushed_shared_nodes > 0 {
+            if let Some(shared) = &self.shared_nodes {
+                shared.fetch_add(self.unflushed_shared_nodes, Ordering::Relaxed);
+            }
+            self.unflushed_shared_nodes = 0;
+        }
+    }
+
+    #[inline]
+    pub fn total_reported_nodes(&self) -> u64 {
+        match &self.shared_nodes {
+            Some(shared) => shared
+                .load(Ordering::Relaxed)
+                .saturating_add(self.unflushed_shared_nodes)
+                .max(self.nodes),
+            None => self.nodes,
+        }
+    }
+
     pub fn nodes_searched(&self) -> u64 {
-        self.nodes
+        self.total_reported_nodes()
     }
 
     pub fn telemetry_snapshot(&self, sfen: &str) -> SearchTelemetry {
@@ -343,7 +407,7 @@ impl Searcher {
     pub fn step(
         &mut self,
         board: &mut Board,
-        tt: &mut TranspositionTable,
+        tt: &TranspositionTable,
         max_nodes: u64,
         now_ms: u64,
     ) -> bool {
@@ -366,7 +430,8 @@ impl Searcher {
                 return true;
             }
             self.best_move = root_moves[0];
-            if board.in_check()
+            if !self.silent_helper
+                && board.in_check()
                 && root_moves.len() > 1
                 && self.params.search_params.mate_search_ply >= 3
                 && self.params.play_mode != PlayMode::WorstMove
@@ -399,8 +464,9 @@ impl Searcher {
                     self.best_move = root_moves[0];
                 }
             }
-            let skip_mate_probe = (self.params.play_mode == PlayMode::Entertain
-                && self.params.miss_mate_in_entertain)
+            let skip_mate_probe = self.silent_helper
+                || (self.params.play_mode == PlayMode::Entertain
+                    && self.params.miss_mate_in_entertain)
                 || self.params.play_mode == PlayMode::WorstMove;
             if !skip_mate_probe {
                 let mate_ply_cfg = self.params.search_params.mate_search_ply;
@@ -440,6 +506,13 @@ impl Searcher {
         let slice_limit = self.nodes.saturating_add(max_nodes.max(1));
 
         while !self.finished {
+            if !self.stop_requested {
+                if let Some(stop) = &self.shared_stop {
+                    if stop.load(Ordering::Relaxed) {
+                        self.stop_requested = true;
+                    }
+                }
+            }
             if self.stop_requested || self.time_mgr.should_stop_hard(now_ms, self.nodes) {
                 self.finish_search(board);
                 return true;
@@ -809,10 +882,17 @@ impl Searcher {
             self.best_pv.len(),
         ));
 
+        self.flush_shared_nodes();
+        if self.silent_helper {
+            self.completed_depth = self.current_depth;
+            self.current_depth = self.current_depth.saturating_add(1);
+            return;
+        }
         // Emit MultiPV info lines
         let emit_count = self.multi_pv.min(ranked.len());
         let elapsed = self.time_mgr.elapsed_ms(now_ms).max(1);
-        let nps = self.nodes.saturating_mul(1000) / elapsed;
+        let total_nodes = self.total_reported_nodes();
+        let nps = total_nodes.saturating_mul(1000) / elapsed;
         for rank_i in 0..emit_count {
             let c = &self.root_candidates[ranked[rank_i]];
             let score_str = format_usi_score(c.score);
@@ -824,7 +904,7 @@ impl Searcher {
                     self.seldepth.max(self.completed_depth as usize),
                     rank_i + 1,
                     score_str,
-                    self.nodes,
+                    total_nodes,
                     nps,
                     elapsed,
                     pv_str
@@ -835,7 +915,7 @@ impl Searcher {
                     self.completed_depth,
                     self.seldepth.max(self.completed_depth as usize),
                     score_str,
-                    self.nodes,
+                    total_nodes,
                     nps,
                     elapsed,
                     pv_str
@@ -980,6 +1060,14 @@ impl Searcher {
             board.unmake_move();
         }
         self.stack.clear();
+        self.flush_shared_nodes();
+        if let Some(stop) = &self.shared_stop {
+            stop.store(true, Ordering::Release);
+        }
+        if self.silent_helper {
+            self.finished = true;
+            return;
+        }
         let disable_resign = matches!(
             self.params.play_mode,
             PlayMode::Entertain | PlayMode::WorstMove
@@ -1215,8 +1303,13 @@ impl Searcher {
     }
 
     fn emit_info(&mut self, board: &Board, now_ms: u64) {
+        self.flush_shared_nodes();
+        if self.silent_helper {
+            return;
+        }
         let elapsed = self.time_mgr.elapsed_ms(now_ms).max(1);
-        let nps = self.nodes.saturating_mul(1000) / elapsed;
+        let total_nodes = self.total_reported_nodes();
+        let nps = total_nodes.saturating_mul(1000) / elapsed;
         let score_str = format_usi_score(self.best_score);
         let pv_str = self
             .best_pv
@@ -1229,7 +1322,7 @@ impl Searcher {
             self.completed_depth,
             self.seldepth.max(self.completed_depth as usize),
             score_str,
-            self.nodes,
+            total_nodes,
             nps,
             elapsed,
             pv_str
@@ -1252,7 +1345,7 @@ impl Searcher {
         ));
     }
 
-    fn step_frame(&mut self, board: &mut Board, tt: &mut TranspositionTable, now_ms: u64) {
+    fn step_frame(&mut self, board: &mut Board, tt: &TranspositionTable, now_ms: u64) {
         let top_idx = self.stack.len() - 1;
         let phase = self.stack[top_idx].phase;
         let ply = self.stack[top_idx].ply;
@@ -1265,7 +1358,7 @@ impl Searcher {
 
         match phase {
             FramePhase::Init => {
-                self.nodes += 1;
+                self.bump_nodes();
                 if ply > self.seldepth {
                     self.seldepth = ply;
                 }
@@ -1666,18 +1759,23 @@ impl Searcher {
                 return 350_000;
             }
         }
+        let div = if self.helper_id > 0 {
+            (((mv.raw() as u64).wrapping_mul(self.search_seed)) & 15) as i32
+        } else {
+            0
+        };
         if mv.is_drop() {
             let see_val = board.see(mv);
             if see_val < 0 {
                 return -50_000 + see_val;
             }
-            return 0;
+            return div;
         }
         if !mv.is_drop() {
             if let Some(p) = board.piece_at(mv.from_sq()) {
                 let hist = self.history[p.kind.index()][mv.to_sq() as usize];
                 let cmh_idx = (prev_to.min(81) * 14 + p.kind.index()) * 81 + (mv.to_sq() as usize);
-                return hist + (self.cmh[cmh_idx] as i32);
+                return hist + (self.cmh[cmh_idx] as i32) + div;
             }
         }
         if mv.is_promote() {
@@ -1810,13 +1908,13 @@ impl Searcher {
     fn qsearch(
         &mut self,
         board: &mut Board,
-        tt: &mut TranspositionTable,
+        tt: &TranspositionTable,
         mut alpha: i32,
         beta: i32,
         ply: usize,
         qply: usize,
     ) -> i32 {
-        self.nodes += 1;
+        self.bump_nodes();
         let in_check = board.in_check();
         let key = board.zobrist();
         if !in_check {
