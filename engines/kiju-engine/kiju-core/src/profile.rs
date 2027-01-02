@@ -2,6 +2,7 @@
 //! Parses declarative JSON once into flat numeric arrays (`CompiledProfileParams`)
 //! so search-time evaluation has zero JSON/allocation overhead.
 
+use crate::nnue::StyleHeadWeights;
 use crate::types::KijuPieceKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -581,10 +582,25 @@ impl ProfileSchema {
             }
         }
 
+        let is_default_modern_ai = self.id == "modern_ai"
+            && self.aggressiveness == 15
+            && self.king_safety_weight == 90
+            && self.mobility_weight == 135;
+        let head_weights = if is_default_modern_ai {
+            StyleHeadWeights::default()
+        } else {
+            StyleHeadWeights {
+                attack_bias_pct: self.aggressiveness.clamp(-100, 100),
+                safety_bias_pct: (self.king_safety_weight - 100).clamp(-100, 100),
+                activity_bias_pct: (self.mobility_weight - 100).clamp(-100, 100),
+            }
+        };
+
         CompiledProfileParams {
             piece_val,
             hand_val,
             pst,
+            head_weights,
             king_safety_weight: self.king_safety_weight.clamp(0, 200),
             attack_weight: (100 + self.aggressiveness.clamp(-100, 100)).max(20),
             mobility_weight: self.mobility_weight.clamp(0, 200),
@@ -659,6 +675,7 @@ pub struct CompiledProfileParams {
     pub piece_val: [i32; 14],
     pub hand_val: [i32; 7],
     pub pst: [[[i32; 81]; 14]; 2],
+    pub head_weights: StyleHeadWeights,
     pub king_safety_weight: i32,
     pub attack_weight: i32,
     pub mobility_weight: i32,

@@ -12,22 +12,30 @@ use std::sync::Arc;
 
 pub const NNUE_MAGIC: &[u8; 8] = b"KIJUNNUE";
 pub const NNUE_VERSION_V1: u32 = 1;
+pub const NNUE_VERSION_V2: u32 = 2;
+pub const NNUE_VERSION: u32 = 3;
 pub const NNUE_HIDDEN_DIM_V1: usize = 32;
-pub const NNUE_VERSION: u32 = 2;
-pub const NNUE_HIDDEN_DIM: usize = 64;
+pub const NNUE_HIDDEN_DIM_V2: usize = 64;
+pub const NNUE_HIDDEN_DIM: usize = 128;
+pub const NNUE_HEADS: usize = 4; // 0: base, 1: attack, 2: safety, 3: activity
 
-/// Feature layout per perspective:
-/// - Piece-Square: 2 (rel_color) * 14 (kind) * 81 (rel_sq) = 2268
-/// - Own King 3x3 sector x Piece: 9 * 2 * 81 = 1458
-/// - Enemy King 3x3 sector x Piece: 9 * 2 * 81 = 1458
+pub const NNUE_INPUT_DIM_LEGACY: usize = 5268;
+/// v3 Feature layout per perspective:
+/// - Piece-Square: 2 (rel_color) * 14 (kind) * 81 (rel_sq) = 2,268
+/// - Own King 3x3 sector x Role(4) x 81: 9 * 2 * 4 * 81 = 5,832
+/// - Enemy King 3x3 sector x Role(3) x 81: 9 * 2 * 3 * 81 = 4,374
 /// - Hand counts (rel_color * 7 * 6 thresholds >=1..>=6): 84
-/// Total = 5268
-pub const NNUE_INPUT_DIM: usize = 5268;
+/// Total = 12,558
+pub const NNUE_INPUT_DIM: usize = 12_558;
 
 const PSQ_OFFSET: usize = 0;
 const OWN_KING_OFFSET: usize = 2268;
-const ENEMY_KING_OFFSET: usize = 2268 + 1458;
-const HAND_OFFSET: usize = 2268 + 1458 + 1458;
+const ENEMY_KING_OFFSET: usize = 2268 + 5832;
+const HAND_OFFSET: usize = 2268 + 5832 + 4374;
+
+const LEGACY_OWN_KING_OFFSET: usize = 2268;
+const LEGACY_ENEMY_KING_OFFSET: usize = 2268 + 1458;
+const LEGACY_HAND_OFFSET: usize = 2268 + 1458 + 1458;
 
 const QA: i32 = 64;
 const QB: i32 = 64;
@@ -59,7 +67,7 @@ impl EvalMode {
 }
 
 /// Incremental NNUE accumulator storing hidden-layer activations for both perspectives.
-#[repr(C, align(16))]
+#[repr(C, align(32))]
 #[derive(Clone, Copy, Debug)]
 pub struct NnueAccumulator {
     pub acc: [[i16; NNUE_HIDDEN_DIM]; 2],
@@ -73,12 +81,44 @@ impl Default for NnueAccumulator {
     }
 }
 
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
+pub struct MultiHeadEval {
+    pub base_cp: i32,
+    pub attack_cp: i32,
+    pub safety_cp: i32,
+    pub activity_cp: i32,
+}
+
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
+pub struct StyleHeadWeights {
+    pub attack_bias_pct: i32,
+    pub safety_bias_pct: i32,
+    pub activity_bias_pct: i32,
+}
+
+impl StyleHeadWeights {
+    #[inline]
+    pub fn is_neutral(self) -> bool {
+        self.attack_bias_pct == 0 && self.safety_bias_pct == 0 && self.activity_bias_pct == 0
+    }
+}
+
+impl MultiHeadEval {
+    #[inline]
+    pub fn combine(self, weights: StyleHeadWeights) -> i32 {
+        self.base_cp
+            + (self.attack_cp * weights.attack_bias_pct) / 100
+            + (self.safety_cp * weights.safety_bias_pct) / 100
+            + (self.activity_cp * weights.activity_bias_pct) / 100
+    }
+}
+
 #[derive(Clone)]
 pub struct KijuNnue {
     pub b1: [i16; NNUE_HIDDEN_DIM],
     pub w1: Vec<i16>, // NNUE_INPUT_DIM * NNUE_HIDDEN_DIM
-    pub b2: i32,
-    pub w2: [i16; NNUE_HIDDEN_DIM * 2],
+    pub b2: [i32; NNUE_HEADS],
+    pub w2: [[i16; NNUE_HIDDEN_DIM * 2]; NNUE_HEADS],
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -99,18 +139,26 @@ pub struct DistillSample {
 }
 
 impl KijuNnue {
-    /// Deterministically initializes a clean-license bootstrap network from Shogi priors.
-    /// Heap-allocated so `.wasm` static `.rodata` remains compact.
+    /// Deterministically initializes a clean-license bootstrap network from Shogi priors,
+    /// or loads an embedded trained v3 asset when present at compile time.
     pub fn builtin_default() -> Self {
+        #[cfg(has_embedded_nnue_v3)]
+        {
+            const EMBEDDED: &[u8] = include_bytes!(env!("KIJU_RESOLVED_NNUE_PATH"));
+            if let Ok(net) = Self::from_bytes(EMBEDDED) {
+                return net;
+            }
+        }
+
         let mut b1 = [0i16; NNUE_HIDDEN_DIM];
         let mut w1 = vec![0i16; NNUE_INPUT_DIM * NNUE_HIDDEN_DIM];
-        let mut w2 = [0i16; NNUE_HIDDEN_DIM * 2];
+        let mut w2 = [[0i16; NNUE_HIDDEN_DIM * 2]; NNUE_HEADS];
 
         // Channel 0: Material & hand balance
         // Channel 1: Advancement / promotion zone pressure
         // Channel 2: Own king safety & castle thickness
         // Channel 3: Enemy king tropism & attack
-        // Channels 4..31: Clean orthogonal positional priors
+        // Channels 4..127: Clean orthogonal positional priors
         b1[0] = 32;
         b1[1] = 24;
         b1[2] = 24;
@@ -119,18 +167,38 @@ impl KijuNnue {
             b1[h] = 16;
         }
 
-        w2[0] = 128;
-        w2[1] = 48;
-        w2[2] = 56;
-        w2[3] = 64;
-        w2[NNUE_HIDDEN_DIM] = -128;
-        w2[NNUE_HIDDEN_DIM + 1] = -48;
-        w2[NNUE_HIDDEN_DIM + 2] = -56;
-        w2[NNUE_HIDDEN_DIM + 3] = -64;
+        // Head 0: base_cp
+        w2[0][0] = 128;
+        w2[0][1] = 48;
+        w2[0][2] = 56;
+        w2[0][3] = 64;
+        w2[0][NNUE_HIDDEN_DIM] = -128;
+        w2[0][NNUE_HIDDEN_DIM + 1] = -48;
+        w2[0][NNUE_HIDDEN_DIM + 2] = -56;
+        w2[0][NNUE_HIDDEN_DIM + 3] = -64;
         for h in 4..NNUE_HIDDEN_DIM {
             let s = if h % 2 == 0 { 16i16 } else { 12i16 };
-            w2[h] = s;
-            w2[NNUE_HIDDEN_DIM + h] = -s;
+            w2[0][h] = s;
+            w2[0][NNUE_HIDDEN_DIM + h] = -s;
+        }
+
+        // Head 1: attack_cp (zero-centered)
+        w2[1][1] = 40;
+        w2[1][NNUE_HIDDEN_DIM + 1] = -40;
+        w2[1][3] = 96;
+        w2[1][NNUE_HIDDEN_DIM + 3] = -96;
+
+        // Head 2: safety_cp (zero-centered)
+        w2[2][2] = 96;
+        w2[2][NNUE_HIDDEN_DIM + 2] = -96;
+
+        // Head 3: activity_cp (zero-centered)
+        w2[3][1] = 48;
+        w2[3][NNUE_HIDDEN_DIM + 1] = -48;
+        for h in 4..16 {
+            let s = if h % 2 == 0 { 20i16 } else { -20i16 };
+            w2[3][h] = s;
+            w2[3][NNUE_HIDDEN_DIM + h] = -s;
         }
 
         let kinds = [
@@ -187,11 +255,24 @@ impl KijuNnue {
                     let pr = (sq % 9) as i32 / 3;
                     let dist = (sf - pf).abs() + (sr - pr).abs();
                     if dist <= 1 {
-                        let own_feat = OWN_KING_OFFSET + (sector * 2 + rel_c) * 81 + sq;
-                        w1[own_feat * NNUE_HIDDEN_DIM + 2] = (sign * (12 - dist * 4)) as i16;
-
-                        let enemy_feat = ENEMY_KING_OFFSET + (sector * 2 + rel_c) * 81 + sq;
-                        w1[enemy_feat * NNUE_HIDDEN_DIM + 3] = (sign * (14 - dist * 4)) as i16;
+                        for role in 0..4usize {
+                            let val = match role {
+                                2 => 16 - dist * 4,
+                                1 => 13 - dist * 4,
+                                _ => 8 - dist * 3,
+                            };
+                            let own_feat = OWN_KING_OFFSET + ((sector * 2 + rel_c) * 4 + role) * 81 + sq;
+                            w1[own_feat * NNUE_HIDDEN_DIM + 2] = (sign * val) as i16;
+                        }
+                        for role in 0..3usize {
+                            let val = match role {
+                                2 => 16 - dist * 4,
+                                1 => 14 - dist * 4,
+                                _ => 9 - dist * 3,
+                            };
+                            let enemy_feat = ENEMY_KING_OFFSET + ((sector * 2 + rel_c) * 3 + role) * 81 + sq;
+                            w1[enemy_feat * NNUE_HIDDEN_DIM + 3] = (sign * val) as i16;
+                        }
                     }
                 }
             }
@@ -213,31 +294,46 @@ impl KijuNnue {
         Self {
             b1,
             w1,
-            b2: 0,
+            b2: [0; NNUE_HEADS],
             w2,
         }
     }
 
-    /// Evaluates `board` from `board.side_to_move()`'s perspective in centipawns.
+    /// Evaluates `board` from `board.side_to_move()`'s perspective in centipawns (Head 0).
     pub fn evaluate(&self, board: &Board) -> i32 {
-        let stm = board.side_to_move();
-        let opp = stm.flip();
+        let mut acc = NnueAccumulator::default();
+        self.refresh_accumulator(board, &mut acc);
+        self.evaluate_accumulator(&acc, board.side_to_move())
+    }
 
-        let mut acc_own = self.b1;
-        let mut acc_opp = self.b1;
+    /// Evaluates all 4 heads for `board` using SIMD where available.
+    pub fn evaluate_multihead(&self, board: &Board) -> MultiHeadEval {
+        let mut acc = NnueAccumulator::default();
+        self.refresh_accumulator(board, &mut acc);
+        self.evaluate_accumulator_multihead(&acc, board.side_to_move())
+    }
 
-        self.accumulate_perspective(board, stm, &mut acc_own);
-        self.accumulate_perspective(board, opp, &mut acc_opp);
-
-        let mut sum: i32 = self.b2;
-        for i in 0..NNUE_HIDDEN_DIM {
-            let a_own = (acc_own[i] as i32).clamp(0, 127);
-            let a_opp = (acc_opp[i] as i32).clamp(0, 127);
-            sum += a_own * (self.w2[i] as i32);
-            sum += a_opp * (self.w2[NNUE_HIDDEN_DIM + i] as i32);
+    /// Evaluates all 4 heads for `board` using pure scalar arithmetic (for SIMD parity tests).
+    pub fn evaluate_multihead_scalar(&self, board: &Board) -> MultiHeadEval {
+        let mut acc = NnueAccumulator::default();
+        self.refresh_accumulator(board, &mut acc);
+        let own_idx = board.side_to_move().index();
+        let opp_idx = board.side_to_move().flip().index();
+        let acc_own = &acc.acc[own_idx];
+        let acc_opp = &acc.acc[opp_idx];
+        MultiHeadEval {
+            base_cp: self.eval_head_scalar(acc_own, acc_opp, 0),
+            attack_cp: self.eval_head_scalar(acc_own, acc_opp, 1),
+            safety_cp: self.eval_head_scalar(acc_own, acc_opp, 2),
+            activity_cp: self.eval_head_scalar(acc_own, acc_opp, 3),
         }
+    }
 
-        (sum * 16) / (QA * QB)
+    /// Evaluates `board` with `StyleHeadWeights` applied.
+    pub fn evaluate_styled(&self, board: &Board, weights: StyleHeadWeights) -> i32 {
+        let mut acc = NnueAccumulator::default();
+        self.refresh_accumulator(board, &mut acc);
+        self.evaluate_accumulator_styled(&acc, board.side_to_move(), weights)
     }
 
     fn accumulate_perspective(&self, board: &Board, persp: KijuColor, acc: &mut [i16; NNUE_HIDDEN_DIM]) {
@@ -259,14 +355,9 @@ impl KijuNnue {
             };
             let rel_c = if piece.color == persp { 0usize } else { 1usize };
             let rel_sq = orient_sq(sq, persp) as usize;
-
-            let f1 = PSQ_OFFSET + (rel_c * 14 + piece.kind.index()) * 81 + rel_sq;
-            let f2 = OWN_KING_OFFSET + (own_king_sector * 2 + rel_c) * 81 + rel_sq;
-            let f3 = ENEMY_KING_OFFSET + (enemy_king_sector * 2 + rel_c) * 81 + rel_sq;
-
-            self.add_feature(f1, acc);
-            self.add_feature(f2, acc);
-            self.add_feature(f3, acc);
+            for f in board_piece_features(own_king_sector, enemy_king_sector, rel_c, piece.kind, rel_sq) {
+                self.add_feature(f, acc);
+            }
         }
 
         for (rel_c, color) in [persp, persp.flip()].iter().enumerate() {
@@ -356,21 +447,100 @@ impl KijuNnue {
         self.accumulate_perspective(board, KijuColor::White, &mut out.acc[1]);
     }
 
-    /// Evaluates a pre-computed accumulator from `stm`'s perspective in centipawns.
+    /// Evaluates Head 0 (`base_cp`) of a pre-computed accumulator from `stm`'s perspective.
     #[inline]
     pub fn evaluate_accumulator(&self, acc: &NnueAccumulator, stm: KijuColor) -> i32 {
         let own_idx = stm.index();
         let opp_idx = stm.flip().index();
+        self.eval_head(&acc.acc[own_idx], &acc.acc[opp_idx], 0)
+    }
+
+    /// Evaluates all 4 heads of a pre-computed accumulator from `stm`'s perspective.
+    #[inline]
+    pub fn evaluate_accumulator_multihead(
+        &self,
+        acc: &NnueAccumulator,
+        stm: KijuColor,
+    ) -> MultiHeadEval {
+        let own_idx = stm.index();
+        let opp_idx = stm.flip().index();
         let acc_own = &acc.acc[own_idx];
         let acc_opp = &acc.acc[opp_idx];
-
-        let mut sum: i32 = self.b2;
-        for i in 0..NNUE_HIDDEN_DIM {
-            let a_own = (acc_own[i] as i32).clamp(0, 127);
-            let a_opp = (acc_opp[i] as i32).clamp(0, 127);
-            sum += a_own * (self.w2[i] as i32);
-            sum += a_opp * (self.w2[NNUE_HIDDEN_DIM + i] as i32);
+        MultiHeadEval {
+            base_cp: self.eval_head(acc_own, acc_opp, 0),
+            attack_cp: self.eval_head(acc_own, acc_opp, 1),
+            safety_cp: self.eval_head(acc_own, acc_opp, 2),
+            activity_cp: self.eval_head(acc_own, acc_opp, 3),
         }
+    }
+
+    /// Evaluates a pre-computed accumulator with `StyleHeadWeights` (fast path when neutral).
+    #[inline]
+    pub fn evaluate_accumulator_styled(
+        &self,
+        acc: &NnueAccumulator,
+        stm: KijuColor,
+        weights: StyleHeadWeights,
+    ) -> i32 {
+        if weights.is_neutral() {
+            return self.evaluate_accumulator(acc, stm);
+        }
+        let own_idx = stm.index();
+        let opp_idx = stm.flip().index();
+        let acc_own = &acc.acc[own_idx];
+        let acc_opp = &acc.acc[opp_idx];
+        let base_cp = self.eval_head(acc_own, acc_opp, 0);
+        let attack_cp = if weights.attack_bias_pct != 0 {
+            self.eval_head(acc_own, acc_opp, 1)
+        } else {
+            0
+        };
+        let safety_cp = if weights.safety_bias_pct != 0 {
+            self.eval_head(acc_own, acc_opp, 2)
+        } else {
+            0
+        };
+        let activity_cp = if weights.activity_bias_pct != 0 {
+            self.eval_head(acc_own, acc_opp, 3)
+        } else {
+            0
+        };
+        MultiHeadEval {
+            base_cp,
+            attack_cp,
+            safety_cp,
+            activity_cp,
+        }
+        .combine(weights)
+    }
+
+    #[inline]
+    fn eval_head(
+        &self,
+        acc_own: &[i16; NNUE_HIDDEN_DIM],
+        acc_opp: &[i16; NNUE_HIDDEN_DIM],
+        head: usize,
+    ) -> i32 {
+        let w_own = &self.w2[head][..NNUE_HIDDEN_DIM];
+        let w_opp = &self.w2[head][NNUE_HIDDEN_DIM..];
+        let sum = self.b2[head]
+            + dot_clipped_i16(acc_own, w_own)
+            + dot_clipped_i16(acc_opp, w_opp);
+        (sum * 16) / (QA * QB)
+    }
+
+    #[inline]
+    fn eval_head_scalar(
+        &self,
+        acc_own: &[i16; NNUE_HIDDEN_DIM],
+        acc_opp: &[i16; NNUE_HIDDEN_DIM],
+        head: usize,
+    ) -> i32 {
+        let w_own = &self.w2[head][..NNUE_HIDDEN_DIM];
+        let w_opp = &self.w2[head][NNUE_HIDDEN_DIM..];
+        let sum = self.b2[head]
+            + dot_clipped_scalar(acc_own, w_own)
+            + dot_clipped_scalar(acc_opp, w_opp);
         (sum * 16) / (QA * QB)
     }
 
@@ -387,7 +557,9 @@ impl KijuNnue {
             self.refresh_accumulator(board_after, next);
             return;
         };
-        if moved_after.kind == KijuPieceKind::King {
+        if moved_after.kind == KijuPieceKind::King
+            || captured.map(|c| c.kind == KijuPieceKind::King).unwrap_or(false)
+        {
             self.refresh_accumulator(board_after, next);
             return;
         }
@@ -425,23 +597,29 @@ impl KijuNnue {
                     moved_after.kind
                 };
                 let rel_from = orient_sq(mv.from_sq(), persp) as usize;
-                let psq_from = PSQ_OFFSET + (rel_mover * 14 + kind_before.index()) * 81 + rel_from;
-                let ok_from = OWN_KING_OFFSET + (own_king_sector * 2 + rel_mover) * 81 + rel_from;
-                let ek_from = ENEMY_KING_OFFSET + (enemy_king_sector * 2 + rel_mover) * 81 + rel_from;
-                self.sub_feature(psq_from, &mut next.acc[p_idx]);
-                self.sub_feature(ok_from, &mut next.acc[p_idx]);
-                self.sub_feature(ek_from, &mut next.acc[p_idx]);
+                for f in board_piece_features(
+                    own_king_sector,
+                    enemy_king_sector,
+                    rel_mover,
+                    kind_before,
+                    rel_from,
+                ) {
+                    self.sub_feature(f, &mut next.acc[p_idx]);
+                }
 
                 // Remove captured piece at `to` and add to hand
                 if let Some(cap) = captured {
                     let rel_cap = if cap.color == persp { 0usize } else { 1usize };
                     let rel_to = orient_sq(mv.to_sq(), persp) as usize;
-                    let psq_cap = PSQ_OFFSET + (rel_cap * 14 + cap.kind.index()) * 81 + rel_to;
-                    let ok_cap = OWN_KING_OFFSET + (own_king_sector * 2 + rel_cap) * 81 + rel_to;
-                    let ek_cap = ENEMY_KING_OFFSET + (enemy_king_sector * 2 + rel_cap) * 81 + rel_to;
-                    self.sub_feature(psq_cap, &mut next.acc[p_idx]);
-                    self.sub_feature(ok_cap, &mut next.acc[p_idx]);
-                    self.sub_feature(ek_cap, &mut next.acc[p_idx]);
+                    for f in board_piece_features(
+                        own_king_sector,
+                        enemy_king_sector,
+                        rel_cap,
+                        cap.kind,
+                        rel_to,
+                    ) {
+                        self.sub_feature(f, &mut next.acc[p_idx]);
+                    }
 
                     let hand_kind = cap.kind.unpromote();
                     let new_cnt = board_after.hand_count(mover, hand_kind) as usize;
@@ -456,12 +634,15 @@ impl KijuNnue {
 
             // Add moved piece at `to`
             let rel_to = orient_sq(mv.to_sq(), persp) as usize;
-            let psq_to = PSQ_OFFSET + (rel_mover * 14 + moved_after.kind.index()) * 81 + rel_to;
-            let ok_to = OWN_KING_OFFSET + (own_king_sector * 2 + rel_mover) * 81 + rel_to;
-            let ek_to = ENEMY_KING_OFFSET + (enemy_king_sector * 2 + rel_mover) * 81 + rel_to;
-            self.add_feature(psq_to, &mut next.acc[p_idx]);
-            self.add_feature(ok_to, &mut next.acc[p_idx]);
-            self.add_feature(ek_to, &mut next.acc[p_idx]);
+            for f in board_piece_features(
+                own_king_sector,
+                enemy_king_sector,
+                rel_mover,
+                moved_after.kind,
+                rel_to,
+            ) {
+                self.add_feature(f, &mut next.acc[p_idx]);
+            }
         }
     }
 
@@ -509,7 +690,7 @@ impl KijuNnue {
 
             // Update output bias gently
             let db2 = (grad * lr * 64.0).round() as i32;
-            self.b2 = (self.b2 + db2).clamp(-100_000, 100_000);
+            self.b2[0] = (self.b2[0] + db2).clamp(-100_000, 100_000);
 
             // Update output weights & active first-layer weights for both perspectives
             let mut acc_own = self.b1;
@@ -522,12 +703,12 @@ impl KijuNnue {
                 let a_opp = (acc_opp[i] as i32).clamp(0, 127) as f32;
                 if a_own > 0.0 {
                     let dw = (grad * lr * (a_own / 127.0) * 12.0).round() as i32;
-                    self.w2[i] = (self.w2[i] as i32 + dw).clamp(-2000, 2000) as i16;
+                    self.w2[0][i] = (self.w2[0][i] as i32 + dw).clamp(-2000, 2000) as i16;
                 }
                 if a_opp > 0.0 {
                     let dw = (grad * lr * (a_opp / 127.0) * 12.0).round() as i32;
-                    self.w2[NNUE_HIDDEN_DIM + i] =
-                        (self.w2[NNUE_HIDDEN_DIM + i] as i32 + dw).clamp(-2000, 2000) as i16;
+                    self.w2[0][NNUE_HIDDEN_DIM + i] =
+                        (self.w2[0][NNUE_HIDDEN_DIM + i] as i32 + dw).clamp(-2000, 2000) as i16;
                 }
             }
 
@@ -537,29 +718,57 @@ impl KijuNnue {
         learned
     }
 
-    /// Serializes weights into `.kiju-nnue` binary format with FNV-1a checksum.
+    /// Serializes weights into `.kiju-nnue` v3 compact i8-quantized format (~1.61 MB) with FNV-1a checksum.
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut buf = Vec::with_capacity(24 + NNUE_INPUT_DIM * NNUE_HIDDEN_DIM * 2 + 256);
+        let max_abs = self
+            .w1
+            .iter()
+            .map(|&v| (v as i32).abs())
+            .max()
+            .unwrap_or(1);
+        let w1_scale: u16 = if max_abs <= 127 {
+            1
+        } else {
+            ((max_abs + 126) / 127).clamp(1, u16::MAX as i32) as u16
+        };
+        let scale_i32 = w1_scale as i32;
+
+        let total_len =
+            28 + NNUE_HIDDEN_DIM * 2 + NNUE_INPUT_DIM * NNUE_HIDDEN_DIM + NNUE_HEADS * 4 + NNUE_HEADS * NNUE_HIDDEN_DIM * 4 + 8;
+        let mut buf = Vec::with_capacity(total_len);
         buf.extend_from_slice(NNUE_MAGIC);
         buf.extend_from_slice(&NNUE_VERSION.to_le_bytes());
         buf.extend_from_slice(&(NNUE_INPUT_DIM as u32).to_le_bytes());
         buf.extend_from_slice(&(NNUE_HIDDEN_DIM as u32).to_le_bytes());
+        buf.extend_from_slice(&(NNUE_HEADS as u32).to_le_bytes());
+        buf.extend_from_slice(&w1_scale.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
         for &v in &self.b1 {
             buf.extend_from_slice(&v.to_le_bytes());
         }
         for &v in &self.w1 {
-            buf.extend_from_slice(&v.to_le_bytes());
+            let q = if scale_i32 == 1 {
+                (v as i32).clamp(-127, 127)
+            } else {
+                let half = if v >= 0 { scale_i32 / 2 } else { -(scale_i32 / 2) };
+                ((v as i32 + half) / scale_i32).clamp(-127, 127)
+            };
+            buf.push((q as i8) as u8);
         }
-        buf.extend_from_slice(&self.b2.to_le_bytes());
-        for &v in &self.w2 {
-            buf.extend_from_slice(&v.to_le_bytes());
+        for &b in &self.b2 {
+            buf.extend_from_slice(&b.to_le_bytes());
+        }
+        for head in 0..NNUE_HEADS {
+            for &v in &self.w2[head] {
+                buf.extend_from_slice(&v.to_le_bytes());
+            }
         }
         let checksum = fnv1a_64(&buf);
         buf.extend_from_slice(&checksum.to_le_bytes());
         buf
     }
 
-    /// Deserializes `.kiju-nnue` binary bytes (v1 32-dim or v2 64-dim) and verifies checksum.
+    /// Deserializes `.kiju-nnue` binary bytes (v1 32-dim, v2 64-dim, or v3 4-head 128-dim) and verifies checksum.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() < 28 {
             return Err("Invalid .kiju-nnue size: too short".to_string());
@@ -570,16 +779,64 @@ impl KijuNnue {
         let version = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
         let in_dim = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
         let hid_dim = u32::from_le_bytes(bytes[16..20].try_into().unwrap()) as usize;
-        if in_dim != NNUE_INPUT_DIM {
-            return Err("Unsupported .kiju-nnue input dimensions".to_string());
+
+        if version == NNUE_VERSION {
+            if in_dim != NNUE_INPUT_DIM || hid_dim != NNUE_HIDDEN_DIM {
+                return Err("Unsupported .kiju-nnue v3 dimensions".to_string());
+            }
+            let heads = u32::from_le_bytes(bytes[20..24].try_into().unwrap()) as usize;
+            let w1_scale = u16::from_le_bytes(bytes[24..26].try_into().unwrap()) as i16;
+            if heads != NNUE_HEADS || w1_scale < 1 {
+                return Err("Unsupported .kiju-nnue v3 head count or scale".to_string());
+            }
+            let expected_len =
+                28 + hid_dim * 2 + in_dim * hid_dim + heads * 4 + heads * hid_dim * 4 + 8;
+            if bytes.len() != expected_len {
+                return Err(format!(
+                    "Invalid .kiju-nnue v3 size: expected {} bytes, got {}",
+                    expected_len,
+                    bytes.len()
+                ));
+            }
+            let payload_end = bytes.len() - 8;
+            let stored_chk = u64::from_le_bytes(bytes[payload_end..].try_into().unwrap());
+            if fnv1a_64(&bytes[..payload_end]) != stored_chk {
+                return Err("Corrupted .kiju-nnue checksum".to_string());
+            }
+
+            let mut cursor = 28usize;
+            let mut b1 = [0i16; NNUE_HIDDEN_DIM];
+            for v in &mut b1 {
+                *v = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+                cursor += 2;
+            }
+            let mut w1 = vec![0i16; NNUE_INPUT_DIM * NNUE_HIDDEN_DIM];
+            for dst in &mut w1 {
+                *dst = (bytes[cursor] as i8 as i16).saturating_mul(w1_scale);
+                cursor += 1;
+            }
+            let mut b2 = [0i32; NNUE_HEADS];
+            for v in &mut b2 {
+                *v = i32::from_le_bytes(bytes[cursor..cursor + 4].try_into().unwrap());
+                cursor += 4;
+            }
+            let mut w2 = [[0i16; NNUE_HIDDEN_DIM * 2]; NNUE_HEADS];
+            for head in 0..NNUE_HEADS {
+                for v in &mut w2[head] {
+                    *v = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+                    cursor += 2;
+                }
+            }
+            return Ok(Self { b1, w1, b2, w2 });
         }
+
         let is_v1 = version == NNUE_VERSION_V1 && hid_dim == NNUE_HIDDEN_DIM_V1;
-        let is_v2 = version == NNUE_VERSION && hid_dim == NNUE_HIDDEN_DIM;
-        if !is_v1 && !is_v2 {
+        let is_v2 = version == NNUE_VERSION_V2 && hid_dim == NNUE_HIDDEN_DIM_V2;
+        if (!is_v1 && !is_v2) || in_dim != NNUE_INPUT_DIM_LEGACY {
             return Err("Unsupported .kiju-nnue version or dimensions".to_string());
         }
         let expected_len =
-            8 + 4 + 4 + 4 + hid_dim * 2 + NNUE_INPUT_DIM * hid_dim * 2 + 4 + hid_dim * 4 + 8;
+            20 + hid_dim * 2 + NNUE_INPUT_DIM_LEGACY * hid_dim * 2 + 4 + hid_dim * 4 + 8;
         if bytes.len() != expected_len {
             return Err(format!(
                 "Invalid .kiju-nnue size: expected {} bytes, got {}",
@@ -601,22 +858,51 @@ impl KijuNnue {
             cursor += 2;
         }
         let mut w1 = vec![0i16; NNUE_INPUT_DIM * NNUE_HIDDEN_DIM];
-        for f in 0..NNUE_INPUT_DIM {
-            let dst_base = f * NNUE_HIDDEN_DIM;
+        let mut row_buf = [0i16; NNUE_HIDDEN_DIM];
+        for f_leg in 0..NNUE_INPUT_DIM_LEGACY {
             for h in 0..hid_dim {
-                w1[dst_base + h] = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+                row_buf[h] = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
                 cursor += 2;
             }
+            if f_leg < LEGACY_OWN_KING_OFFSET {
+                let dst = f_leg * NNUE_HIDDEN_DIM;
+                w1[dst..dst + hid_dim].copy_from_slice(&row_buf[..hid_dim]);
+            } else if f_leg < LEGACY_ENEMY_KING_OFFSET {
+                let rem = f_leg - LEGACY_OWN_KING_OFFSET;
+                let sec_rel = rem / 81;
+                let sq = rem % 81;
+                for role in 0..4usize {
+                    let f_v3 = OWN_KING_OFFSET + (sec_rel * 4 + role) * 81 + sq;
+                    let dst = f_v3 * NNUE_HIDDEN_DIM;
+                    w1[dst..dst + hid_dim].copy_from_slice(&row_buf[..hid_dim]);
+                }
+            } else if f_leg < LEGACY_HAND_OFFSET {
+                let rem = f_leg - LEGACY_ENEMY_KING_OFFSET;
+                let sec_rel = rem / 81;
+                let sq = rem % 81;
+                for role in 0..3usize {
+                    let f_v3 = ENEMY_KING_OFFSET + (sec_rel * 3 + role) * 81 + sq;
+                    let dst = f_v3 * NNUE_HIDDEN_DIM;
+                    w1[dst..dst + hid_dim].copy_from_slice(&row_buf[..hid_dim]);
+                }
+            } else {
+                let f_v3 = HAND_OFFSET + (f_leg - LEGACY_HAND_OFFSET);
+                let dst = f_v3 * NNUE_HIDDEN_DIM;
+                w1[dst..dst + hid_dim].copy_from_slice(&row_buf[..hid_dim]);
+            }
         }
-        let b2 = i32::from_le_bytes(bytes[cursor..cursor + 4].try_into().unwrap());
+        let legacy_b2 = i32::from_le_bytes(bytes[cursor..cursor + 4].try_into().unwrap());
         cursor += 4;
-        let mut w2 = [0i16; NNUE_HIDDEN_DIM * 2];
+        let mut b2 = [0i32; NNUE_HEADS];
+        b2[0] = legacy_b2;
+        let mut w2 = [[0i16; NNUE_HIDDEN_DIM * 2]; NNUE_HEADS];
         for h in 0..hid_dim {
-            w2[h] = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+            w2[0][h] = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
             cursor += 2;
         }
         for h in 0..hid_dim {
-            w2[NNUE_HIDDEN_DIM + h] = i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
+            w2[0][NNUE_HIDDEN_DIM + h] =
+                i16::from_le_bytes(bytes[cursor..cursor + 2].try_into().unwrap());
             cursor += 2;
         }
 
@@ -634,18 +920,19 @@ impl KijuNnue {
     ) -> SelfPlayStats {
         let mut f_b1 = [0.0f32; NNUE_HIDDEN_DIM];
         let mut f_w1: Vec<f32> = self.w1.iter().map(|&v| v as f32).collect();
-        let mut f_b2 = self.b2 as f32;
+        let mut f_b2 = self.b2[0] as f32;
         let mut f_w2 = [0.0f32; NNUE_HIDDEN_DIM * 2];
         for i in 0..NNUE_HIDDEN_DIM {
             f_b1[i] = self.b1[i] as f32;
         }
         for i in 0..(NNUE_HIDDEN_DIM * 2) {
-            f_w2[i] = self.w2[i] as f32;
+            f_w2[i] = self.w2[0][i] as f32;
         }
 
         let mut total_positions = 0usize;
         let mut total_sq_err = 0.0f32;
         let mut rng = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let nnue_arc = Arc::new(self.clone());
 
         let params = CompiledProfileParams {
             play_mode: PlayMode::Normal,
@@ -692,7 +979,6 @@ impl KijuNnue {
                         false,
                         rng,
                     );
-                    let nnue_arc = Arc::new(self.clone());
                     let mut searcher = Searcher::new(
                         &mut board,
                         time_mgr,
@@ -701,7 +987,7 @@ impl KijuNnue {
                         0,
                         rng,
                         1,
-                        nnue_arc,
+                        nnue_arc.clone(),
                         EvalMode::Hybrid,
                     );
                     while !searcher.step(&mut board, &mut tt, 50_000, 10) {}
@@ -788,11 +1074,11 @@ impl KijuNnue {
             self.b1[i] = f_b1[i].round().clamp(-32000.0, 32000.0) as i16;
         }
         for (dst, &src) in self.w1.iter_mut().zip(f_w1.iter()) {
-            *dst = src.round().clamp(-32000.0, 32000.0) as i16;
+            *dst = src.round().clamp(-127.0, 127.0) as i16;
         }
-        self.b2 = f_b2.round() as i32;
+        self.b2[0] = f_b2.round() as i32;
         for i in 0..(NNUE_HIDDEN_DIM * 2) {
-            self.w2[i] = f_w2[i].round().clamp(-32000.0, 32000.0) as i16;
+            self.w2[0][i] = f_w2[i].round().clamp(-32000.0, 32000.0) as i16;
         }
 
         SelfPlayStats {
@@ -824,10 +1110,10 @@ impl KijuNnue {
             f_b1[i] = self.b1[i] as f32;
         }
         let mut f_w1: Vec<f32> = self.w1.iter().map(|&v| v as f32).collect();
-        let mut f_b2 = self.b2 as f32;
+        let mut f_b2 = self.b2[0] as f32;
         let mut f_w2 = [0.0f32; NNUE_HIDDEN_DIM * 2];
         for i in 0..(NNUE_HIDDEN_DIM * 2) {
-            f_w2[i] = self.w2[i] as f32;
+            f_w2[i] = self.w2[0][i] as f32;
         }
 
         let base_lr = base_lr.clamp(0.0005, 0.05);
@@ -967,11 +1253,11 @@ impl KijuNnue {
             self.b1[i] = f_b1[i].round().clamp(-32000.0, 32000.0) as i16;
         }
         for (dst, &src) in self.w1.iter_mut().zip(f_w1.iter()) {
-            *dst = src.round().clamp(-32000.0, 32000.0) as i16;
+            *dst = src.round().clamp(-127.0, 127.0) as i16;
         }
-        self.b2 = f_b2.round() as i32;
+        self.b2[0] = f_b2.round() as i32;
         for i in 0..(NNUE_HIDDEN_DIM * 2) {
-            self.w2[i] = f_w2[i].round().clamp(-32000.0, 32000.0) as i16;
+            self.w2[0][i] = f_w2[i].round().clamp(-32000.0, 32000.0) as i16;
         }
 
         SelfPlayStats {
@@ -1121,10 +1407,10 @@ impl KijuNnue {
         let mut f_w1: Vec<f32> = self.w1.iter().map(|&v| v as f32).collect();
         let mut m_w1 = vec![0.0f32; f_w1.len()];
         let mut v_w1 = vec![0.0f32; f_w1.len()];
-        let mut f_b2 = self.b2 as f32;
+        let mut f_b2 = self.b2[0] as f32;
         let mut f_w2 = [0.0f32; NNUE_HIDDEN_DIM * 2];
         for i in 0..(NNUE_HIDDEN_DIM * 2) {
-            f_w2[i] = self.w2[i] as f32;
+            f_w2[i] = self.w2[0][i] as f32;
         }
 
         let mut total_sq_err = 0.0f32;
@@ -1206,11 +1492,11 @@ impl KijuNnue {
             self.b1[i] = f_b1[i].round().clamp(-32000.0, 32000.0) as i16;
         }
         for (dst, &src) in self.w1.iter_mut().zip(f_w1.iter()) {
-            *dst = src.round().clamp(-32000.0, 32000.0) as i16;
+            *dst = src.round().clamp(-127.0, 127.0) as i16;
         }
-        self.b2 = f_b2.round() as i32;
+        self.b2[0] = f_b2.round() as i32;
         for i in 0..(NNUE_HIDDEN_DIM * 2) {
-            self.w2[i] = f_w2[i].round().clamp(-32000.0, 32000.0) as i16;
+            self.w2[0][i] = f_w2[i].round().clamp(-32000.0, 32000.0) as i16;
         }
 
         SelfPlayStats {
@@ -1219,6 +1505,151 @@ impl KijuNnue {
             final_mse: if positions > 0 { total_sq_err / (positions as f32) } else { 0.0 },
         }
     }
+}
+
+#[inline]
+fn own_king_role(kind: KijuPieceKind) -> usize {
+    match kind {
+        KijuPieceKind::Pawn | KijuPieceKind::Lance | KijuPieceKind::Knight => 0,
+        KijuPieceKind::Silver => 1,
+        KijuPieceKind::Gold
+        | KijuPieceKind::ProPawn
+        | KijuPieceKind::ProLance
+        | KijuPieceKind::ProKnight
+        | KijuPieceKind::ProSilver => 2,
+        KijuPieceKind::Bishop
+        | KijuPieceKind::Horse
+        | KijuPieceKind::Rook
+        | KijuPieceKind::Dragon
+        | KijuPieceKind::King => 3,
+    }
+}
+
+#[inline]
+fn enemy_king_role(kind: KijuPieceKind) -> usize {
+    match kind {
+        KijuPieceKind::Pawn | KijuPieceKind::Lance | KijuPieceKind::Knight => 0,
+        KijuPieceKind::Silver
+        | KijuPieceKind::Gold
+        | KijuPieceKind::ProPawn
+        | KijuPieceKind::ProLance
+        | KijuPieceKind::ProKnight
+        | KijuPieceKind::ProSilver
+        | KijuPieceKind::King => 1,
+        KijuPieceKind::Bishop
+        | KijuPieceKind::Horse
+        | KijuPieceKind::Rook
+        | KijuPieceKind::Dragon => 2,
+    }
+}
+
+#[inline]
+fn board_piece_features(
+    own_king_sector: usize,
+    enemy_king_sector: usize,
+    rel_c: usize,
+    kind: KijuPieceKind,
+    rel_sq: usize,
+) -> [usize; 3] {
+    let f_psq = PSQ_OFFSET + (rel_c * 14 + kind.index()) * 81 + rel_sq;
+    let f_ok = OWN_KING_OFFSET
+        + ((own_king_sector * 2 + rel_c) * 4 + own_king_role(kind)) * 81
+        + rel_sq;
+    let f_ek = ENEMY_KING_OFFSET
+        + ((enemy_king_sector * 2 + rel_c) * 3 + enemy_king_role(kind)) * 81
+        + rel_sq;
+    [f_psq, f_ok, f_ek]
+}
+
+#[inline]
+fn dot_clipped_scalar(acc: &[i16], w: &[i16]) -> i32 {
+    let mut sum = 0i32;
+    for i in 0..NNUE_HIDDEN_DIM {
+        let a = (acc[i] as i32).clamp(0, 127);
+        sum += a * (w[i] as i32);
+    }
+    sum
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn dot_clipped_avx2(acc: &[i16], w: &[i16]) -> i32 {
+    use std::arch::x86_64::*;
+    let zero = _mm256_setzero_si256();
+    let max127 = _mm256_set1_epi16(127);
+    let mut sum_v = _mm256_setzero_si256();
+    let mut i = 0usize;
+    while i + 16 <= NNUE_HIDDEN_DIM {
+        let a = _mm256_loadu_si256(acc.as_ptr().add(i) as *const __m256i);
+        let clamped = _mm256_min_epi16(_mm256_max_epi16(a, zero), max127);
+        let b = _mm256_loadu_si256(w.as_ptr().add(i) as *const __m256i);
+        let prod = _mm256_madd_epi16(clamped, b);
+        sum_v = _mm256_add_epi32(sum_v, prod);
+        i += 16;
+    }
+    let hi = _mm256_extracti128_si256(sum_v, 1);
+    let lo = _mm256_castsi256_si128(sum_v);
+    let sum128 = _mm_add_epi32(lo, hi);
+    let shuf = _mm_shuffle_epi32(sum128, 0b_01_00_11_10);
+    let s2 = _mm_add_epi32(sum128, shuf);
+    let shuf2 = _mm_shuffle_epi32(s2, 0b_00_00_00_01);
+    let s3 = _mm_add_epi32(s2, shuf2);
+    _mm_cvtsi128_si32(s3)
+}
+
+#[cfg(target_arch = "x86_64")]
+unsafe fn dot_clipped_sse2(acc: &[i16], w: &[i16]) -> i32 {
+    use std::arch::x86_64::*;
+    let zero = _mm_setzero_si128();
+    let max127 = _mm_set1_epi16(127);
+    let mut sum_v = _mm_setzero_si128();
+    let mut i = 0usize;
+    while i + 8 <= NNUE_HIDDEN_DIM {
+        let a = _mm_loadu_si128(acc.as_ptr().add(i) as *const __m128i);
+        let clamped = _mm_min_epi16(_mm_max_epi16(a, zero), max127);
+        let b = _mm_loadu_si128(w.as_ptr().add(i) as *const __m128i);
+        let prod = _mm_madd_epi16(clamped, b);
+        sum_v = _mm_add_epi32(sum_v, prod);
+        i += 8;
+    }
+    let shuf = _mm_shuffle_epi32(sum_v, 0b_01_00_11_10);
+    let s2 = _mm_add_epi32(sum_v, shuf);
+    let shuf2 = _mm_shuffle_epi32(s2, 0b_00_00_00_01);
+    let s3 = _mm_add_epi32(s2, shuf2);
+    _mm_cvtsi128_si32(s3)
+}
+
+#[inline]
+fn dot_clipped_i16(acc: &[i16], w: &[i16]) -> i32 {
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    unsafe {
+        use core::arch::wasm32::*;
+        let zero = i16x8_splat(0);
+        let max127 = i16x8_splat(127);
+        let mut sum_v = i32x4_splat(0);
+        let mut i = 0usize;
+        while i + 8 <= NNUE_HIDDEN_DIM {
+            let a = v128_load(acc.as_ptr().add(i) as *const v128);
+            let clamped = i16x8_min(i16x8_max(a, zero), max127);
+            let b = v128_load(w.as_ptr().add(i) as *const v128);
+            let prod = i32x4_dot_i16x8(clamped, b);
+            sum_v = i32x4_add(sum_v, prod);
+            i += 8;
+        }
+        return i32x4_extract_lane::<0>(sum_v)
+            + i32x4_extract_lane::<1>(sum_v)
+            + i32x4_extract_lane::<2>(sum_v)
+            + i32x4_extract_lane::<3>(sum_v);
+    }
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return dot_clipped_avx2(acc, w);
+        }
+        return dot_clipped_sse2(acc, w);
+    }
+    #[allow(unreachable_code)]
+    dot_clipped_scalar(acc, w)
 }
 
 #[inline]
@@ -1265,9 +1696,13 @@ fn extract_perspective_features(board: &Board, persp: KijuColor) -> Vec<usize> {
         };
         let rel_c = if piece.color == persp { 0usize } else { 1usize };
         let rel_sq = orient_sq(sq, persp) as usize;
-        feats.push(PSQ_OFFSET + (rel_c * 14 + piece.kind.index()) * 81 + rel_sq);
-        feats.push(OWN_KING_OFFSET + (own_k * 2 + rel_c) * 81 + rel_sq);
-        feats.push(ENEMY_KING_OFFSET + (enemy_k * 2 + rel_c) * 81 + rel_sq);
+        feats.extend_from_slice(&board_piece_features(
+            own_k,
+            enemy_k,
+            rel_c,
+            piece.kind,
+            rel_sq,
+        ));
     }
 
     for (rel_c, color) in [persp, persp.flip()].iter().enumerate() {
@@ -1539,39 +1974,113 @@ mod tests {
 
     #[test]
     fn nnue_v1_32dim_auto_upgrades_to_v2_64dim() {
-        let mut buf = Vec::new();
-        buf.extend_from_slice(NNUE_MAGIC);
-        buf.extend_from_slice(&1u32.to_le_bytes());
-        buf.extend_from_slice(&(NNUE_INPUT_DIM as u32).to_le_bytes());
-        buf.extend_from_slice(&32u32.to_le_bytes());
-        for _ in 0..32 {
-            buf.extend_from_slice(&10i16.to_le_bytes());
+        for (ver, hid) in [(1u32, 32usize), (2u32, 64usize)] {
+            let mut buf = Vec::new();
+            buf.extend_from_slice(NNUE_MAGIC);
+            buf.extend_from_slice(&ver.to_le_bytes());
+            buf.extend_from_slice(&(NNUE_INPUT_DIM_LEGACY as u32).to_le_bytes());
+            buf.extend_from_slice(&(hid as u32).to_le_bytes());
+            for _ in 0..hid {
+                buf.extend_from_slice(&10i16.to_le_bytes());
+            }
+            for f in 0..NNUE_INPUT_DIM_LEGACY {
+                for h in 0..hid {
+                    let v = if f < 2268 && h == 0 { 1i16 } else { 0i16 };
+                    buf.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+            buf.extend_from_slice(&0i32.to_le_bytes());
+            for _ in 0..hid {
+                buf.extend_from_slice(&1i16.to_le_bytes());
+            }
+            for _ in 0..hid {
+                buf.extend_from_slice(&(-1i16).to_le_bytes());
+            }
+            let chk = fnv1a_64(&buf);
+            buf.extend_from_slice(&chk.to_le_bytes());
+            let loaded = KijuNnue::from_bytes(&buf).expect("legacy v1/v2 must upgrade to v3");
+            let b = Board::startpos();
+            assert_eq!(loaded.evaluate(&b), 0);
         }
-        for _ in 0..(NNUE_INPUT_DIM * 32) {
-            buf.extend_from_slice(&0i16.to_le_bytes());
-        }
-        buf.extend_from_slice(&0i32.to_le_bytes());
-        for _ in 0..64 {
-            buf.extend_from_slice(&1i16.to_le_bytes());
-        }
-        let chk = fnv1a_64(&buf);
-        buf.extend_from_slice(&chk.to_le_bytes());
-        let loaded = KijuNnue::from_bytes(&buf).expect("v1 32-dim must auto-upgrade to v2 64-dim");
-        let b = Board::startpos();
-        let _ = loaded.evaluate(&b);
     }
 
     #[test]
     fn nnue_binary_roundtrip_and_checksum() {
         let nnue = KijuNnue::builtin_default();
         let mut bytes = nnue.to_bytes();
-        let loaded = KijuNnue::from_bytes(&bytes).expect("valid .kiju-nnue bytes");
+        assert!(
+            bytes.len() <= 2_500_000,
+            "v3 serialized size {} exceeds 2.5 MB",
+            bytes.len()
+        );
+        let loaded = KijuNnue::from_bytes(&bytes).expect("valid .kiju-nnue v3 bytes");
         let b = Board::startpos();
-        assert_eq!(nnue.evaluate(&b), loaded.evaluate(&b));
+        assert_eq!(nnue.evaluate_multihead(&b), loaded.evaluate_multihead(&b));
 
         // Corrupt one byte -> checksum must reject
         bytes[42] ^= 0xFF;
         assert!(KijuNnue::from_bytes(&bytes).is_err());
+    }
+
+    #[test]
+    fn simd_and_scalar_multihead_match_across_250_positions() {
+        let nnue = KijuNnue::builtin_default();
+        let mut board = Board::startpos();
+        let mut acc = NnueAccumulator::default();
+        nnue.refresh_accumulator(&board, &mut acc);
+        let mut moves = Vec::with_capacity(128);
+        let mut rng = 0x1234_5678_9ABC_DEF0u64;
+
+        for step in 0..250usize {
+            assert_eq!(
+                nnue.evaluate_multihead(&board),
+                nnue.evaluate_multihead_scalar(&board),
+                "SIMD vs scalar mismatch at step {}",
+                step
+            );
+            assert_eq!(
+                nnue.evaluate_multihead(&board),
+                nnue.evaluate_accumulator_multihead(&acc, board.side_to_move()),
+                "incremental vs refresh mismatch at step {}",
+                step
+            );
+
+            moves.clear();
+            board.generate_legal_moves(&mut moves);
+            if moves.is_empty() {
+                board = Board::startpos();
+                nnue.refresh_accumulator(&board, &mut acc);
+                continue;
+            }
+            rng = splitmix(rng ^ (step as u64));
+            let mv = moves[(rng as usize) % moves.len()];
+            let cap = if !mv.is_drop() { board.piece_at(mv.to_sq()) } else { None };
+            assert!(board.make_move(mv));
+            let mut next_acc = NnueAccumulator::default();
+            nnue.update_accumulator_for_move(&acc, &mut next_acc, &board, mv, cap);
+            acc = next_acc;
+        }
+    }
+
+    #[test]
+    fn style_head_weights_shift_styled_evaluation_cleanly() {
+        let nnue = KijuNnue::builtin_default();
+        let board = Board::from_sfen("4k4/9/4P4/9/9/9/7S1/6GK1/5G3 b - 1").unwrap();
+        let base = nnue.evaluate(&board);
+        assert_eq!(nnue.evaluate_styled(&board, StyleHeadWeights::default()), base);
+
+        let atk_weights = StyleHeadWeights {
+            attack_bias_pct: 100,
+            safety_bias_pct: 0,
+            activity_bias_pct: 0,
+        };
+        let safe_weights = StyleHeadWeights {
+            attack_bias_pct: 0,
+            safety_bias_pct: 100,
+            activity_bias_pct: 0,
+        };
+        assert_ne!(nnue.evaluate_styled(&board, atk_weights), base);
+        assert_ne!(nnue.evaluate_styled(&board, safe_weights), base);
     }
 
     #[test]
