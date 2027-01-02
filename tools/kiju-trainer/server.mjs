@@ -305,6 +305,110 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'POST' && pathname === '/api/hybrid-train/start') {
+    if (activeChild) {
+      sendJson(res, 409, { error: 'Another process is already running' });
+      return;
+    }
+    if (!fs.existsSync(EXE_PATH)) {
+      sendJson(res, 400, { error: `Native binary not found: ${EXE_PATH}` });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const bookPath = String(body.bookPath || '').trim();
+      const maxSamples = Math.max(100, Math.min(2500000, Number(body.maxSamples) || 100000));
+      const minDepth = Math.max(1, Math.min(60, Number(body.minDepth) || 10));
+      const epochs = Math.max(1, Math.min(20, Number(body.epochs) || 3));
+      const outName = sanitizeModelName(body.outName || 'hybrid_trained.kiju-nnue');
+      const outPath = path.join(MODELS_DIR, outName);
+
+      const phases = [];
+      if (bookPath && fs.existsSync(bookPath)) {
+        phases.push({
+          label: 'phase1:train-book',
+          args: [
+            '--train-book',
+            bookPath,
+            '--max-samples',
+            String(maxSamples),
+            '--min-depth',
+            String(minDepth),
+            '--epochs',
+            String(epochs),
+            '--out',
+            outPath,
+          ],
+        });
+      }
+      phases.push({
+        label: 'phase2:selfplay-loop',
+        args: [
+          '--selfplay-loop',
+          '--generations',
+          '2',
+          '--games',
+          '8',
+          '--eval-games',
+          '6',
+          '--depth',
+          '2',
+          '--out',
+          outPath,
+        ],
+      });
+      phases.push({
+        label: 'phase3:match-sprt',
+        args: ['--match-sprt', '--candidate', outPath, '--games', '20', '--depth', '2'],
+      });
+
+      logs = [];
+      broadcast('status', { running: true });
+      sendJson(res, 200, { ok: true });
+
+      const runPhase = (idx) => {
+        if (idx >= phases.length) {
+          appendLog('[hybrid-train] All phases completed.');
+          activeChild = null;
+          broadcast('done', { code: 0, running: false });
+          broadcast('status', { running: false });
+          return;
+        }
+        const phase = phases[idx];
+        appendLog(`[hybrid-train] Starting ${phase.label}: ${EXE_NAME} ${phase.args.join(' ')}`);
+        activeChild = spawn(EXE_PATH, phase.args, { cwd: ROOT_DIR });
+        let stdoutBuf = '';
+        activeChild.stdout.on('data', (chunk) => {
+          stdoutBuf += chunk.toString('utf-8');
+          const parts = stdoutBuf.split(/\r?\n/);
+          stdoutBuf = parts.pop() || '';
+          for (const line of parts) {
+            if (line.trim()) appendLog(line);
+          }
+        });
+        activeChild.stderr.on('data', (chunk) => {
+          const text = chunk.toString('utf-8').trim();
+          if (text) appendLog(`[stderr] ${text}`);
+        });
+        activeChild.on('close', (code) => {
+          if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
+          appendLog(`[hybrid-train] ${phase.label} exited with code ${code}`);
+          if (code !== 0) {
+            activeChild = null;
+            broadcast('done', { code, running: false });
+            broadcast('status', { running: false });
+            return;
+          }
+          runPhase(idx + 1);
+        });
+      };
+      runPhase(0);
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
   if (req.method === 'POST' && pathname === '/api/train-book/start') {
     if (activeChild) {
       sendJson(res, 409, { error: 'Another process is already running' });
@@ -364,6 +468,110 @@ const server = http.createServer(async (req, res) => {
         broadcast('status', { running: false });
       });
       sendJson(res, 200, { ok: true });
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/hybrid-train/start') {
+    if (activeChild) {
+      sendJson(res, 409, { error: 'Another process is already running' });
+      return;
+    }
+    if (!fs.existsSync(EXE_PATH)) {
+      sendJson(res, 400, { error: `Native binary not found: ${EXE_PATH}` });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const bookPath = String(body.bookPath || '').trim();
+      const maxSamples = Math.max(100, Math.min(2500000, Number(body.maxSamples) || 100000));
+      const minDepth = Math.max(1, Math.min(60, Number(body.minDepth) || 10));
+      const epochs = Math.max(1, Math.min(20, Number(body.epochs) || 3));
+      const outName = sanitizeModelName(body.outName || 'hybrid_trained.kiju-nnue');
+      const outPath = path.join(MODELS_DIR, outName);
+
+      const phases = [];
+      if (bookPath && fs.existsSync(bookPath)) {
+        phases.push({
+          label: 'phase1:train-book',
+          args: [
+            '--train-book',
+            bookPath,
+            '--max-samples',
+            String(maxSamples),
+            '--min-depth',
+            String(minDepth),
+            '--epochs',
+            String(epochs),
+            '--out',
+            outPath,
+          ],
+        });
+      }
+      phases.push({
+        label: 'phase2:selfplay-loop',
+        args: [
+          '--selfplay-loop',
+          '--generations',
+          '2',
+          '--games',
+          '8',
+          '--eval-games',
+          '6',
+          '--depth',
+          '2',
+          '--out',
+          outPath,
+        ],
+      });
+      phases.push({
+        label: 'phase3:match-sprt',
+        args: ['--match-sprt', '--candidate', outPath, '--games', '20', '--depth', '2'],
+      });
+
+      logs = [];
+      broadcast('status', { running: true });
+      sendJson(res, 200, { ok: true });
+
+      const runPhase = (idx) => {
+        if (idx >= phases.length) {
+          appendLog('[hybrid-train] All phases completed.');
+          activeChild = null;
+          broadcast('done', { code: 0, running: false });
+          broadcast('status', { running: false });
+          return;
+        }
+        const phase = phases[idx];
+        appendLog(`[hybrid-train] Starting ${phase.label}: ${EXE_NAME} ${phase.args.join(' ')}`);
+        activeChild = spawn(EXE_PATH, phase.args, { cwd: ROOT_DIR });
+        let stdoutBuf = '';
+        activeChild.stdout.on('data', (chunk) => {
+          stdoutBuf += chunk.toString('utf-8');
+          const parts = stdoutBuf.split(/\r?\n/);
+          stdoutBuf = parts.pop() || '';
+          for (const line of parts) {
+            if (line.trim()) appendLog(line);
+          }
+        });
+        activeChild.stderr.on('data', (chunk) => {
+          const text = chunk.toString('utf-8').trim();
+          if (text) appendLog(`[stderr] ${text}`);
+        });
+        activeChild.on('close', (code) => {
+          if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
+          appendLog(`[hybrid-train] ${phase.label} exited with code ${code}`);
+          if (code !== 0) {
+            activeChild = null;
+            broadcast('done', { code, running: false });
+            broadcast('status', { running: false });
+            return;
+          }
+          runPhase(idx + 1);
+        });
+      };
+      runPhase(0);
     } catch (err) {
       sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }
@@ -429,6 +637,110 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'POST' && pathname === '/api/hybrid-train/start') {
+    if (activeChild) {
+      sendJson(res, 409, { error: 'Another process is already running' });
+      return;
+    }
+    if (!fs.existsSync(EXE_PATH)) {
+      sendJson(res, 400, { error: `Native binary not found: ${EXE_PATH}` });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const bookPath = String(body.bookPath || '').trim();
+      const maxSamples = Math.max(100, Math.min(2500000, Number(body.maxSamples) || 100000));
+      const minDepth = Math.max(1, Math.min(60, Number(body.minDepth) || 10));
+      const epochs = Math.max(1, Math.min(20, Number(body.epochs) || 3));
+      const outName = sanitizeModelName(body.outName || 'hybrid_trained.kiju-nnue');
+      const outPath = path.join(MODELS_DIR, outName);
+
+      const phases = [];
+      if (bookPath && fs.existsSync(bookPath)) {
+        phases.push({
+          label: 'phase1:train-book',
+          args: [
+            '--train-book',
+            bookPath,
+            '--max-samples',
+            String(maxSamples),
+            '--min-depth',
+            String(minDepth),
+            '--epochs',
+            String(epochs),
+            '--out',
+            outPath,
+          ],
+        });
+      }
+      phases.push({
+        label: 'phase2:selfplay-loop',
+        args: [
+          '--selfplay-loop',
+          '--generations',
+          '2',
+          '--games',
+          '8',
+          '--eval-games',
+          '6',
+          '--depth',
+          '2',
+          '--out',
+          outPath,
+        ],
+      });
+      phases.push({
+        label: 'phase3:match-sprt',
+        args: ['--match-sprt', '--candidate', outPath, '--games', '20', '--depth', '2'],
+      });
+
+      logs = [];
+      broadcast('status', { running: true });
+      sendJson(res, 200, { ok: true });
+
+      const runPhase = (idx) => {
+        if (idx >= phases.length) {
+          appendLog('[hybrid-train] All phases completed.');
+          activeChild = null;
+          broadcast('done', { code: 0, running: false });
+          broadcast('status', { running: false });
+          return;
+        }
+        const phase = phases[idx];
+        appendLog(`[hybrid-train] Starting ${phase.label}: ${EXE_NAME} ${phase.args.join(' ')}`);
+        activeChild = spawn(EXE_PATH, phase.args, { cwd: ROOT_DIR });
+        let stdoutBuf = '';
+        activeChild.stdout.on('data', (chunk) => {
+          stdoutBuf += chunk.toString('utf-8');
+          const parts = stdoutBuf.split(/\r?\n/);
+          stdoutBuf = parts.pop() || '';
+          for (const line of parts) {
+            if (line.trim()) appendLog(line);
+          }
+        });
+        activeChild.stderr.on('data', (chunk) => {
+          const text = chunk.toString('utf-8').trim();
+          if (text) appendLog(`[stderr] ${text}`);
+        });
+        activeChild.on('close', (code) => {
+          if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
+          appendLog(`[hybrid-train] ${phase.label} exited with code ${code}`);
+          if (code !== 0) {
+            activeChild = null;
+            broadcast('done', { code, running: false });
+            broadcast('status', { running: false });
+            return;
+          }
+          runPhase(idx + 1);
+        });
+      };
+      runPhase(0);
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
   if (req.method === 'POST' && pathname === '/api/train-book/start') {
     if (activeChild) {
       sendJson(res, 409, { error: 'Another process is already running' });
@@ -488,6 +800,110 @@ const server = http.createServer(async (req, res) => {
         broadcast('status', { running: false });
       });
       sendJson(res, 200, { ok: true });
+    } catch (err) {
+      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/hybrid-train/start') {
+    if (activeChild) {
+      sendJson(res, 409, { error: 'Another process is already running' });
+      return;
+    }
+    if (!fs.existsSync(EXE_PATH)) {
+      sendJson(res, 400, { error: `Native binary not found: ${EXE_PATH}` });
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const bookPath = String(body.bookPath || '').trim();
+      const maxSamples = Math.max(100, Math.min(2500000, Number(body.maxSamples) || 100000));
+      const minDepth = Math.max(1, Math.min(60, Number(body.minDepth) || 10));
+      const epochs = Math.max(1, Math.min(20, Number(body.epochs) || 3));
+      const outName = sanitizeModelName(body.outName || 'hybrid_trained.kiju-nnue');
+      const outPath = path.join(MODELS_DIR, outName);
+
+      const phases = [];
+      if (bookPath && fs.existsSync(bookPath)) {
+        phases.push({
+          label: 'phase1:train-book',
+          args: [
+            '--train-book',
+            bookPath,
+            '--max-samples',
+            String(maxSamples),
+            '--min-depth',
+            String(minDepth),
+            '--epochs',
+            String(epochs),
+            '--out',
+            outPath,
+          ],
+        });
+      }
+      phases.push({
+        label: 'phase2:selfplay-loop',
+        args: [
+          '--selfplay-loop',
+          '--generations',
+          '2',
+          '--games',
+          '8',
+          '--eval-games',
+          '6',
+          '--depth',
+          '2',
+          '--out',
+          outPath,
+        ],
+      });
+      phases.push({
+        label: 'phase3:match-sprt',
+        args: ['--match-sprt', '--candidate', outPath, '--games', '20', '--depth', '2'],
+      });
+
+      logs = [];
+      broadcast('status', { running: true });
+      sendJson(res, 200, { ok: true });
+
+      const runPhase = (idx) => {
+        if (idx >= phases.length) {
+          appendLog('[hybrid-train] All phases completed.');
+          activeChild = null;
+          broadcast('done', { code: 0, running: false });
+          broadcast('status', { running: false });
+          return;
+        }
+        const phase = phases[idx];
+        appendLog(`[hybrid-train] Starting ${phase.label}: ${EXE_NAME} ${phase.args.join(' ')}`);
+        activeChild = spawn(EXE_PATH, phase.args, { cwd: ROOT_DIR });
+        let stdoutBuf = '';
+        activeChild.stdout.on('data', (chunk) => {
+          stdoutBuf += chunk.toString('utf-8');
+          const parts = stdoutBuf.split(/\r?\n/);
+          stdoutBuf = parts.pop() || '';
+          for (const line of parts) {
+            if (line.trim()) appendLog(line);
+          }
+        });
+        activeChild.stderr.on('data', (chunk) => {
+          const text = chunk.toString('utf-8').trim();
+          if (text) appendLog(`[stderr] ${text}`);
+        });
+        activeChild.on('close', (code) => {
+          if (stdoutBuf.trim()) appendLog(stdoutBuf.trim());
+          appendLog(`[hybrid-train] ${phase.label} exited with code ${code}`);
+          if (code !== 0) {
+            activeChild = null;
+            broadcast('done', { code, running: false });
+            broadcast('status', { running: false });
+            return;
+          }
+          runPhase(idx + 1);
+        });
+      };
+      runPhase(0);
     } catch (err) {
       sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
     }

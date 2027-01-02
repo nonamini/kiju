@@ -1604,17 +1604,17 @@ impl Searcher {
             }
         }
 
-        let stand_pat = self.eval_leaf_lazy(board, alpha, beta);
         if qply >= MAX_QSEARCH_PLY {
-            return stand_pat;
+            return self.eval_leaf_lazy(board, alpha, beta);
         }
-        if qply == 0 && !in_check {
+        if qply <= 1 && !in_check {
             if board.find_mate_1ply().is_some() {
-                return SCORE_MATE - (qply as i32 + 1);
+                return SCORE_MATE - ((ply + qply + 1) as i32);
             }
         }
         let orig_alpha = alpha;
         if !in_check {
+            let stand_pat = self.eval_leaf_lazy(board, alpha, beta);
             if stand_pat >= beta {
                 return beta;
             }
@@ -1629,7 +1629,7 @@ impl Searcher {
             board.generate_legal_moves(&mut raw);
             if raw.is_empty() {
                 self.raw_move_scratch = raw;
-                return -SCORE_MATE + qply as i32;
+                return -SCORE_MATE + ((ply + qply) as i32);
             }
         } else {
             board.generate_tactical_moves(&mut raw);
@@ -1878,5 +1878,40 @@ mod tests {
         let board = Board::startpos();
         let adv = board.parse_usi_move("7g7f").expect("7g7f");
         assert!(human_naturalness_prior(&board, adv) >= 15);
+    }
+
+    #[test]
+    fn qsearch_prefers_shorter_mate_distance() {
+        let mut board = Board::from_sfen("4k4/9/4G4/9/9/9/9/9/4K4 b G 1").expect("valid sfen");
+        let mut tt = TranspositionTable::new(1);
+        let mut searcher = Searcher::new(
+            &mut board,
+            TimeManager::new(
+                &GoLimits::default(),
+                crate::types::KijuColor::Black,
+                0,
+                0,
+                false,
+                100,
+                4,
+                0,
+                None,
+                0,
+                PlayMode::Normal,
+                crate::profile::HumanTimePacing::Off,
+                false,
+                1,
+            ),
+            -2000,
+            CompiledProfileParams::default(),
+            0,
+            1,
+            1,
+            Arc::new(KijuNnue::builtin_default()),
+            EvalMode::Classical,
+        );
+        let s0 = searcher.qsearch(&mut board, &mut tt, -SCORE_INF, SCORE_INF, 0, 0);
+        let s2 = searcher.qsearch(&mut board, &mut tt, -SCORE_INF, SCORE_INF, 2, 0);
+        assert!(s0 > s2, "expected shorter mate ({}) > deeper mate ({})", s0, s2);
     }
 }
