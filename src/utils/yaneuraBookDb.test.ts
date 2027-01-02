@@ -366,4 +366,18 @@ describe('yaneuraBookDb', () => {
     expect(afterDropMoves[0]?.bestMove).toBe('5i6h');
     expect(afterDropMoves[0]?.count).toBe(10);
   });
+
+  it('pickInMemoryYaneuraBookMove returns a valid entry when loaded and null when empty', async () => {
+    const { setInMemoryYaneuraBook, pickInMemoryYaneuraBookMove, parseYaneuraBookDb } = await import('./yaneuraBookDb');
+    setInMemoryYaneuraBook(null, null);
+    expect(pickInMemoryYaneuraBookMove('lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1')).toBeNull();
+
+    const book = parseYaneuraBookDb(
+      'sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1\n7g7f 3c3d 50 12 100\n'
+    );
+    setInMemoryYaneuraBook('test.db', book);
+    const picked = pickInMemoryYaneuraBookMove('lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1');
+    expect(picked?.bestMove).toBe('7g7f');
+    setInMemoryYaneuraBook(null, null);
+  });
 });

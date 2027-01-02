@@ -132,6 +132,7 @@ import {
 } from '../engine/kijuTrainingStore';
 import { pushKijuTrainingToCloud } from '../services/firestoreKijuTrainingSync';
 import { resolveProfileScaledThinkTimeMs } from '../utils/aiSparringPersonality';
+import { pickInMemoryYaneuraBookMove } from '../utils/yaneuraBookDb';
 import {
   buildDennoKijuStudyResetOptions,
   buildDennoKijuUsiOptions,
@@ -1499,7 +1500,12 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
 
         const turnColor: 0 | 1 = player.shogi.turn === 1 ? 1 : 0;
         let selectedUsi = res.bestMove;
-        if (!shouldUseNativeDennoKijuMove(activeParticipant, sideDennoCfg)) {
+        if (shouldUseNativeDennoKijuMove(activeParticipant, sideDennoCfg)) {
+          const inMemoryBookEntry = pickInMemoryYaneuraBookMove(sfen);
+          if (inMemoryBookEntry) {
+            selectedUsi = inMemoryBookEntry.bestMove;
+          }
+        } else {
           const candidates = res.evaluation?.candidates ?? [];
           const tacticBookMoves = extractBookMovesFromTactics(
             sfen,
