@@ -6356,16 +6356,22 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
             setMatchSentePlayer('human');
             setMatchGotePlayer(DENNO_KIJU_ENGINE_ID);
             setIsFlipped(false);
-            setGoteDennoKijuConfig((prev) =>
-              saveDennoKijuSideConfig(1, {
-                ...prev,
-                styleArchetype: handoff.archetype,
-                playMode: 'HumanPractical',
-                customProfileName: handoff.displayName,
-                customProfileJson: handoff.profileJson,
-              })
-            );
+            setGoteDennoKijuConfig((prev) => ({
+              ...prev,
+              styleArchetype: handoff.archetype,
+              playMode: 'HumanPractical',
+              customProfileName: handoff.displayName,
+              customProfileJson: handoff.profileJson,
+            }));
           }
+        } else if (goteDennoKijuConfig.customProfileJson || goteDennoKijuConfig.customProfileName) {
+          setGoteDennoKijuConfig((prev) =>
+            saveDennoKijuSideConfig(1, {
+              ...prev,
+              customProfileName: undefined,
+              customProfileJson: undefined,
+            })
+          );
         }
         setActiveMode('AI_MATCH');
         setMobileActiveTab('practice');
@@ -10273,6 +10279,7 @@ export const SingleScreenStudioPage: React.FC<SingleScreenStudioPageProps> = ({
           <div className="hidden" aria-hidden="true" />
         )}
       <StudioMatchResultModal
+        isAiVsAi={matchSentePlayer !== 'human' && matchGotePlayer !== 'human'}
         isOpen={isResultModalOpen}
         outcome={matchResult}
         totalPlies={player.getMaxTesuu()}
