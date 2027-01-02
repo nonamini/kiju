@@ -1655,10 +1655,13 @@ impl Searcher {
                     return classical;
                 }
                 let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
-                    self.nnue
-                        .evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
+                    self.nnue.evaluate_accumulator_styled(
+                        &self.acc_stack[self.acc_ply],
+                        board.side_to_move(),
+                        self.params.head_weights,
+                    )
                 } else {
-                    self.nnue.evaluate(board)
+                    self.nnue.evaluate_styled(board, self.params.head_weights)
                 };
                 if self.params.handicap_mode {
                     let sign = if board.side_to_move() == crate::types::KijuColor::Black {
@@ -1681,9 +1684,13 @@ impl Searcher {
             }
             EvalMode::Nnue => {
                 let mut raw = if self.acc_ply < self.acc_stack.len() {
-                    self.nnue.evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
+                    self.nnue.evaluate_accumulator_styled(
+                        &self.acc_stack[self.acc_ply],
+                        board.side_to_move(),
+                        self.params.head_weights,
+                    )
                 } else {
-                    self.nnue.evaluate(board)
+                    self.nnue.evaluate_styled(board, self.params.head_weights)
                 };
                 if self.params.handicap_mode {
                     let sign = if board.side_to_move() == crate::types::KijuColor::Black {
@@ -1701,9 +1708,13 @@ impl Searcher {
                     evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp)
                 } else if nw >= 100 {
                     let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
-                        self.nnue.evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
+                        self.nnue.evaluate_accumulator_styled(
+                            &self.acc_stack[self.acc_ply],
+                            board.side_to_move(),
+                            self.params.head_weights,
+                        )
                     } else {
-                        self.nnue.evaluate(board)
+                        self.nnue.evaluate_styled(board, self.params.head_weights)
                     };
                     if self.params.handicap_mode {
                         let sign = if board.side_to_move() == crate::types::KijuColor::Black {
@@ -1718,9 +1729,13 @@ impl Searcher {
                     let classical =
                         evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
                     let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
-                        self.nnue.evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
+                        self.nnue.evaluate_accumulator_styled(
+                            &self.acc_stack[self.acc_ply],
+                            board.side_to_move(),
+                            self.params.head_weights,
+                        )
                     } else {
-                        self.nnue.evaluate(board)
+                        self.nnue.evaluate_styled(board, self.params.head_weights)
                     };
                     if self.params.handicap_mode {
                         let sign = if board.side_to_move() == crate::types::KijuColor::Black {
