@@ -2,7 +2,7 @@
 //! Evaluates from the side-to-move's perspective in centipawns.
 
 use crate::bitboard::{
-    bishop_attacks, lance_attacks, rook_attacks, KING_RING_DIST2, STEP_KING,
+    bishop_attacks, lance_attacks, rook_attacks, FILE_MASK, KING_RING_DIST2, STEP_KING, STEP_PAWN,
 };
 use crate::board::Board;
 use crate::profile::CompiledProfileParams;
@@ -235,10 +235,28 @@ fn king_safety_and_danger(
     let own_r1 = ring1 & board.color_bb(king_color);
     let own_gs = (own_r1 & gold_like_bb(board, king_color)).count_ones() as i32;
     let own_other = (own_r1.count_ones() as i32) - own_gs;
-    let safety = own_gs * 32 + own_other * 10;
+    let mut safety = own_gs * 32 + own_other * 10;
     let shield_units = own_gs * 2 + own_other;
 
-    let enemy_all = board.color_bb(enemy_color);
+    let rel_rank = if king_color == KijuColor::Black {
+        8 - kr
+    } else {
+        kr
+    };
+    let own_heavy_or_gold = gold_like_bb(board, king_color)
+        | board.piece_bb(king_color, KijuPieceKind::Dragon)
+        | board.piece_bb(king_color, KijuPieceKind::Horse);
+    let near_escorts =
+        ((ring1 | KING_RING_DIST2[ksq_idx]) & own_heavy_or_gold).count_ones() as i32;
+    let is_escorted_entering = rel_rank >= 4 && near_escorts >= 2;
+    if is_escorted_entering {
+        safety += near_escorts * 32 + (rel_rank - 3) * 28;
+    }
+
+    let harmless_enemy_pawns = board.piece_bb(enemy_color, KijuPieceKind::Pawn)
+        & !STEP_PAWN[king_color.index()][ksq_idx]
+        & !FILE_MASK[ksq_idx / 9];
+    let enemy_all = board.color_bb(enemy_color) & !harmless_enemy_pawns;
     let enemy_hd = board.piece_bb(enemy_color, KijuPieceKind::Dragon)
         | board.piece_bb(enemy_color, KijuPieceKind::Horse);
     let enemy_rb = board.piece_bb(enemy_color, KijuPieceKind::Rook)
@@ -315,17 +333,55 @@ fn king_safety_and_danger(
         + board.hand_count(enemy_color, KijuPieceKind::Pawn) as i32 * 2)
     .min(90);
 
-    let total_board_danger = board_danger + ray_danger;
-    if total_board_danger == 0 && hand_power == 0 {
+    let enemy_has_spear = board.hand_count(enemy_color, KijuPieceKind::Lance) > 0
+        || board.hand_count(enemy_color, KijuPieceKind::Rook) > 0;
+    let skewer_danger = if enemy_has_spear && !is_escorted_entering {
+        let fwd_ray = lance_attacks(king_color, ksq_idx, occ);
+        let no_own_front_shield = (fwd_ray & board.color_bb(king_color)) == 0;
+        let has_drop_gap = (fwd_ray & !occ) != 0;
+        if no_own_front_shield && has_drop_gap {
+            let near_enemy_major = ((ring1 | KING_RING_DIST2[ksq_idx])
+                & (board.piece_bb(enemy_color, KijuPieceKind::Rook)
+                    | board.piece_bb(enemy_color, KijuPieceKind::Dragon)))
+                != 0;
+            if near_enemy_major { 30 } else { 14 }
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+
+    let base_board_danger = board_danger + ray_danger + skewer_danger;
+    if base_board_danger == 0 && hand_power == 0 {
         return (safety, 0);
     }
 
-    let rel_rank = if king_color == KijuColor::Black {
-        8 - kr
+    let occ_no_king = occ & !(1u128 << ksq_idx);
+    let mut cand_esc = ring1 & !board.color_bb(king_color);
+    let mut safe_escapes = 0i32;
+    while cand_esc != 0 {
+        let esq = cand_esc.trailing_zeros() as u8;
+        cand_esc &= cand_esc - 1;
+        if board.attackers_to(esq, enemy_color, occ_no_king) == 0 {
+            safe_escapes += 1;
+        }
+    }
+    let coffin_danger = if base_board_danger > 0 || hand_power >= 12 {
+        match safe_escapes {
+            0 => 38,
+            1 => 22,
+            2 => 10,
+            _ => 0,
+        }
     } else {
-        kr
+        0
     };
-    let exposure = if rel_rank >= 4 {
+
+    let total_board_danger = base_board_danger + coffin_danger;
+    let exposure = if is_escorted_entering {
+        0
+    } else if rel_rank >= 4 {
         50
     } else if rel_rank == 3 {
         36
@@ -334,7 +390,9 @@ fn king_safety_and_danger(
     } else {
         0
     };
-    let naked_penalty = if shield_units == 0 {
+    let naked_penalty = if is_escorted_entering {
+        0
+    } else if shield_units == 0 {
         32
     } else if shield_units == 1 {
         16
@@ -441,5 +499,25 @@ mod tests {
         let mut p_idle = base_params;
         p_idle.idle_piece_penalty = 180;
         assert_ne!(evaluate_with_params(&kr_board, &p_idle, 0), kr_base);
+    }
+
+    #[test]
+    fn entering_king_6d_vastly_outscores_coffined_8f_in_real_game_position() {
+        let sfen = "5Ssnl/2+B+R1n1k1/ppp1p1gp1/5pp1p/2KG5/3p+s2B1/PP4PPP/2r3G2/L6NL b GN2Psl2p 1";
+
+        let mut b_6d = Board::from_sfen(sfen).unwrap();
+        assert!(b_6d.make_move(b_6d.parse_usi_move("7e6d").unwrap()));
+        let score_6d = -evaluate(&b_6d);
+
+        let mut b_8f = Board::from_sfen(sfen).unwrap();
+        assert!(b_8f.make_move(b_8f.parse_usi_move("7e8f").unwrap()));
+        let score_8f = -evaluate(&b_8f);
+
+        assert!(
+            score_6d > score_8f + 350,
+            "expected entering 6d ({}) > coffined 8f ({}) + 350",
+            score_6d,
+            score_8f
+        );
     }
 }

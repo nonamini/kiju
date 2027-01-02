@@ -162,6 +162,7 @@ pub struct Searcher {
     root_cand_null_probe: bool,
     root_cand_kth_score: i32,
     root_cand_force_full: bool,
+    banned_root_moves: Vec<KijuMove>,
     uncertainty_cp: i32,
     ci_lo: i32,
     ci_hi: i32,
@@ -262,6 +263,7 @@ impl Searcher {
             root_cand_null_probe: false,
             root_cand_kth_score: -SCORE_INF,
             root_cand_force_full: false,
+            banned_root_moves: Vec::new(),
             uncertainty_cp: 0,
             ci_lo: -80,
             ci_hi: 80,
@@ -364,6 +366,39 @@ impl Searcher {
                 return true;
             }
             self.best_move = root_moves[0];
+            if board.in_check()
+                && root_moves.len() > 1
+                && self.params.search_params.mate_search_ply >= 3
+                && self.params.play_mode != PlayMode::WorstMove
+            {
+                let mut dfpn = crate::mate::DfpnSolver::new(32768);
+                let dfpn_budget = if self.params.search_params.mate_search_ply >= 5 {
+                    20_000
+                } else {
+                    10_000
+                };
+                let mut safe_evasions = Vec::with_capacity(root_moves.len());
+                let mut mated_evasions = Vec::new();
+                for &mv in &root_moves {
+                    if !board.make_move(mv) {
+                        continue;
+                    }
+                    let self_mated = board.find_mate_1ply().is_some()
+                        || crate::mate::find_mate_n_ply(board, 3, 600).is_some()
+                        || dfpn.solve(board, dfpn_budget).is_some();
+                    board.unmake_move();
+                    if self_mated {
+                        mated_evasions.push(mv);
+                    } else {
+                        safe_evasions.push(mv);
+                    }
+                }
+                if !safe_evasions.is_empty() && !mated_evasions.is_empty() {
+                    self.banned_root_moves = mated_evasions;
+                    root_moves = safe_evasions;
+                    self.best_move = root_moves[0];
+                }
+            }
             let skip_mate_probe = (self.params.play_mode == PlayMode::Entertain
                 && self.params.miss_mate_in_entertain)
                 || self.params.play_mode == PlayMode::WorstMove;
@@ -1388,6 +1423,12 @@ impl Searcher {
                     self.return_from_frame(board, mate_score, now_ms);
                     return;
                 }
+                if ply == 0 && !self.banned_root_moves.is_empty() {
+                    let has_safe = raw.iter().any(|m| !self.banned_root_moves.contains(m));
+                    if has_safe {
+                        raw.retain(|m| !self.banned_root_moves.contains(m));
+                    }
+                }
 
                 let tt_move = self.stack[top_idx].tt_move;
                 let prev_to = self.stack[top_idx].prev_to;
@@ -1469,30 +1510,36 @@ impl Searcher {
                 } else {
                     -60 * (depth as i32)
                 }) + sp.sacrifice_see_margin;
-                if !pv_node
+                let want_see_prune = !pv_node
                     && !in_check
                     && depth <= 3
                     && idx >= 1
                     && !mv.is_promote()
-                    && !board.see_ge(mv, see_thresh)
-                {
-                    return;
-                }
+                    && !board.see_ge(mv, see_thresh);
 
-                // Futility Pruning for quiet moves at shallow depth
-                if !pv_node && !in_check && depth <= sp.futility_max_depth && is_quiet && idx >= 1 {
+                // Futility Pruning for quiet moves at shallow depth (exempt checks after make_move)
+                let want_futility_prune = if !want_see_prune
+                    && !pv_node
+                    && !in_check
+                    && depth <= sp.futility_max_depth
+                    && is_quiet
+                    && idx >= 1
+                {
                     let _ = frame;
                     let static_eval = self.eval_leaf(board);
                     let futility_margin = sp.futility_margin_per_depth * (depth as i32);
-                    if static_eval + futility_margin <= alpha {
-                        return;
-                    }
-                }
-
-                let frame = &mut self.stack[top_idx];
+                    static_eval + futility_margin <= alpha
+                } else {
+                    false
+                };
 
                 let cap = if !mv.is_drop() { board.piece_at(mv.to_sq()) } else { None };
                 if !board.make_move(mv) {
+                    return;
+                }
+                let next_in_check = board.in_check();
+                if !next_in_check && (want_see_prune || want_futility_prune) {
+                    board.unmake_move();
                     return;
                 }
                 if self.acc_ply + 1 < self.acc_stack.len() {
@@ -1515,7 +1562,6 @@ impl Searcher {
                         df.max(dr) <= 2
                     })
                     .unwrap_or(false);
-                let next_in_check = board.in_check();
                 let ext = if next_in_check {
                     1
                 } else if sp.king_danger_extension
@@ -1558,6 +1604,7 @@ impl Searcher {
                 let next_depth = (depth - 1 + ext - reduction).max(0);
                 let is_first = idx == 0;
 
+                let frame = &mut self.stack[top_idx];
                 frame.child_move = mv;
                 frame.child_is_pv = is_first && pv_node;
                 frame.child_is_reduced = reduction > 0;
@@ -2141,5 +2188,103 @@ mod tests {
         let s0 = searcher.qsearch(&mut board, &mut tt, -SCORE_INF, SCORE_INF, 0, 0);
         let s2 = searcher.qsearch(&mut board, &mut tt, -SCORE_INF, SCORE_INF, 2, 0);
         assert!(s0 > s2, "expected shorter mate ({}) > deeper mate ({})", s0, s2);
+    }
+
+    #[test]
+    fn root_check_evasion_dfpn_guard_bans_15ply_futile_drop_self_mate() {
+        let mut board =
+            Board::from_sfen("7k1/R4p1pp/5B3/9/9/9/9/9/K8 w g4p 1").expect("valid sfen");
+        let mut tt = TranspositionTable::new(1);
+        let mut limits = GoLimits::default();
+        limits.depth = Some(4);
+        let mut searcher = Searcher::new(
+            &mut board,
+            TimeManager::new(
+                &limits,
+                crate::types::KijuColor::White,
+                0,
+                0,
+                false,
+                100,
+                4,
+                0,
+                None,
+                0,
+                PlayMode::Normal,
+                crate::profile::HumanTimePacing::Off,
+                false,
+                1,
+            ),
+            -2000,
+            CompiledProfileParams::default(),
+            0,
+            1,
+            1,
+            Arc::new(KijuNnue::builtin_default()),
+            EvalMode::Classical,
+        );
+        while !searcher.step(&mut board, &mut tt, 50_000, 10) {}
+        let bm = searcher.best_move.to_usi();
+        assert_ne!(bm, "2a1a", "2a1a walks into 15-ply futile-drop mate");
+        let banned: Vec<String> = searcher.banned_root_moves.iter().map(|m| m.to_usi()).collect();
+        assert!(
+            banned.iter().any(|m| m == "2a1a"),
+            "expected 2a1a in banned_root_moves, got {:?}",
+            banned
+        );
+    }
+
+    #[test]
+    fn real_game_move96_picks_entering_64_king_and_avoids_86_coffin() {
+        let mut board = Board::from_sfen(
+            "5Ssnl/2+B+R1n1k1/ppp1p1gp1/5pp1p/2KG5/3p+s2B1/PP4PPP/2r3G2/L6NL b GN2Psl2p 1",
+        )
+        .expect("valid sfen");
+        let mut tt = TranspositionTable::new(4);
+        let mut limits = GoLimits::default();
+        limits.depth = Some(5);
+        let mut searcher = Searcher::new(
+            &mut board,
+            TimeManager::new(
+                &limits,
+                crate::types::KijuColor::Black,
+                0,
+                0,
+                false,
+                100,
+                4,
+                0,
+                None,
+                0,
+                PlayMode::Normal,
+                crate::profile::HumanTimePacing::Off,
+                false,
+                1,
+            ),
+            -2000,
+            CompiledProfileParams::default(),
+            0,
+            1,
+            1,
+            Arc::new(KijuNnue::builtin_default()),
+            EvalMode::Classical,
+        );
+        while !searcher.step(&mut board, &mut tt, 100_000, 10) {}
+        let bm = searcher.best_move.to_usi();
+        assert!(
+            bm != "7e8f" && bm != "7e8e",
+            "must not walk into file-8 coffin, got {}",
+            bm
+        );
+        assert!(
+            matches!(bm.as_str(), "7e6d" | "P*7f"),
+            "expected winning evasion 7e6d or P*7f, got {}",
+            bm
+        );
+        assert!(
+            searcher.best_score_result() > -500,
+            "expected non-collapsing score > -500cp, got {}",
+            searcher.best_score_result()
+        );
     }
 }

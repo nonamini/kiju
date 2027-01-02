@@ -79,6 +79,13 @@ pub const BUILTIN_TESTSET: &[TestPosition] = &[
         expected_best_moves: &[],
         avoid_moves: &["5e5c", "5e5c+"],
     },
+    TestPosition {
+        id: "endgame_entering_king_vs_coffin_mate",
+        category: "defense",
+        sfen: "5Ssnl/2+B+R1n1k1/ppp1p1gp1/5pp1p/2KG5/3p+s2B1/PP4PPP/2r3G2/L6NL b GN2Psl2p 1",
+        expected_best_moves: &["7e6d", "P*7f"],
+        avoid_moves: &["7e8f", "7e8e"],
+    },
 ];
 
 /// Runs `BUILTIN_TESTSET` at `depth` and returns summary + per-position telemetry.
