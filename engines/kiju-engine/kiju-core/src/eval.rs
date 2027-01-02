@@ -26,91 +26,23 @@ pub fn evaluate(board: &Board) -> i32 {
 }
 
 /// Evaluates the current position from `board.side_to_move()`'s perspective.
+#[inline]
 pub fn evaluate_with_params(
     board: &Board,
     params: &CompiledProfileParams,
     handicap_baseline_black_cp: i32,
 ) -> i32 {
-    const HAND_KINDS: [KijuPieceKind; 7] = [
-        KijuPieceKind::Pawn,
-        KijuPieceKind::Lance,
-        KijuPieceKind::Knight,
-        KijuPieceKind::Silver,
-        KijuPieceKind::Gold,
-        KijuPieceKind::Bishop,
-        KijuPieceKind::Rook,
-    ];
+    evaluate_breakdown(board, params, handicap_baseline_black_cp).total
+}
 
-    let mut mat_black = 0i32;
-    let mut pos_black = 0i32;
-    let mut mob_black = 0i32;
-    let mut b_occ = 0u128;
-    let mut w_occ = 0u128;
-    let occ = board.occupied_bb();
-
-    let mut occ_iter = occ;
-    while occ_iter != 0 {
-        let sq = occ_iter.trailing_zeros() as u8;
-        occ_iter &= occ_iter - 1;
-        let Some(piece) = board.piece_at(sq) else {
-            continue;
-        };
-        let bit = 1u128 << (sq as usize);
-        let sign = if piece.color == KijuColor::Black {
-            b_occ |= bit;
-            1
-        } else {
-            w_occ |= bit;
-            -1
-        };
-        mat_black += sign * params.piece_val[piece.kind.index()];
-        pos_black += sign * params.pst[piece.color.index()][piece.kind.index()][sq as usize];
-        match piece.kind {
-            KijuPieceKind::Rook | KijuPieceKind::Dragon => {
-                mob_black += sign * (rook_attacks(sq as usize, occ).count_ones() as i32) * 10;
-            }
-            KijuPieceKind::Bishop | KijuPieceKind::Horse => {
-                mob_black += sign * (bishop_attacks(sq as usize, occ).count_ones() as i32) * 10;
-            }
-            _ => {}
-        }
-    }
-
-    for (kind_idx, &kind) in HAND_KINDS.iter().enumerate() {
-        let b_cnt = board.hand_count(KijuColor::Black, kind) as i32;
-        let w_cnt = board.hand_count(KijuColor::White, kind) as i32;
-        if b_cnt != w_cnt {
-            mat_black += (b_cnt - w_cnt) * params.hand_val[kind_idx];
-        }
-    }
-
-    // Fast O(1) king-ring defense/pressure check
-    let mut king_black = 0i32;
-    if let Some(bk) = board.king_square(KijuColor::Black) {
-        let ring = crate::bitboard::STEP_KING[bk as usize];
-        let def = (ring & b_occ).count_ones() as i32;
-        let atk = (ring & w_occ).count_ones() as i32;
-        king_black += def * 6 - atk * 65;
-    }
-    if let Some(wk) = board.king_square(KijuColor::White) {
-        let ring = crate::bitboard::STEP_KING[wk as usize];
-        let def = (ring & w_occ).count_ones() as i32;
-        let atk = (ring & b_occ).count_ones() as i32;
-        king_black -= def * 6 - atk * 65;
-    }
-
-    let mut total_black =
-        mat_black + pos_black + mob_black + (king_black * params.king_safety_weight) / 100;
-
-    if params.handicap_mode {
-        total_black -= handicap_baseline_black_cp;
-    }
-
-    if board.side_to_move() == KijuColor::Black {
-        total_black
-    } else {
-        -total_black
-    }
+#[inline]
+fn gold_like_bb(board: &Board, color: KijuColor) -> u128 {
+    board.piece_bb(color, KijuPieceKind::Gold)
+        | board.piece_bb(color, KijuPieceKind::Silver)
+        | board.piece_bb(color, KijuPieceKind::ProPawn)
+        | board.piece_bb(color, KijuPieceKind::ProLance)
+        | board.piece_bb(color, KijuPieceKind::ProKnight)
+        | board.piece_bb(color, KijuPieceKind::ProSilver)
 }
 
 /// Computes full evaluation breakdown from `board.side_to_move()`'s perspective.
@@ -125,10 +57,12 @@ pub fn evaluate_breakdown(
     let mut conn_black = 0i32;
     let mut idle_black = 0i32;
 
-    let mut black_rook_sq: Option<u8> = None;
-    let mut white_rook_sq: Option<u8> = None;
     let black_king_sq = board.king_square(KijuColor::Black);
     let white_king_sq = board.king_square(KijuColor::White);
+    let b_non_king =
+        board.color_bb(KijuColor::Black) & !board.piece_bb(KijuColor::Black, KijuPieceKind::King);
+    let w_non_king =
+        board.color_bb(KijuColor::White) & !board.piece_bb(KijuColor::White, KijuPieceKind::King);
 
     let occ = board.occupied_bb();
     let mut occ_iter = occ;
@@ -143,14 +77,6 @@ pub fn evaluate_breakdown(
 
         mat_black += sign * params.piece_val[piece.kind.index()];
         pos_black += sign * params.pst[piece.color.index()][piece.kind.index()][sq as usize];
-
-        if piece.kind == KijuPieceKind::Rook {
-            if is_black {
-                black_rook_sq = Some(sq);
-            } else {
-                white_rook_sq = Some(sq);
-            }
-        }
 
         // Bitboard ray mobility for sliding pieces
         let mob = match piece.kind {
@@ -167,13 +93,18 @@ pub fn evaluate_breakdown(
         };
         mob_black += sign * mob;
 
-        // Connectivity / thickness for Gold, Silver, and Pawns
+        // Connectivity / thickness for Gold, Silver, Promoted pieces, and Pawns
         if matches!(
             piece.kind,
-            KijuPieceKind::Gold | KijuPieceKind::Silver | KijuPieceKind::Pawn
+            KijuPieceKind::Gold
+                | KijuPieceKind::Silver
+                | KijuPieceKind::ProPawn
+                | KijuPieceKind::ProLance
+                | KijuPieceKind::ProKnight
+                | KijuPieceKind::ProSilver
+                | KijuPieceKind::Pawn
         ) {
-            let friendly_non_king =
-                board.color_bb(piece.color) & !board.piece_bb(piece.color, KijuPieceKind::King);
+            let friendly_non_king = if is_black { b_non_king } else { w_non_king };
             let conn = (STEP_KING[sq as usize] & friendly_non_king).count_ones() as i32;
             conn_black += sign * conn * 6;
         }
@@ -197,29 +128,37 @@ pub fn evaluate_breakdown(
     }
 
     // Hand piece material
-    for color in [KijuColor::Black, KijuColor::White] {
-        let sign = if color == KijuColor::Black { 1 } else { -1 };
-        for (hi, kind) in KijuPieceKind::HAND_KINDS.iter().enumerate() {
-            let cnt = board.hand_count(color, *kind) as i32;
-            if cnt > 0 {
-                mat_black += sign * params.hand_val[hi] * cnt;
-            }
+    for (hi, kind) in KijuPieceKind::HAND_KINDS.iter().enumerate() {
+        let b_cnt = board.hand_count(KijuColor::Black, *kind) as i32;
+        let w_cnt = board.hand_count(KijuColor::White, *kind) as i32;
+        if b_cnt != w_cnt {
+            mat_black += (b_cnt - w_cnt) * params.hand_val[hi];
         }
     }
 
-    // King-Rook proximity penalty (玉飛接近)
-    if let (Some(ksq), Some(rsq)) = (black_king_sq, black_rook_sq) {
+    // King-Rook proximity penalty (guarded against 0 bitboard)
+    if let Some(ksq) = black_king_sq {
         let kf = (ksq / 9) as i32;
-        let rf = (rsq / 9) as i32;
-        if (kf - rf).abs() <= 1 {
-            idle_black -= 45;
+        let mut rooks = board.piece_bb(KijuColor::Black, KijuPieceKind::Rook);
+        while rooks != 0 {
+            let rsq = rooks.trailing_zeros() as u8;
+            rooks &= rooks - 1;
+            let rf = (rsq / 9) as i32;
+            if (kf - rf).abs() <= 1 {
+                idle_black -= 45;
+            }
         }
     }
-    if let (Some(ksq), Some(rsq)) = (white_king_sq, white_rook_sq) {
+    if let Some(ksq) = white_king_sq {
         let kf = (ksq / 9) as i32;
-        let rf = (rsq / 9) as i32;
-        if (kf - rf).abs() <= 1 {
-            idle_black += 45;
+        let mut rooks = board.piece_bb(KijuColor::White, KijuPieceKind::Rook);
+        while rooks != 0 {
+            let rsq = rooks.trailing_zeros() as u8;
+            rooks &= rooks - 1;
+            let rf = (rsq / 9) as i32;
+            if (kf - rf).abs() <= 1 {
+                idle_black += 45;
+            }
         }
     }
 
@@ -227,18 +166,20 @@ pub fn evaluate_breakdown(
         mat_black -= handicap_baseline_black_cp;
     }
 
-    // Opening Bishop/Rook pawn development polish (symmetric for Black & White)
+    // Opening Bishop/Rook pawn development polish via O(1) bit-tests
+    let b_pawns = board.piece_bb(KijuColor::Black, KijuPieceKind::Pawn);
+    let w_pawns = board.piece_bb(KijuColor::White, KijuPieceKind::Pawn);
     let mut dev_black = 0i32;
-    if board.piece_at(6 * 9 + 6).map_or(true, |p| !(p.color == KijuColor::Black && p.kind == KijuPieceKind::Pawn)) {
+    if (b_pawns & (1u128 << (6 * 9 + 6))) == 0 {
         dev_black += 16; // Black 7g pawn advanced
     }
-    if board.piece_at(1 * 9 + 6).map_or(true, |p| !(p.color == KijuColor::Black && p.kind == KijuPieceKind::Pawn)) {
+    if (b_pawns & (1u128 << (1 * 9 + 6))) == 0 {
         dev_black += 14; // Black 2g pawn advanced
     }
-    if board.piece_at(2 * 9 + 2).map_or(true, |p| !(p.color == KijuColor::White && p.kind == KijuPieceKind::Pawn)) {
+    if (w_pawns & (1u128 << (2 * 9 + 2))) == 0 {
         dev_black -= 16; // White 3c pawn advanced
     }
-    if board.piece_at(7 * 9 + 2).map_or(true, |p| !(p.color == KijuColor::White && p.kind == KijuPieceKind::Pawn)) {
+    if (w_pawns & (1u128 << (7 * 9 + 2))) == 0 {
         dev_black -= 14; // White 8c pawn advanced
     }
     pos_black += dev_black;
@@ -286,71 +227,47 @@ fn king_safety_and_danger(
     let Some(ksq) = ksq_opt else {
         return (0, 0);
     };
+    let ksq_idx = ksq as usize;
     let kr = (ksq % 9) as i32;
     let enemy_color = king_color.flip();
 
-    let mut safety = 0i32;
-    let mut shield_units = 0i32;
-    let mut board_danger = 0i32;
+    let ring1 = STEP_KING[ksq_idx];
+    let own_r1 = ring1 & board.color_bb(king_color);
+    let own_gs = (own_r1 & gold_like_bb(board, king_color)).count_ones() as i32;
+    let own_other = (own_r1.count_ones() as i32) - own_gs;
+    let safety = own_gs * 32 + own_other * 10;
+    let shield_units = own_gs * 2 + own_other;
 
-    let ring1 = STEP_KING[ksq as usize];
-    let mut r1_iter = ring1 & board.occupied_bb();
-    while r1_iter != 0 {
-        let nsq = r1_iter.trailing_zeros() as u8;
-        r1_iter &= r1_iter - 1;
-        if let Some(p) = board.piece_at(nsq) {
-            if p.color == king_color {
-                match p.kind {
-                    KijuPieceKind::Gold
-                    | KijuPieceKind::Silver
-                    | KijuPieceKind::ProPawn
-                    | KijuPieceKind::ProLance
-                    | KijuPieceKind::ProKnight
-                    | KijuPieceKind::ProSilver => {
-                        safety += 32;
-                        shield_units += 2;
-                    }
-                    _ => {
-                        safety += 10;
-                        shield_units += 1;
-                    }
-                }
-            } else {
-                board_danger += match p.kind {
-                    KijuPieceKind::Dragon | KijuPieceKind::Horse => 45,
-                    KijuPieceKind::Rook
-                    | KijuPieceKind::Bishop
-                    | KijuPieceKind::Gold
-                    | KijuPieceKind::Silver
-                    | KijuPieceKind::ProPawn
-                    | KijuPieceKind::ProLance
-                    | KijuPieceKind::ProKnight
-                    | KijuPieceKind::ProSilver => 34,
-                    _ => 22,
-                };
-            }
-        }
-    }
+    let enemy_all = board.color_bb(enemy_color);
+    let enemy_hd = board.piece_bb(enemy_color, KijuPieceKind::Dragon)
+        | board.piece_bb(enemy_color, KijuPieceKind::Horse);
+    let enemy_rb = board.piece_bb(enemy_color, KijuPieceKind::Rook)
+        | board.piece_bb(enemy_color, KijuPieceKind::Bishop);
+    let enemy_gs = gold_like_bb(board, enemy_color);
 
-    let mut r2_iter = KING_RING_DIST2[ksq as usize] & board.color_bb(enemy_color);
-    while r2_iter != 0 {
-        let nsq = r2_iter.trailing_zeros() as u8;
-        r2_iter &= r2_iter - 1;
-        if let Some(p) = board.piece_at(nsq) {
-            board_danger += match p.kind {
-                KijuPieceKind::Dragon | KijuPieceKind::Horse => 28,
-                KijuPieceKind::Rook | KijuPieceKind::Bishop => 20,
-                KijuPieceKind::Gold
-                | KijuPieceKind::Silver
-                | KijuPieceKind::ProPawn
-                | KijuPieceKind::ProLance
-                | KijuPieceKind::ProKnight
-                | KijuPieceKind::ProSilver => 18,
-                KijuPieceKind::Knight => 16,
-                _ => 10,
-            };
-        }
-    }
+    let e_r1 = ring1 & enemy_all;
+    let r1_danger = if e_r1 == 0 {
+        0
+    } else {
+        let hd = (e_r1 & enemy_hd).count_ones() as i32;
+        let rb_gs = (e_r1 & (enemy_rb | enemy_gs)).count_ones() as i32;
+        let other = (e_r1.count_ones() as i32) - hd - rb_gs;
+        hd * 45 + rb_gs * 34 + other * 22
+    };
+
+    let e_r2 = KING_RING_DIST2[ksq_idx] & enemy_all;
+    let r2_danger = if e_r2 == 0 {
+        0
+    } else {
+        let hd = (e_r2 & enemy_hd).count_ones() as i32;
+        let rb = (e_r2 & enemy_rb).count_ones() as i32;
+        let gs = (e_r2 & enemy_gs).count_ones() as i32;
+        let kn = (e_r2 & board.piece_bb(enemy_color, KijuPieceKind::Knight)).count_ones() as i32;
+        let other = (e_r2.count_ones() as i32) - hd - rb - gs - kn;
+        hd * 28 + rb * 20 + gs * 18 + kn * 16 + other * 10
+    };
+
+    let board_danger = r1_danger + r2_danger;
 
     // Long-range enemy sliding rays aimed at the king's 3x3 zone (dist > 2)
     let king_zone = ring1 | (1u128 << (ksq as usize));
@@ -453,5 +370,76 @@ mod tests {
             "expected negative eval when king is in mating net, got {}",
             score
         );
+    }
+
+    #[test]
+    fn mino_castle_scores_higher_than_naked_king() {
+        let mino = Board::from_sfen("4k4/9/9/9/9/9/7S1/6GK1/5G3 b - 1").unwrap();
+        let naked = Board::from_sfen("4k4/9/9/9/9/9/1S7/9/3G1K1G1 b - 1").unwrap();
+        let mino_score = evaluate(&mino);
+        let naked_score = evaluate(&naked);
+        assert!(
+            mino_score >= naked_score + 80,
+            "Mino castle ({}) should score at least +80cp higher than naked king ({})",
+            mino_score,
+            naked_score
+        );
+    }
+
+    #[test]
+    fn enemy_hand_pieces_amplify_king_danger_in_leaf_eval() {
+        let no_hand = Board::from_sfen("4k4/9/9/9/9/9/9/3s5/4K4 b - 1").unwrap();
+        let with_hand = Board::from_sfen("4k4/9/9/9/9/9/9/3s5/4K4 b rg 1").unwrap();
+        let params = CompiledProfileParams::default();
+        let s_no = evaluate_with_params(&no_hand, &params, 0);
+        let s_with = evaluate_with_params(&with_hand, &params, 0);
+        // Material difference of Rook + Gold in hand is 980 + 600 = 1580cp;
+        // nonlinear king danger must amplify the penalty beyond pure material.
+        let mat_diff = params.hand_val[KijuPieceKind::Rook.hand_index().unwrap()]
+            + params.hand_val[KijuPieceKind::Gold.hand_index().unwrap()];
+        assert!(
+            s_no - s_with > mat_diff + 150,
+            "expected nonlinear hand danger amplification (> {} + 150), got delta {}",
+            mat_diff,
+            s_no - s_with
+        );
+    }
+
+    #[test]
+    fn all_profile_style_weights_affect_evaluate_with_params() {
+        let board = Board::from_sfen(
+            "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b - 1",
+        )
+        .unwrap();
+        let base_params = CompiledProfileParams::default();
+        let base_score = evaluate_with_params(&board, &base_params, 0);
+        assert_eq!(base_score, evaluate_breakdown(&board, &base_params, 0).total);
+
+        let asym_board = Board::from_sfen("4k4/9/9/9/9/9/7S1/6GK1/5G3 b - 1").unwrap();
+        let asym_base = evaluate_with_params(&asym_board, &base_params, 0);
+
+        let mut p_king = base_params.clone();
+        p_king.king_safety_weight = 180;
+        assert_ne!(evaluate_with_params(&asym_board, &p_king, 0), asym_base);
+
+        let mut p_mob = base_params.clone();
+        p_mob.mobility_weight = 180;
+        assert_ne!(evaluate_with_params(&board, &p_mob, 0), base_score);
+
+        let mut p_conn = base_params.clone();
+        p_conn.connectivity_weight = 180;
+        assert_ne!(evaluate_with_params(&asym_board, &p_conn, 0), asym_base);
+
+        let attack_board = Board::from_sfen("4k4/9/4P4/9/9/9/9/3s5/4K4 b g 1").unwrap();
+        let atk_base = evaluate_with_params(&attack_board, &base_params, 0);
+        let mut p_atk = base_params.clone();
+        p_atk.attack_weight = 180;
+        assert_ne!(evaluate_with_params(&attack_board, &p_atk, 0), atk_base);
+
+        let kr_board = Board::from_sfen("4k4/9/9/9/9/9/9/4R4/4K4 b - 1").unwrap();
+        let kr_base = evaluate_with_params(&kr_board, &base_params, 0);
+        let mut p_idle = base_params;
+        p_idle.idle_piece_penalty = 180;
+        assert_ne!(evaluate_with_params(&kr_board, &p_idle, 0), kr_base);
     }
 }

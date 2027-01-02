@@ -187,6 +187,7 @@ fn run_sprt_cli(args: &[String]) {
     let mut depth: u8 = 2;
     let mut threads: usize = 0;
     let mut movetime_ms: u64 = 100;
+    let mut eval_mode = EvalMode::Nnue;
     let mut cfg = SprtConfig::default();
 
     let mut i = 2;
@@ -234,6 +235,12 @@ fn run_sprt_cli(args: &[String]) {
                     i += 1;
                 }
             }
+            "--eval-mode" => {
+                if let Some(v) = args.get(i + 1).and_then(|s| EvalMode::from_str_name(s)) {
+                    eval_mode = v;
+                    i += 1;
+                }
+            }
             "--elo0" => {
                 if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<f64>().ok()) {
                     cfg.elo0 = v;
@@ -276,6 +283,11 @@ fn run_sprt_cli(args: &[String]) {
                 std::process::exit(1);
             }
         };
+        let _ = ext.send("setoption name UseBook value false");
+        let _ = ext.send(&format!("setoption name EvalMode value {}", eval_mode.as_str()));
+        let _ = ext.send("setoption name ResignThreshold value -3000");
+        let _ = ext.send("isready");
+        let _ = ext.wait_for("readyok");
         let params = CompiledProfileParams::default();
         for g in 0..max_games {
             let pair_idx = g / 2;
@@ -325,20 +337,16 @@ fn run_sprt_cli(args: &[String]) {
                     let mut searcher = Searcher::new(
                         &mut board,
                         tm,
-                        -2000,
+                        -3000,
                         params.clone(),
                         0,
                         g as u64,
                         1,
                         cand.clone(),
-                        EvalMode::Nnue,
+                        eval_mode,
                     );
-                    let mut steps = 0usize;
-                    while !searcher.step(&mut board, &mut tt, 4096, (steps as u64) * 5)
-                        && steps < 4096
-                    {
-                        steps += 1;
-                    }
+                    let t0 = Instant::now();
+                    while !searcher.step(&mut board, &mut tt, 2048, t0.elapsed().as_millis() as u64) {}
                     let mv = searcher.best_move_result();
                     if mv.is_none() {
                         legal[0].to_usi()
@@ -620,7 +628,7 @@ fn main() {
         run_testset_cli(&args);
         return;
     }
-    if args.get(1).map(|s| s.as_str()) == Some("--match-sprt") {
+    if matches!(args.get(1).map(|s| s.as_str()), Some("--match-sprt" | "--sprt")) {
         run_sprt_cli(&args);
         return;
     }
