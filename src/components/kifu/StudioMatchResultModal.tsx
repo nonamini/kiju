@@ -32,6 +32,7 @@ export interface StudioMatchResultModalProps {
   senteName: string;
   goteName: string;
   isPlayerSente: boolean;
+  isAiVsAi?: boolean;
   onClose: () => void;
   onStudy: () => void;
   onOpenReview?: () => void;
@@ -51,6 +52,7 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
   senteName,
   goteName,
   isPlayerSente,
+  isAiVsAi = false,
   onClose,
   onStudy,
   onOpenReview,
@@ -76,6 +78,27 @@ export const StudioMatchResultModal: React.FC<StudioMatchResultModalProps> = ({
     outcome === 'impasse_win';
 
   const getHeadline = () => {
+    if (isAiVsAi && !isDraw) {
+      const senteWon = isVictory ? isPlayerSente : !isPlayerSente;
+      const side = senteWon ? '▲' : '△';
+      const name = senteWon ? senteName : goteName;
+      switch (outcome) {
+        case 'resign_win':
+        case 'resign_lose':
+          return t('studio.match.ai_vs_ai_resign', { side, name });
+        case 'mate_win':
+        case 'mate_lose':
+          return t('studio.match.ai_vs_ai_mate', { side, name });
+        case 'timeout_win':
+        case 'timeout_loss':
+          return t('studio.match.ai_vs_ai_timeout', { side, name });
+        case 'impasse_win':
+        case 'impasse_lose':
+          return t('studio.match.ai_vs_ai_impasse', { side, name });
+        default:
+          return t('studio.match.ai_vs_ai_win', { side, name });
+      }
+    }
     switch (outcome) {
       case 'resign_win':
         return t('studio.match.game_over_resign_win');
