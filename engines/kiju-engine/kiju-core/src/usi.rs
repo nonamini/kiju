@@ -8,9 +8,12 @@ use crate::profile::{
     CompiledProfileParams, HumanTimePacing, PlayMode, ProfileSchema, StyleArchetype,
 };
 use crate::search::Searcher;
+use crate::smp::SmpHelperGroup;
 use crate::time::{GoLimits, TimeManager};
 use crate::tt::TranspositionTable;
 use crate::types::KijuColor;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
 
 pub type FileLoaderFn = Box<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
@@ -18,8 +21,9 @@ pub type BinaryFileLoaderFn = Box<dyn Fn(&str) -> Result<Vec<u8>, String> + Send
 
 pub struct UsiEngine {
     board: Board,
-    tt: TranspositionTable,
+    tt: Arc<TranspositionTable>,
     searcher: Option<Searcher>,
+    smp_helpers: Option<SmpHelperGroup>,
     output: Vec<String>,
     active_schema: ProfileSchema,
     compiled_params: CompiledProfileParams,
@@ -42,6 +46,7 @@ pub struct UsiEngine {
     book_narrow: bool,
     // USI options
     hash_mb: usize,
+    threads: usize,
     min_thinking_ms: u64,
     use_full_time: bool,
     slow_mover_pct: u32,
@@ -63,8 +68,9 @@ impl UsiEngine {
         let compiled_params = active_schema.compile();
         Self {
             board: Board::startpos(),
-            tt: TranspositionTable::new(16),
+            tt: Arc::new(TranspositionTable::new(16)),
             searcher: None,
+            smp_helpers: None,
             output: Vec::new(),
             active_schema,
             compiled_params,
@@ -85,6 +91,7 @@ impl UsiEngine {
             book_max_ply: 30,
             book_narrow: false,
             hash_mb: 16,
+            threads: 1,
             min_thinking_ms: 150,
             use_full_time: false,
             slow_mover_pct: 100,
@@ -206,7 +213,11 @@ impl UsiEngine {
             "usi" => {
                 self.output.push("id name DennoKiju-Type1 3.0.0".to_string());
                 self.output.push("id author Kiju Project".to_string());
+                #[cfg(not(target_arch = "wasm32"))]
+                self.output.push("option name USI_Hash type spin default 16 min 1 max 2048".to_string());
+                #[cfg(target_arch = "wasm32")]
                 self.output.push("option name USI_Hash type spin default 16 min 1 max 256".to_string());
+                self.output.push("option name Threads type spin default 1 min 1 max 64".to_string());
                 self.output.push("option name MinimumThinkingTime type spin default 150 min 0 max 2000".to_string());
                 self.output.push("option name UseFullTime type check default false".to_string());
                 self.output.push("option name SlowMover type spin default 100 min 10 max 300".to_string());
@@ -268,6 +279,8 @@ impl UsiEngine {
                 self.output.push("readyok".to_string());
             }
             "usinewgame" => {
+                self.smp_helpers = None;
+                self.searcher = None;
                 self.tt.clear();
                 self.initial_clock_ms = None;
             }
@@ -275,6 +288,7 @@ impl UsiEngine {
                 self.handle_setoption(&tokens[1..]);
             }
             "position" => {
+                self.smp_helpers = None;
                 self.searcher = None;
                 self.handle_position(&tokens[1..]);
             }
@@ -282,6 +296,9 @@ impl UsiEngine {
                 self.handle_go(&tokens[1..], now_ms);
             }
             "stop" => {
+                if let Some(h) = self.smp_helpers.as_ref() {
+                    h.request_stop();
+                }
                 if let Some(s) = self.searcher.as_mut() {
                     s.request_stop();
                 }
@@ -314,10 +331,12 @@ impl UsiEngine {
                 ));
             }
             "quit" => {
+                self.smp_helpers = None;
                 self.searcher = None;
                 self.should_quit = true;
             }
             "gameover" => {
+                self.smp_helpers = None;
                 self.searcher = None;
             }
             _ => {}
@@ -329,13 +348,17 @@ impl UsiEngine {
         let Some(mut searcher) = self.searcher.take() else {
             return false;
         };
-        let done = searcher.step(&mut self.board, &mut self.tt, max_nodes, now_ms);
-        self.output.append(&mut searcher.output_lines);
-        if !done {
+        let done = searcher.step(&mut self.board, &self.tt, max_nodes, now_ms);
+        if done {
+            if let Some(mut helpers) = self.smp_helpers.take() {
+                helpers.stop_and_join();
+            }
+            self.output.append(&mut searcher.output_lines);
+            false
+        } else {
+            self.output.append(&mut searcher.output_lines);
             self.searcher = Some(searcher);
             true
-        } else {
-            false
         }
     }
 
@@ -365,8 +388,22 @@ impl UsiEngine {
         match name.as_str() {
             "USI_Hash" | "Hash" => {
                 if let Ok(mb) = value.parse::<usize>() {
-                    self.hash_mb = mb.clamp(1, 256);
-                    self.tt.resize_mb(self.hash_mb);
+                    self.smp_helpers = None;
+                    self.searcher = None;
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        self.hash_mb = mb.clamp(1, 2048);
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        self.hash_mb = mb.clamp(1, 256);
+                    }
+                    self.tt = Arc::new(TranspositionTable::new(self.hash_mb));
+                }
+            }
+            "Threads" | "USI_Threads" => {
+                if let Ok(t) = value.parse::<usize>() {
+                    self.threads = t.clamp(1, 64);
                 }
             }
             "MinimumThinkingTime" => {
@@ -838,7 +875,9 @@ impl UsiEngine {
             is_recapture,
             self.search_counter,
         );
-        self.searcher = Some(Searcher::new(
+        self.smp_helpers = None;
+        #[allow(unused_mut)]
+        let mut main_searcher = Searcher::new(
             &mut self.board,
             time_mgr,
             self.resign_threshold,
@@ -848,7 +887,27 @@ impl UsiEngine {
             self.multi_pv,
             Arc::clone(&self.nnue),
             self.eval_mode,
-        ));
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.threads > 1 {
+            let stop_flag = Arc::new(AtomicBool::new(false));
+            let shared_nodes = Arc::new(AtomicU64::new(0));
+            main_searcher.attach_smp_main(Arc::clone(&shared_nodes), Arc::clone(&stop_flag));
+            self.smp_helpers = Some(SmpHelperGroup::spawn(
+                self.threads - 1,
+                &self.board,
+                Arc::clone(&self.tt),
+                Arc::clone(&self.nnue),
+                self.eval_mode,
+                &self.compiled_params,
+                self.handicap_baseline_black_cp,
+                self.search_counter,
+                self.depth_limit,
+                stop_flag,
+                shared_nodes,
+            ));
+        }
+        self.searcher = Some(main_searcher);
     }
 }
 
@@ -1244,5 +1303,35 @@ mod tests {
             .find(|l| l.starts_with("bestmove "))
             .unwrap_or_default();
         assert_ne!(best_q8, "bestmove 5f5e");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn usi_threads_4_stop_responds_quickly_and_reports_bestmove() {
+        let mut eng = UsiEngine::new();
+        eng.handle_command("setoption name UseBook value false", 0);
+        eng.handle_command("setoption name Threads value 4", 0);
+        eng.handle_command("position startpos", 0);
+        eng.handle_command("go infinite", 0);
+
+        let start = std::time::Instant::now();
+        for _ in 0..8 {
+            let ms = start.elapsed().as_millis() as u64;
+            eng.step(2000, ms);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        let stop_t0 = std::time::Instant::now();
+        eng.handle_command("stop", start.elapsed().as_millis() as u64);
+        while eng.step(2000, start.elapsed().as_millis() as u64) {}
+        let stop_ms = stop_t0.elapsed().as_millis();
+        assert!(stop_ms < 50, "expected stop < 50ms, took {}ms", stop_ms);
+
+        let out = eng.drain_output();
+        assert!(
+            out.iter().any(|l| l.starts_with("bestmove ")),
+            "expected bestmove in {:?}",
+            out
+        );
     }
 }

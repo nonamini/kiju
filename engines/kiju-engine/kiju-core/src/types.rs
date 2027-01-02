@@ -117,6 +117,11 @@ impl KijuMove {
     pub const NONE: KijuMove = KijuMove(0);
 
     #[inline]
+    pub const fn raw(self) -> u16 {
+        self.0
+    }
+
+    #[inline]
     pub const fn new_normal(from: u8, to: u8, promote: bool) -> Self {
         let val = (to as u16) | ((from as u16) << 7) | (if promote { 1 << 14 } else { 0 });
         KijuMove(val)
