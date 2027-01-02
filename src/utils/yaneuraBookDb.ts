@@ -249,6 +249,39 @@ export function setInMemoryYaneuraBook(
 }
 
 /**
+ * Picks a strong, varied opening move from the in-memory YaneuraOu book for `sfen`.
+ * Returns null if no in-memory book is loaded or the position is out of book.
+ */
+export function pickInMemoryYaneuraBookMove(sfen: string): YaneuraBookEntry | null {
+  if (!inMemoryBookMap || inMemoryBookMap.size === 0) return null;
+  const key = normalizeSfenKey(sfen);
+  const raw = inMemoryBookMap.get(key);
+  if (!raw || raw.length === 0) return null;
+
+  const valid = raw.filter(
+    (e) => e.bestMove && e.bestMove !== 'none' && e.bestMove !== 'resign'
+  );
+  if (valid.length === 0) return null;
+
+  const sorted = [...valid].sort(
+    (a, b) => (b.count ?? 0) - (a.count ?? 0) || (b.score ?? 0) - (a.score ?? 0)
+  );
+  const topScore = sorted[0]?.score ?? 0;
+  const pool = sorted
+    .filter((e) => (e.score ?? 0) >= topScore - 80)
+    .slice(0, 3);
+  if (pool.length === 0) return sorted[0] ?? null;
+
+  const totalWeight = pool.reduce((sum, e) => sum + Math.max(1, e.count ?? 1), 0);
+  let r = Math.random() * totalWeight;
+  for (const entry of pool) {
+    r -= Math.max(1, entry.count ?? 1);
+    if (r <= 0) return entry;
+  }
+  return pool[0] ?? null;
+}
+
+/**
  * Parses a ShogiGUI (.sbk) text book into a Map keyed by normalized SFEN.
  * Supports lines of `sfen <SFEN>` or bare 4-field SFEN lines followed by
  * `<usiMove> <score_or_count> ...` entries.
