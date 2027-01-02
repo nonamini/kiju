@@ -57,3 +57,7 @@ test-results/
 
 # DennoKiju-Type0 Local Trainer generated models
 tools/kiju-trainer/models/
+
+# Distillation binary datasets (generated locally, never committed)
+/engines/kiju-engine/data/
+*.kiju-dist

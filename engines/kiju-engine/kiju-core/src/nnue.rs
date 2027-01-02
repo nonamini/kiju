@@ -1716,6 +1716,44 @@ fn extract_perspective_features(board: &Board, persp: KijuColor) -> Vec<usize> {
     feats
 }
 
+/// Extracts active NNUE v3 feature indices (`0..NNUE_INPUT_DIM`) for `persp` into `out`.
+pub fn extract_active_features(board: &Board, persp: KijuColor, out: &mut Vec<u16>) {
+    out.clear();
+    out.reserve(128);
+    let own_k = board
+        .king_square(persp)
+        .map(|sq| king_sector(orient_sq(sq, persp)))
+        .unwrap_or(4);
+    let enemy_k = board
+        .king_square(persp.flip())
+        .map(|sq| king_sector(orient_sq(sq, persp)))
+        .unwrap_or(4);
+
+    let mut occ = board.occupied_bb();
+    while occ != 0 {
+        let sq = occ.trailing_zeros() as u8;
+        occ &= occ - 1;
+        let Some(piece) = board.piece_at(sq) else {
+            continue;
+        };
+        let rel_c = if piece.color == persp { 0usize } else { 1usize };
+        let rel_sq = orient_sq(sq, persp) as usize;
+        let [f0, f1, f2] = board_piece_features(own_k, enemy_k, rel_c, piece.kind, rel_sq);
+        out.push(f0 as u16);
+        out.push(f1 as u16);
+        out.push(f2 as u16);
+    }
+
+    for (rel_c, color) in [persp, persp.flip()].iter().enumerate() {
+        for (hi, kind) in KijuPieceKind::HAND_KINDS.iter().enumerate() {
+            let cnt = (board.hand_count(*color, *kind) as usize).min(6);
+            for th in 0..cnt {
+                out.push((HAND_OFFSET + (rel_c * 7 + hi) * 6 + th) as u16);
+            }
+        }
+    }
+}
+
 #[inline]
 fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + (-x).exp())
