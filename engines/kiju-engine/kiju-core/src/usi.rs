@@ -255,6 +255,13 @@ impl UsiEngine {
                 self.output.push("option name BookNarrow type check default false".to_string());
                 self.output.push("option name EvalMode type combo default Hybrid var Hybrid var Classical var Nnue".to_string());
                 self.output.push("option name EvalFile type string default ".to_string());
+                self.output.push("option name QSearchDepth type spin default 8 min 0 max 12".to_string());
+                self.output.push("option name MateSearchPly type spin default 3 min 0 max 5".to_string());
+                self.output.push("option name BlunderGuardSee type spin default -200 min -1000 max 0".to_string());
+                self.output.push("option name NnueWeightPct type spin default 45 min 0 max 100".to_string());
+                self.output.push("option name TacticalLmrRelief type spin default 0 min -2 max 2".to_string());
+                self.output.push("option name SacrificeSeeMargin type spin default 0 min -400 max 0".to_string());
+                self.output.push("option name KingDangerExtension type check default false".to_string());
                 self.output.push("usiok".to_string());
             }
             "isready" => {
@@ -574,6 +581,48 @@ impl UsiEngine {
                         }
                     }
                 }
+            }
+            "QSearchDepth" => {
+                if let Ok(v) = value.parse::<u8>() {
+                    self.active_schema.search_params.qsearch_max_depth = v.min(12);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "MateSearchPly" => {
+                if let Ok(v) = value.parse::<u8>() {
+                    self.active_schema.search_params.mate_search_ply =
+                        crate::profile::normalize_mate_search_ply(v);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "BlunderGuardSee" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.search_params.blunder_guard_see = v.clamp(-1000, 0);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "NnueWeightPct" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.search_params.nnue_weight_pct = v.clamp(0, 100);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "TacticalLmrRelief" => {
+                if let Ok(v) = value.parse::<i8>() {
+                    self.active_schema.search_params.tactical_lmr_relief = v.clamp(-2, 2);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "SacrificeSeeMargin" => {
+                if let Ok(v) = value.parse::<i32>() {
+                    self.active_schema.search_params.sacrifice_see_margin = v.clamp(-400, 0);
+                    self.compiled_params = self.active_schema.compile();
+                }
+            }
+            "KingDangerExtension" => {
+                self.active_schema.search_params.king_danger_extension =
+                    value.eq_ignore_ascii_case("true");
+                self.compiled_params = self.active_schema.compile();
             }
             _ => {}
         }
@@ -1130,5 +1179,70 @@ mod tests {
             );
             assert_eq!(best, "bestmove G*5b");
         }
+    }
+
+    #[test]
+    fn mate_search_ply_zero_vs_three_toggles_3ply_mate_detection() {
+        let sfen = "8l/8k/9/8P/9/9/9/9/4K4 b 2G 1";
+
+        let mut eng_off = UsiEngine::new();
+        eng_off.handle_command("setoption name UseBook value false", 0);
+        eng_off.handle_command("setoption name MateSearchPly value 0", 0);
+        eng_off.handle_command(&format!("position sfen {}", sfen), 0);
+        eng_off.handle_command("go depth 1", 10);
+        while eng_off.step(10_000, 20) {}
+        let out_off = eng_off.drain_output();
+        assert!(
+            !out_off.iter().any(|l| l.contains("score mate")),
+            "MateSearchPly=0 should not report mate at depth 1: {:?}",
+            out_off
+        );
+
+        let mut eng_3 = UsiEngine::new();
+        eng_3.handle_command("setoption name UseBook value false", 0);
+        eng_3.handle_command("setoption name MateSearchPly value 3", 0);
+        eng_3.handle_command(&format!("position sfen {}", sfen), 0);
+        eng_3.handle_command("go depth 1", 10);
+        while eng_3.step(10_000, 20) {}
+        let out_3 = eng_3.drain_output();
+        assert!(
+            out_3.iter().any(|l| l.contains("score mate 3")),
+            "MateSearchPly=3 should report score mate 3: {:?}",
+            out_3
+        );
+        assert!(out_3.iter().any(|l| l == "bestmove G*1c"));
+    }
+
+    #[test]
+    fn qsearch_depth_zero_vs_eight_toggles_recapture_horizon() {
+        let sfen = "4k4/9/9/4g4/4p4/4R4/9/9/4K4 b - 1";
+
+        let mut eng_q0 = UsiEngine::new();
+        eng_q0.handle_command("setoption name UseBook value false", 0);
+        eng_q0.handle_command("setoption name EvalMode value Classical", 0);
+        eng_q0.handle_command("setoption name QSearchDepth value 0", 0);
+        eng_q0.handle_command(&format!("position sfen {}", sfen), 0);
+        eng_q0.handle_command("go depth 1", 10);
+        while eng_q0.step(10_000, 20) {}
+        let best_q0 = eng_q0
+            .drain_output()
+            .into_iter()
+            .find(|l| l.starts_with("bestmove "))
+            .unwrap_or_default();
+        assert_eq!(best_q0, "bestmove 5f5e");
+
+        let mut eng_q8 = UsiEngine::new();
+        eng_q8.handle_command("setoption name UseBook value false", 0);
+        eng_q8.handle_command("setoption name EvalMode value Classical", 0);
+        eng_q8.handle_command("setoption name QSearchDepth value 8", 0);
+        eng_q8.handle_command(&format!("position sfen {}", sfen), 0);
+        eng_q8.handle_command("go depth 1", 10);
+        while eng_q8.step(10_000, 20) {}
+        let best_q8 = eng_q8
+            .drain_output()
+            .into_iter()
+            .find(|l| l.starts_with("bestmove "))
+            .unwrap_or_default();
+        assert_ne!(best_q8, "bestmove 5f5e");
     }
 }

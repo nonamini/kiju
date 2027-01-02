@@ -13,7 +13,6 @@ use crate::types::{KijuMove, RepetitionStatus};
 use std::sync::Arc;
 
 const MAX_PLY: usize = 64;
-const MAX_QSEARCH_PLY: usize = 8;
 
 #[derive(Copy, Clone, Eq, PartialEq)]
 enum FramePhase {
@@ -160,6 +159,9 @@ pub struct Searcher {
     root_cursor: usize,
     prev_active_count: usize,
     cand_start_nodes: u64,
+    root_cand_null_probe: bool,
+    root_cand_kth_score: i32,
+    root_cand_force_full: bool,
     uncertainty_cp: i32,
     ci_lo: i32,
     ci_hi: i32,
@@ -257,6 +259,9 @@ impl Searcher {
             root_cursor: 0,
             prev_active_count: 0,
             cand_start_nodes: 0,
+            root_cand_null_probe: false,
+            root_cand_kth_score: -SCORE_INF,
+            root_cand_force_full: false,
             uncertainty_cp: 0,
             ci_lo: -80,
             ci_hi: 80,
@@ -363,7 +368,14 @@ impl Searcher {
                 && self.params.miss_mate_in_entertain)
                 || self.params.play_mode == PlayMode::WorstMove;
             if !skip_mate_probe {
-                if let Some(mate_pv) = crate::mate::find_mate_n_ply(board, 3, 2000) {
+                let mate_ply_cfg = self.params.search_params.mate_search_ply;
+                let root_mate_pv = match mate_ply_cfg {
+                    0 => None,
+                    1 => board.find_mate_1ply().map(|m| vec![m]),
+                    3 => crate::mate::find_mate_n_ply(board, 3, 2000),
+                    _ => crate::mate::find_mate_n_ply(board, 5, 6000),
+                };
+                if let Some(mate_pv) = root_mate_pv {
                     if let Some(&first_mv) = mate_pv.first() {
                         let pv_str = mate_pv
                             .iter()
@@ -419,19 +431,64 @@ impl Searcher {
                         let cand_idx = self.active_root_indices[self.root_cursor];
                         let mv = self.root_candidates[cand_idx].mv;
                         self.cand_start_nodes = self.nodes;
+                        let cap = if !mv.is_drop() {
+                            board.piece_at(mv.to_sq())
+                        } else {
+                            None
+                        };
                         if board.make_move(mv) {
+                            if self.acc_ply + 1 < self.acc_stack.len() {
+                                let (prev_slice, next_slice) =
+                                    self.acc_stack.split_at_mut(self.acc_ply + 1);
+                                self.nnue.update_accumulator_for_move(
+                                    &prev_slice[self.acc_ply],
+                                    &mut next_slice[0],
+                                    board,
+                                    mv,
+                                    cap,
+                                );
+                            }
+                            self.acc_ply += 1;
                             let next_depth = (self.current_depth as i8 - 1).max(0);
                             let in_chk = board.in_check();
-                            self.push_frame(
-                                next_depth,
-                                -SCORE_INF,
-                                SCORE_INF,
-                                1,
-                                true,
-                                true,
-                                in_chk,
-                                mv.to_sq() as usize,
-                            );
+                            if self.params.play_mode == PlayMode::Normal
+                                && self.current_depth >= 2
+                                && self.root_cursor >= self.multi_pv
+                                && !self.root_cand_force_full
+                            {
+                                let mut scores: Vec<i32> = (0..self.root_cursor)
+                                    .map(|j| {
+                                        self.root_candidates[self.active_root_indices[j]].score
+                                    })
+                                    .collect();
+                                scores.sort_unstable_by(|a, b| b.cmp(a));
+                                let kth_best = scores[self.multi_pv - 1];
+                                self.root_cand_null_probe = true;
+                                self.root_cand_kth_score = kth_best;
+                                self.push_frame(
+                                    next_depth,
+                                    (-kth_best - 1).max(-SCORE_INF),
+                                    (-kth_best).min(SCORE_INF),
+                                    1,
+                                    false,
+                                    true,
+                                    in_chk,
+                                    mv.to_sq() as usize,
+                                );
+                            } else {
+                                self.root_cand_null_probe = false;
+                                self.root_cand_force_full = false;
+                                self.push_frame(
+                                    next_depth,
+                                    -SCORE_INF,
+                                    SCORE_INF,
+                                    1,
+                                    true,
+                                    true,
+                                    in_chk,
+                                    mv.to_sq() as usize,
+                                );
+                            }
                         } else {
                             self.root_cursor += 1;
                         }
@@ -574,13 +631,30 @@ impl Searcher {
     }
 
     fn detect_obvious_blunder(&self, board: &mut Board, mv: KijuMove) -> bool {
-        !board.see_ge(mv, -200)
+        !board.see_ge(mv, self.params.search_params.blunder_guard_see)
     }
 
     fn prepare_active_root_indices(&mut self) {
         self.active_root_indices.clear();
+        self.root_cand_null_probe = false;
+        self.root_cand_force_full = false;
         let total = self.root_candidates.len();
-        if self.current_depth <= 2 || total <= 6 {
+        if self.params.play_mode == PlayMode::Normal {
+            if self.current_depth <= 1 {
+                self.active_root_indices.extend(0..total);
+            } else {
+                let mut sorted: Vec<usize> = (0..total).collect();
+                sorted.sort_by(|&a, &b| {
+                    self.root_candidates[b]
+                        .score
+                        .cmp(&self.root_candidates[a].score)
+                });
+                self.active_root_indices = sorted;
+            }
+            self.prev_active_count = total;
+            return;
+        }
+        if self.current_depth <= 3 || total <= 6 {
             self.active_root_indices.extend(0..total);
             self.prev_active_count = total;
             return;
@@ -1011,15 +1085,29 @@ impl Searcher {
             if self.root_cursor < self.active_root_indices.len() {
                 let cand_idx = self.active_root_indices[self.root_cursor];
                 let mv = self.root_candidates[cand_idx].mv;
-                self.root_candidates[cand_idx].score = -score;
+                let cand_score = -score;
                 self.root_candidates[cand_idx].nodes_spent +=
                     self.nodes.saturating_sub(self.cand_start_nodes);
-                let c_len = self.pv_len[1];
-                let mut full_pv = Vec::with_capacity(1 + c_len);
-                full_pv.push(mv);
-                full_pv.extend_from_slice(&self.pv_table[1][..c_len]);
-                self.root_candidates[cand_idx].pv = full_pv;
-                self.root_cursor += 1;
+                if self.root_cand_null_probe {
+                    self.root_cand_null_probe = false;
+                    if !self.stop_requested
+                        && !self.time_mgr.should_stop_hard(now_ms, self.nodes)
+                        && cand_score > self.root_cand_kth_score
+                    {
+                        self.root_cand_force_full = true;
+                        return;
+                    }
+                    self.root_candidates[cand_idx].score = cand_score;
+                    self.root_cursor += 1;
+                } else {
+                    self.root_candidates[cand_idx].score = cand_score;
+                    let c_len = self.pv_len[1];
+                    let mut full_pv = Vec::with_capacity(1 + c_len);
+                    full_pv.push(mv);
+                    full_pv.extend_from_slice(&self.pv_table[1][..c_len]);
+                    self.root_candidates[cand_idx].pv = full_pv;
+                    self.root_cursor += 1;
+                }
             }
         } else {
             // Single-PV root iteration completed
@@ -1177,13 +1265,46 @@ impl Searcher {
                 }
 
                 // Fast 1-ply mate check
-                if let Some(mate_mv) = board.find_mate_1ply() {
-                    if ply < MAX_PLY {
-                        self.pv_table[ply][0] = mate_mv;
-                        self.pv_len[ply] = 1;
+                if self.params.search_params.mate_search_ply >= 1 {
+                    if let Some(mate_mv) = board.find_mate_1ply() {
+                        if ply < MAX_PLY {
+                            self.pv_table[ply][0] = mate_mv;
+                            self.pv_len[ply] = 1;
+                        }
+                        self.return_from_frame(board, SCORE_MATE - (ply as i32 + 1), now_ms);
+                        return;
                     }
-                    self.return_from_frame(board, SCORE_MATE - (ply as i32 + 1), now_ms);
-                    return;
+                }
+
+                // Bounded in-tree 3-ply mate detection for threatening endgame positions
+                if self.params.search_params.mate_search_ply >= 3
+                    && !in_check
+                    && ply > 0
+                    && ply <= 4
+                    && depth >= 5
+                {
+                    let stm = board.side_to_move();
+                    if let Some(ek) = board.king_square(stm.flip()) {
+                        let near = crate::bitboard::STEP_KING[ek as usize]
+                            | crate::bitboard::KING_RING_DIST2[ek as usize];
+                        if (near & board.color_bb(stm)) != 0 {
+                            if let Some(mate_pv) = crate::mate::find_mate_n_ply(board, 3, 300) {
+                                if !mate_pv.is_empty() {
+                                    if ply < MAX_PLY {
+                                        let copy_len = mate_pv.len().min(MAX_PLY - ply);
+                                        for (k, &m) in mate_pv.iter().take(copy_len).enumerate() {
+                                            self.pv_table[ply][k] = m;
+                                        }
+                                        self.pv_len[ply] = copy_len;
+                                    }
+                                    let mate_score =
+                                        SCORE_MATE - (ply as i32 + mate_pv.len() as i32);
+                                    self.return_from_frame(board, mate_score, now_ms);
+                                    return;
+                                }
+                            }
+                        }
+                    }
                 }
 
                 let key = board.zobrist();
@@ -1342,19 +1463,23 @@ impl Searcher {
 
                 let is_quiet = mv.is_drop() || board.piece_at(mv.to_sq()).is_none();
 
-                // Main-search SEE pruning for losing non-promote moves and hanging drops at shallow depth
+                let sp = self.params.search_params;
+                let see_thresh = (if mv.is_drop() {
+                    -150
+                } else {
+                    -60 * (depth as i32)
+                }) + sp.sacrifice_see_margin;
                 if !pv_node
                     && !in_check
                     && depth <= 3
                     && idx >= 1
                     && !mv.is_promote()
-                    && !board.see_ge(mv, if mv.is_drop() { -150 } else { -60 * (depth as i32) })
+                    && !board.see_ge(mv, see_thresh)
                 {
                     return;
                 }
 
                 // Futility Pruning for quiet moves at shallow depth
-                let sp = self.params.search_params;
                 if !pv_node && !in_check && depth <= sp.futility_max_depth && is_quiet && idx >= 1 {
                     let _ = frame;
                     let static_eval = self.eval_leaf(board);
@@ -1362,16 +1487,6 @@ impl Searcher {
                     if static_eval + futility_margin <= alpha {
                         return;
                     }
-                }
-                // Main-search SEE pruning for losing non-promote moves and hanging drops at shallow depth
-                if !pv_node
-                    && !in_check
-                    && depth <= 3
-                    && idx >= 1
-                    && !mv.is_promote()
-                    && !board.see_ge(mv, if mv.is_drop() { -150 } else { -60 * (depth as i32) })
-                {
-                    return;
                 }
 
                 let frame = &mut self.stack[top_idx];
@@ -1392,8 +1507,26 @@ impl Searcher {
                 }
                 self.acc_ply += 1;
 
+                let near_enemy_king = board
+                    .king_square(board.side_to_move())
+                    .map(|ek| {
+                        let df = ((mv.to_sq() / 9) as i32 - (ek / 9) as i32).abs();
+                        let dr = ((mv.to_sq() % 9) as i32 - (ek % 9) as i32).abs();
+                        df.max(dr) <= 2
+                    })
+                    .unwrap_or(false);
                 let next_in_check = board.in_check();
-                let ext = if next_in_check { 1 } else { 0 };
+                let ext = if next_in_check {
+                    1
+                } else if sp.king_danger_extension
+                    && near_enemy_king
+                    && (!is_quiet || mv.is_promote())
+                    && ply <= 12
+                {
+                    1
+                } else {
+                    0
+                };
                 let mut reduction = 0i8;
                 if depth >= sp.lmr_min_depth
                     && idx >= sp.lmr_min_move_idx
@@ -1406,6 +1539,14 @@ impl Searcher {
                     reduction = self.lmr_table[d_idx][m_idx];
                     if pv_node {
                         reduction = (reduction - 1).max(0);
+                    }
+                    if sp.tactical_lmr_relief != 0
+                        && (near_enemy_king
+                            || mv.is_promote()
+                            || mv.to_sq() / 9 == 0
+                            || mv.to_sq() / 9 == 8)
+                    {
+                        reduction -= sp.tactical_lmr_relief;
                     }
                     reduction = reduction.clamp(0, (depth - 2).max(0));
                 }
@@ -1503,26 +1644,32 @@ impl Searcher {
             && self.params.eval_noise == 0
             && self.params.skill_level == 20
         {
-            let classical =
-                evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
-            if classical >= beta + 350 || classical <= alpha - 350 {
-                return classical;
+            let nw = self.params.search_params.nnue_weight_pct.clamp(0, 100);
+            if nw <= 0 {
+                return evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
             }
-            let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
-                self.nnue
-                    .evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
-            } else {
-                self.nnue.evaluate(board)
-            };
-            if self.params.handicap_mode {
-                let sign = if board.side_to_move() == crate::types::KijuColor::Black {
-                    1
+            if nw < 100 {
+                let classical =
+                    evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
+                if classical >= beta + 350 || classical <= alpha - 350 {
+                    return classical;
+                }
+                let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
+                    self.nnue
+                        .evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
                 } else {
-                    -1
+                    self.nnue.evaluate(board)
                 };
-                nnue_cp -= self.handicap_baseline_black_cp * sign;
+                if self.params.handicap_mode {
+                    let sign = if board.side_to_move() == crate::types::KijuColor::Black {
+                        1
+                    } else {
+                        -1
+                    };
+                    nnue_cp -= self.handicap_baseline_black_cp * sign;
+                }
+                return (classical * (100 - nw) + nnue_cp * nw) / 100;
             }
-            return (classical * 55 + nnue_cp * 45) / 100;
         }
         self.eval_leaf(board)
     }
@@ -1549,22 +1696,42 @@ impl Searcher {
                 raw
             }
             EvalMode::Hybrid => {
-                let classical =
-                    evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
-                let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
-                    self.nnue.evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
-                } else {
-                    self.nnue.evaluate(board)
-                };
-                if self.params.handicap_mode {
-                    let sign = if board.side_to_move() == crate::types::KijuColor::Black {
-                        1
+                let nw = self.params.search_params.nnue_weight_pct.clamp(0, 100);
+                if nw <= 0 {
+                    evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp)
+                } else if nw >= 100 {
+                    let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
+                        self.nnue.evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
                     } else {
-                        -1
+                        self.nnue.evaluate(board)
                     };
-                    nnue_cp -= self.handicap_baseline_black_cp * sign;
+                    if self.params.handicap_mode {
+                        let sign = if board.side_to_move() == crate::types::KijuColor::Black {
+                            1
+                        } else {
+                            -1
+                        };
+                        nnue_cp -= self.handicap_baseline_black_cp * sign;
+                    }
+                    nnue_cp
+                } else {
+                    let classical =
+                        evaluate_with_params(board, &self.params, self.handicap_baseline_black_cp);
+                    let mut nnue_cp = if self.acc_ply < self.acc_stack.len() {
+                        self.nnue.evaluate_accumulator(&self.acc_stack[self.acc_ply], board.side_to_move())
+                    } else {
+                        self.nnue.evaluate(board)
+                    };
+                    if self.params.handicap_mode {
+                        let sign = if board.side_to_move() == crate::types::KijuColor::Black {
+                            1
+                        } else {
+                            -1
+                        };
+                        nnue_cp -= self.handicap_baseline_black_cp * sign;
+                    }
+                    (classical * (100 - nw) + nnue_cp * nw) / 100
                 }
-                (classical * 55 + nnue_cp * 45) / 100
             }
         };
         let noise_cp =
@@ -1604,10 +1771,14 @@ impl Searcher {
             }
         }
 
-        if qply >= MAX_QSEARCH_PLY {
+        let max_qply = self.params.search_params.qsearch_max_depth as usize;
+        if !in_check && qply >= max_qply {
             return self.eval_leaf_lazy(board, alpha, beta);
         }
-        if qply <= 1 && !in_check {
+        if in_check && qply >= max_qply.max(2) + 2 {
+            return self.eval_leaf_lazy(board, alpha, beta);
+        }
+        if qply <= 1 && !in_check && self.params.search_params.mate_search_ply >= 1 {
             if board.find_mate_1ply().is_some() {
                 return SCORE_MATE - ((ply + qply + 1) as i32);
             }
@@ -1861,7 +2032,7 @@ mod tests {
             0,
             42,
             3,
-            nnue,
+            nnue.clone(),
             EvalMode::Hybrid,
         );
         let mut steps = 0usize;
@@ -1870,7 +2041,49 @@ mod tests {
         }
         assert!(searcher.is_finished());
         assert!(searcher.completed_depth_result() >= 4);
+        assert_eq!(searcher.prev_active_count, 30);
         assert!(searcher.output_lines.iter().any(|l| l.contains("multipv 3")));
+
+        // HumanPractical mode still applies Successive Halving at depth 4
+        let mut hp_board = Board::startpos();
+        let mut hp_tt = TranspositionTable::new(4);
+        let mut hp_params = CompiledProfileParams::default();
+        hp_params.play_mode = PlayMode::HumanPractical;
+        let hp_tm = TimeManager::new(
+            &limits,
+            hp_board.side_to_move(),
+            0,
+            0,
+            false,
+            100,
+            4,
+            0,
+            None,
+            0,
+            PlayMode::HumanPractical,
+            hp_params.human_time_pacing,
+            false,
+            42,
+        );
+        let mut hp_searcher = Searcher::new(
+            &mut hp_board,
+            hp_tm,
+            -8000,
+            hp_params,
+            0,
+            42,
+            1,
+            nnue,
+            EvalMode::Hybrid,
+        );
+        let mut hp_steps = 0usize;
+        while !hp_searcher.step(&mut hp_board, &mut hp_tt, 4096, (hp_steps as u64) * 5)
+            && hp_steps < 4096
+        {
+            hp_steps += 1;
+        }
+        assert!(hp_searcher.is_finished());
+        assert!(hp_searcher.prev_active_count < 30);
     }
 
     #[test]

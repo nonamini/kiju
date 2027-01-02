@@ -136,6 +136,16 @@ impl Default for PieceValuesConfig {
     }
 }
 
+#[inline]
+pub fn normalize_mate_search_ply(v: u8) -> u8 {
+    match v {
+        0 => 0,
+        1..=2 => 1,
+        3..=4 => 3,
+        _ => 5,
+    }
+}
+
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SearchParamsConfig {
@@ -153,6 +163,13 @@ pub struct SearchParamsConfig {
     pub qsearch_see_margin: i32,
     pub aspiration_init_delta: i32,
     pub soft_time_extend_pct: u64,
+    pub tactical_lmr_relief: i8,
+    pub sacrifice_see_margin: i32,
+    pub king_danger_extension: bool,
+    pub qsearch_max_depth: u8,
+    pub mate_search_ply: u8,
+    pub blunder_guard_see: i32,
+    pub nnue_weight_pct: i32,
 }
 
 impl Default for SearchParamsConfig {
@@ -172,6 +189,13 @@ impl Default for SearchParamsConfig {
             qsearch_see_margin: -30,
             aspiration_init_delta: 35,
             soft_time_extend_pct: 175,
+            tactical_lmr_relief: 0,
+            sacrifice_see_margin: 0,
+            king_danger_extension: false,
+            qsearch_max_depth: 8,
+            mate_search_ply: 3,
+            blunder_guard_see: -200,
+            nnue_weight_pct: 45,
         }
     }
 }
@@ -364,6 +388,42 @@ impl ProfileSchema {
         }
         if self.search_params.null_move_base_r < 1 {
             errs.push("search_params.null_move_base_r must be >= 1".to_string());
+        }
+        if !(-2..=2).contains(&self.search_params.tactical_lmr_relief) {
+            errs.push(format!(
+                "search_params.tactical_lmr_relief {} out of range -2..=2",
+                self.search_params.tactical_lmr_relief
+            ));
+        }
+        if !(-400..=0).contains(&self.search_params.sacrifice_see_margin) {
+            errs.push(format!(
+                "search_params.sacrifice_see_margin {} out of range -400..=0",
+                self.search_params.sacrifice_see_margin
+            ));
+        }
+        if self.search_params.qsearch_max_depth > 12 {
+            errs.push(format!(
+                "search_params.qsearch_max_depth {} out of range 0..=12",
+                self.search_params.qsearch_max_depth
+            ));
+        }
+        if !matches!(self.search_params.mate_search_ply, 0 | 1 | 3 | 5) {
+            errs.push(format!(
+                "search_params.mate_search_ply {} must be 0, 1, 3, or 5",
+                self.search_params.mate_search_ply
+            ));
+        }
+        if !(-1000..=0).contains(&self.search_params.blunder_guard_see) {
+            errs.push(format!(
+                "search_params.blunder_guard_see {} out of range -1000..=0",
+                self.search_params.blunder_guard_see
+            ));
+        }
+        if !(0..=100).contains(&self.search_params.nnue_weight_pct) {
+            errs.push(format!(
+                "search_params.nnue_weight_pct {} out of range 0..=100",
+                self.search_params.nnue_weight_pct
+            ));
         }
         if errs.is_empty() {
             Ok(())
@@ -563,6 +623,13 @@ impl ProfileSchema {
                 qsearch_see_margin: self.search_params.qsearch_see_margin.clamp(-300, 100),
                 aspiration_init_delta: self.search_params.aspiration_init_delta.clamp(10, 200),
                 soft_time_extend_pct: self.search_params.soft_time_extend_pct.clamp(100, 300),
+                tactical_lmr_relief: self.search_params.tactical_lmr_relief.clamp(-2, 2),
+                sacrifice_see_margin: self.search_params.sacrifice_see_margin.clamp(-400, 0),
+                king_danger_extension: self.search_params.king_danger_extension,
+                qsearch_max_depth: self.search_params.qsearch_max_depth.min(12),
+                mate_search_ply: normalize_mate_search_ply(self.search_params.mate_search_ply),
+                blunder_guard_see: self.search_params.blunder_guard_see.clamp(-1000, 0),
+                nnue_weight_pct: self.search_params.nnue_weight_pct.clamp(0, 100),
             },
         }
     }
@@ -630,7 +697,22 @@ mod tests {
         let schema = ProfileSchema::from_json_str(legacy).expect("legacy json must parse");
         assert_eq!(schema.material_weight, 110);
         assert_eq!(schema.search_params.rfp_margin_per_depth, 120);
+        assert_eq!(schema.search_params.qsearch_max_depth, 8);
+        assert_eq!(schema.search_params.mate_search_ply, 3);
+        assert_eq!(schema.search_params.blunder_guard_see, -200);
+        assert_eq!(schema.search_params.nnue_weight_pct, 45);
         assert!(schema.validate().is_ok());
+    }
+
+    #[test]
+    fn validate_rejects_invalid_new_search_params() {
+        let mut schema = ProfileSchema::default();
+        schema.search_params.mate_search_ply = 2;
+        schema.search_params.nnue_weight_pct = 150;
+        schema.search_params.tactical_lmr_relief = 5;
+        schema.search_params.sacrifice_see_margin = 10;
+        let errs = schema.validate().expect_err("invalid search_params must fail");
+        assert!(errs.len() >= 4);
     }
 
     #[test]
